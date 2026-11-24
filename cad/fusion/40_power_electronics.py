@@ -1,5 +1,7 @@
-# 40_power_electronics.py - ASM_POWER (Option R weight layout, plan section 3): battery LOW at x = bat_x (-80 mm), electronics
-# at x = ele_x (+50 mm).
+# 40_power_electronics.py - ASM_POWER (Option R weight layout, plan section 3): battery LOW at x = bat_x, electronics at x = ele_x.
+# FUSION2: everything stands on the floor sheet TOP (ch_tubY0 + ch_tub_t); the pack is turned 90 deg (100 mm along x, 155 mm across)
+# so the battery and the electronics bay both stay outside the charging-receiver keep-out (x, z +-chg_keep).
+# Electronics bay sits under the PRT_DECK_HATCH opening (hatch_x0..hatch_x1).
 #   PRT_BATTERY_TRAY   pocket bat_L/W + 2*clr_slip, 3 mm walls, 5 mm floor, 4 strap slots, 4 M3 floor bolts, wire notch,
 #                      4 corner posts with M3 inserts for the lid
 #   PRT_BATTERY_LID    ASA lid (3 mm) on the posts
@@ -17,16 +19,16 @@ def run(_context: str):
         return
     P = A.P
     asm = A.asm('ASM_POWER')
-    floor_y = P('ch_tubY0')
+    floor_y = P('ch_tubY0') + P('ch_tub_t')                # floor sheet top (FUSION2)
     slip = P('clr_slip')
     bx, bL, bW, bH, by = P('bat_x'), P('bat_L'), P('bat_W'), P('bat_H'), P('bat_y')
     tw, tf, th = P('bat_tray_wall'), P('bat_tray_floor'), P('bat_tray_wallH')
 
     # ================= battery tray ================================================================
-    px, pz = bL / 2 + slip, bW / 2 + slip                 # pocket half sizes
+    px, pz = bW / 2 + slip, bL / 2 + slip                 # pocket half sizes (pack turned: bat_W along x, bat_L across)
     ox, oz = px + tw, pz + tw                             # outer half sizes of the walls
     _, c = A.fresh_component(asm, 'PRT_BATTERY_TRAY')
-    fx, fz = bL / 2 + 8 + 6.0, 61.2                       # floor flange reaches the 4 floor bolts
+    fx, fz = bW / 2 + 8 + 6.0, oz                         # floor flange reaches the 4 floor bolts (A.floor_bolts)
     tray = A.rbox_y(bx - fx, bx + fx, floor_y, floor_y + tf, -fz, fz, 5.0)
     wall = A.rbox_y(bx - ox, bx + ox, floor_y + tf, floor_y + tf + th, -oz, oz, 2.0)
     A.cut(wall, A.box(bx - px, bx + px, floor_y, floor_y + tf + th + 1, -pz, pz))
@@ -34,9 +36,9 @@ def run(_context: str):
     A.cut(tray, A.box(bx + px - 1, bx + ox + 1, floor_y + tf, floor_y + tf + 15, -10, 10))      # wire notch (+x wall)
     for sx in (-1, 1):
         for sz in (-1, 1):
-            A.cut(tray, A.hole((bx + sx * (bL / 2 + 8), floor_y + tf, sz * 58.5), (0, -1, 0), P('bolt_m3_clr'), tf))
-        for sz in (-1, 1):                                # strap slots 20 x 3 beside the walls
-            A.cut(tray, A.box(bx + sx * 35 - 10, bx + sx * 35 + 10, floor_y - 1, floor_y + tf + 1, sz * 57.2 - 1.5, sz * 57.2 + 1.5))
+            A.cut(tray, A.hole((bx + sx * (bW / 2 + 8), floor_y + tf, sz * 58.5), (0, -1, 0), P('bolt_m3_clr'), tf))
+        for sz in (-1, 1):                                # strap slots 3 x 20 beside the x walls
+            A.cut(tray, A.box(bx + sx * (ox + 2.5) - 1.5, bx + sx * (ox + 2.5) + 1.5, floor_y - 1, floor_y + tf + 1, sz * 35 - 10, sz * 35 + 10))
     lid_y = by + bH + 0.2
     boss = P('ins_m3_boss')
     for sx in (-1, 1):
@@ -52,14 +54,14 @@ def run(_context: str):
     for sx in (-1, 1):
         for sz in (-1, 1):
             A.cut(lid, A.hole((bx + sx * ox, lid_y + lt, sz * oz), (0, -1, 0), P('bolt_m3_clr'), lt))
-    for k in range(5):                                   # vent slots
-        A.cut(lid, A.box(bx - 50 + 25 * k - 6, bx - 50 + 25 * k + 6, lid_y - 1, lid_y + lt + 1, -30, 30))
+    for k in range(5):                                   # vent slots (across x)
+        A.cut(lid, A.box(bx - 30, bx + 30, lid_y - 1, lid_y + lt + 1, -60 + 30 * k - 6, -60 + 30 * k + 6))
     A.add_body(c, 'BATTERY_LID', lid, 'asa', 'ASA 3 walls')
 
     _, c = A.fresh_component(asm, 'BUY_BATTERY')
-    bat = A.box(bx - bL / 2, bx + bL / 2, by, by + bH, -bW / 2, bW / 2)
+    bat = A.box(bx - bW / 2, bx + bW / 2, by, by + bH, -bL / 2, bL / 2)
     for sz in (-15, 15):
-        A.union(bat, A.cylx(bx + bL / 2, bx + bL / 2 + 6, by + 70, sz, 4.0))              # terminals toward +x
+        A.union(bat, A.cylx(bx + bW / 2, bx + bW / 2 + 6, by + 70, sz, 4.0))              # terminals toward +x
     A.add_body(c, 'BATTERY_LIFEPO4', bat, 'buy', 'LiFePO4 12.8 V 10 Ah + BMS [VERIFY size]')
 
     # ================= electronics trays ===============================================================
@@ -69,7 +71,7 @@ def run(_context: str):
     up_y = P('ele_upper_y')
     pad_h = 10.0
     key_xs = (ex - 22.0, ex + 22.0)
-    zhalf = 143.0
+    zhalf = P('ch_tubZ') - 1.5                             # 1.5 mm inside the tub walls
     bo = P('ele_hole_inset')
 
     # board table: key -> (plate, side, x_min, z_near, w(x), l(z), h, holes[(dx, dz)] or None, body name)
@@ -88,7 +90,9 @@ def run(_context: str):
         ('upper', -1, 70.0, 28.0, P('ina_W'), P('ina_L'), P('ina_H'), gen_holes(P('ina_W'), P('ina_L')), 'INA226_A'),
         ('upper', -1, 70.0, 58.0, P('ina_W'), P('ina_L'), P('ina_H'), gen_holes(P('ina_W'), P('ina_L')), 'INA226_B'),
     ]
-    post_pts = [(6.0, 40.0), (6.0, 120.0), (94.0, 40.0), (94.0, 120.0)]    # (x, |z|) of the upper-plate posts
+    # (x, |z|) of the upper-plate posts; FUSION2: x is relative to the tray (was absolute: with the bay moved to ele_x = 112
+    # the x = 94 posts ran through the MDD10As)
+    post_pts = [(x0 + 5.0, 40.0), (x0 + 5.0, 120.0), (x0 + 91.0, 40.0), (x0 + 91.0, 120.0)]
 
     def build_plate(y0, pad_up=True):
         pl = A.box(x0, x1, y0, y0 + pt, -zhalf, zhalf)

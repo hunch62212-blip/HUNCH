@@ -20,8 +20,8 @@ import adsk.core, adsk.fusion, math, json, os
 app = adsk.core.Application.get()
 TBM = adsk.fusion.TemporaryBRepManager.get()
 MM = 0.1                       # mm -> cm
-DOC_PREFIX = 'AEGIS_PROTO'
-DOC_NAME = 'AEGIS_PROTO_v1_8'
+DOC_PREFIX = 'AEGIS_FINAL_v2'   # FUSION2: never touch AEGIS_PROTO_v1_8
+DOC_NAME = 'AEGIS_FINAL_v2'
 
 # --------------------------------------------------------------------------- document / params
 def design():
@@ -53,6 +53,10 @@ def P(name):
     if u in ('deg', '°'):
         return math.degrees(p.value)
     return p.value
+
+def ps():
+    """Print layout scale print_s = sim_K / print_K (FUSION2): multiply sim-derived literal mm values by this."""
+    return P('print_s')
 
 def pexpr(name):
     return name   # parameter name usable directly in ValueInput.createByString
@@ -214,14 +218,17 @@ def bar_xy(p0, p1, w, z0, z1):
     return move(b, ax, ay, 0)
 
 def tube_x(x0, x1, y, z, ro, ri):
+    x0, x1 = min(x0, x1), max(x0, x1)      # FUSION2: a reversed range left 1 mm solid caps in the bore (port-side 608s)
     b = cylx(x0, x1, y, z, ro)
     return cut(b, cylx(x0 - 1, x1 + 1, y, z, ri))
 
 def tube_z(z0, z1, x, y, ro, ri):
+    z0, z1 = min(z0, z1), max(z0, z1)
     b = cylz(z0, z1, x, y, ro)
     return cut(b, cylz(z0 - 1, z1 + 1, x, y, ri))
 
 def tube_y(y0, y1, x, z, ro, ri):
+    y0, y1 = min(y0, y1), max(y0, y1)
     b = cyly(y0, y1, x, z, ro)
     return cut(b, cyly(y0 - 1, y1 + 1, x, z, ri))
 
@@ -434,7 +441,7 @@ def pod_mat(w):
 def floor_bolts():
     """(x, z) of the M3 bolts through the tub floor: battery tray (4) and electronics tray halves (4 each)."""
     out = []
-    bx, bl = P('bat_x'), P('bat_L')
+    bx, bl = P('bat_x'), P('bat_W')          # FUSION2: pack turned 90 deg, its 100 mm side runs along x
     for sx in (-1, 1):
         for sz in (-1, 1):
             out.append((bx + sx * (bl / 2 + 8), sz * 58.5))
@@ -445,7 +452,7 @@ def floor_bolts():
     return out
 
 def tub_angle_x():
-    return (-150.0, 80.0, 160.0)
+    return tuple(round(v * ps(), 2) for v in (-150.0, 80.0, 160.0))
 
 def ext_profile(body_axis, x0, x1, y0, y1, z0, z1):
     """2020 extrusion with centre bore and 4 T-slots, along `body_axis` ('x' or 'z'). Bounds in sim mm."""
@@ -569,15 +576,47 @@ def ik2(tx, ty, up=True, branch=None):
 
 # sim ARM.limits (rad): q1 [-1.05, 3.0], q2 [-3.0, 2.4], q3 [-2.8, 2.8]  (src/sim/config.js)
 ARM_LIM = ((-1.05, 3.0), (-3.0, 2.4), (-2.8, 2.8))
-# pose table: seat target (x, y) of the hook seat, hook angle psi (rad), elbow branch.  Stow = sim fk(ARM.stow.q) tip / 16.32, psi 1.2.
+# pose table: seat target (x, y) of the hook seat, hook angle psi (rad), elbow branch.  Stow = sim fk(ARM.stow.q) tip / 8.16 (K), psi 1.2.
 STOW_Q = (2.8, -2.8, 1.2)       # sim ARM.stow.q (rad)
 def stow_seat_xy():
     """Stowed hook SEAT (trunnion) = wrist axis (stow_x, stow_y) + hook_off along the hook (psi 1.2 rad): where the stow cradle pin goes."""
     return P('stow_x') + P('hook_off') * math.cos(STOW_Q[0] + STOW_Q[1] + STOW_Q[2]), P('stow_y') + P('hook_off') * math.sin(sum(STOW_Q))
 
+def stow_rest_xy():
+    """FUSION2: stow rest pin centre (world x, y): STOW_REST_RH in the hook frame at the stow pose.  The hook heel rests on it; the V seat
+    stays free, so the sim's straight joint-space moves out of / into stow lift off / set down without dragging the seat over a pin."""
+    a = sum(STOW_Q); r, h = STOW_REST_RH
+    return P('stow_x') + r * math.cos(a) - h * math.sin(a), P('stow_y') + r * math.sin(a) + h * math.cos(a)
+
+PRE_FWD, PRE_BELOW = 30.0, 20.0   # sim ARM.pick.preFwd k(0.03) m, preBelow k(0.02) m (src/sim/config.js:275) / 8.16 (K), in mm; x ps() at use
+APPROACH_SCOOP = (-120.0, -60.0)  # FUSION2 sim hand-off (NOT in the sim yet): two waypoints 'approach1', 'approach2' between stow and
+                                  # preGrasp = the preGrasp hook pose rotated about the trunnion centre by these angles (deg, + about
+                                  # sim +z).  The hook scoops in from above-behind the trunnion; the direct stow > preGrasp joint line
+                                  # sweeps it down through the trunnion, and a low 'behind' waypoint put the wrist in the front wheel
+GATE_OPEN_DEG = 70.0              # FUSION2: hook gate open angle (80 met the deck sheet at releaseDrop), + about sim +z (CCW in the hook frame): the bar swings DOWN under
+                                  # the hook, away from the mouth; a trunnion pushing up on the closed bar loads the stop pin, not the servo
+STOW_REST_RH = (-21.5, -10.0)     # FUSION2: stow rest pin centre in the hook frame (r, h): 0.5 mm under the heel end face (TPU pad r6)
+SWEEP_ALLOW = ('PRT_CAMERA_POD', 'PRT_CAMERA_POD_BACK', 'PRT_CAMERA_MAST', 'BUY_CAM_OV5647', 'PRT_OS1_MOUNT_A', 'PRT_OS1_MOUNT_B')
+                                  # FUSION2: parts the sim places inside the REF_SWEEP keep-out box (OS1s, stereo cameras); expected
+                                  # intrusions, cleared against the moving arms + ACM by the pose sweep (45_sensors.py, 99_verify.py)
+APEX_Y = 515.0                    # sim arm apex seat height / 8.16 (K), mm; x ps() at use
+
+def approach_target(i, pre_fwd=None):
+    """FUSION2: hook SEAT (x, y) mm and psi (rad) of approach waypoint i: the preGrasp hook pose rotated about the trunnion centre
+    by APPROACH_SCOOP[i].  pre_fwd overrides PRE_FWD (pre-scale mm)."""
+    pf = PRE_FWD if pre_fwd is None else pre_fwd
+    cx, cy = P('pick_x'), P('acm_trun_y')
+    dx, dy = -pf * ps(), -PRE_BELOW * ps()
+    th = math.radians(APPROACH_SCOOP[i])
+    return (cx + dx * math.cos(th) - dy * math.sin(th), cy + dx * math.sin(th) + dy * math.cos(th)), th
+
 def pose_target(pose):
-    return {'pregrasp': ((P('pick_x'), 90.0 - 50.0), 0.0, 'neg'), 'pick': ((P('pick_x'), 90.0), 0.0, 'neg'),
-            'apex': ((P('arm_sh_x'), 515.0), 0.0, 'neg'),
+    """Hook SEAT (trunnion) target (x, y) mm, hook angle psi (rad), elbow branch: the sim arm.js poses / 8.16 (K).
+    preGrasp = (xBody - preFwd, TRUN_Y - preBelow) = (390, 70); grasp = (xBody, TRUN_Y) = (420, 90); place = (placeX, deckY + TRUN_Y)."""
+    return {'approach1': approach_target(0) + ('neg',), 'approach2': approach_target(1) + ('neg',),
+            'pregrasp': ((P('pick_x') - PRE_FWD * ps(), P('acm_trun_y') - PRE_BELOW * ps()), 0.0, 'neg'),
+            'pick': ((P('pick_x'), P('acm_trun_y')), 0.0, 'neg'),
+            'apex': ((P('arm_sh_x'), APEX_Y * ps()), 0.0, 'neg'),
             'place': ((P('dk_place_x'), P('ch_deckY') + P('acm_trun_y')), 0.0, 'pos')}[pose]
 
 def arm_pose_q(pose):
@@ -594,12 +633,12 @@ def arm_pose_q(pose):
 
 def acm_pose_xy(pose):
     """ACM base-centre (x, y) for a pose (ACM carried by the hook from apex on; on the ground / deck otherwise)."""
-    if pose in ('pick', 'pregrasp'):
+    if pose in ('pick', 'pregrasp', 'approach1', 'approach2'):
         return P('pick_x'), 0.0
     if pose == 'place':
         return P('dk_place_x'), P('ch_deckY')
     if pose == 'apex':
-        return P('arm_sh_x'), 515.0 - P('acm_trun_y')
+        return P('arm_sh_x'), APEX_Y * ps() - P('acm_trun_y')
     return P('pick_x'), 0.0
 
 def link_mats(q):
@@ -621,7 +660,7 @@ def deck_mount_pts():
         for x in (sx - 58.0, sx + 23.0):
             for d in (ar['wall'][0] + 3.0, ar['srv'][1] - 3.0):
                 out.append((x, s * d))
-        for x in (stow_seat_xy()[0] - 12.0, stow_seat_xy()[0] + 12.0):
+        for x in (stow_rest_xy()[0] - 12.0, stow_rest_xy()[0] + 12.0):
             for d in (109.0, 119.0):
                 out.append((x, s * d))
     pc = P('dk_place_x')
@@ -634,6 +673,52 @@ def deck_mount_pts():
         for dz in (-30.0, 30.0):
             out.append((xl + dx, dz))
     return out
+
+def os1_units():
+    """FUSION2: the two scaled OS1-32 dummies, (tag, x, y, z) of the optical centre = sim lidar.mountLocal x print_s.
+    Unit A (prime) at sim z -0.15, unit B (cold spare) mirrored (sensors.js). SCALED REPRESENTATION: the print-scale rover scans with the X2L.
+    Built |z| = os1_z_built (inboard of the sim os1_z): at the sim |z| the upper-arm inner plate sweeps through the heads at pregrasp / pick."""
+    return [('A', P('os1_x'), P('os1_y'), -P('os1_z_built')), ('B', P('os1_x'), P('os1_y'), P('os1_z_built'))]
+
+def stub_m5_x(front):
+    """|x| of the M5 screws from the deck into each 2020 stub T-nut. Front stubs: one plain + the two OS1-plinth screws."""
+    sx_in = P('ch_tubL') / 2 - 30.0
+    if front:
+        return (sx_in + 15.0, P('os1_x') - OS1_M5_DX, P('os1_x') + OS1_M5_DX)
+    return (sx_in + 15.0, P('ch_cross_x') - P('ext_size') / 2 - 25.0)
+
+def cross_m5_z(front):
+    """z of the M5 screws from the deck into the front / rear cross-rail T-nuts (front +-18 = camera mast, rear 0 = antenna fin)."""
+    return (-140.0, -70.0, -18.0, 18.0, 70.0, 140.0) if front else (-140.0, -70.0, 0.0, 70.0, 140.0)
+
+def sensor_mount_pts():
+    """(x, z) of the M3 screws (from the top, counterbored, into M3 rivet nuts in the deck) of the camera mast and the antenna fin.
+    (The OS1 plinths use only the 2 x M5 stub screws.)"""
+    out = []
+    for dz in (-10.0, 10.0):
+        out.append((P('cam_x') + CAM_M3_DX, dz))       # behind the mast, clear of the pod for the hex key
+    out.append((ANT_FIN['m3_x'], 0.0))
+    return out
+
+# antenna fin on the rear deck (outside the arm sweep): fin outline in the sim XY plane above the 4 mm flange, cable hole, M3 rivet nut
+ANT_FIN = dict(x0=-277.0, x1=-229.0, top=34.0, crest=(-268.0, -256.0), half_t=6.0, wall=1.6, cable_x=-253.0, m3_x=-221.0,
+               flange=(-293.0, -214.0, 12.0))
+
+def deck_pass_throughs():
+    """Cable openings in the deck sheet: (x0, x1, z0, z1, corner r). Camera FFC slot behind the mast, antenna pigtail hole."""
+    cx = P('cam_x') + CAM_SLOT_DX
+    a = ANT_FIN['cable_x']
+    return [(cx - CAM_SLOT_W / 2, cx + CAM_SLOT_W / 2, -CAM_SLOT_HZ, CAM_SLOT_HZ, 1.7), (a - 3.0, a + 3.0, -3.0, 3.0, 3.0)]
+
+OS1_M5_DX = 14.5      # OS1 plinth M5 screws at os1_x +- 14.5 (clear of the pylon foot)
+CAM_SLOT_DX = -14.23  # camera FFC channel centre x = cam_x - 14.23 = pod floor slot (u -13..-9.5) where it meets the mast saddle (45 checks it)
+CAM_SLOT_W, CAM_SLOT_HZ = 4.0, 8.5   # FFC channel 4 mm (x) by 17 mm (z): two 16 mm OV5647 FFCs stacked
+CAM_M3_DX = -25.9     # camera flange M3 rivet-nut screws at cam_x - 25.9, z +-10
+
+def hatch_pts():
+    """(x, z) of the 4 countersunk M3 screws of the deck hatch (M3 rivet nuts in the deck sheet)."""
+    hx0, hx1, hz = P('hatch_x0'), P('hatch_x1'), P('hatch_hz')
+    return [(x, s * (hz - 25.0)) for x in (hx0 - 5.0, hx1 + 5.0) for s in (-1, 1)]
 
 def servo_cradle(kind, shx, shy, d_top, dirn, s, bdir, d_far, ins='m3'):
     """Block (temp) that holds a servo by its ears: solid from d_far to the ledge on the bulk side of the ears,
@@ -661,16 +746,26 @@ def hook_geom():
     yA = -rt / math.sin(half)                       # V apex
     throat = P('hook_mouth') / 2.0
     y_throat = yA + throat / math.tan(half)         # where the flanks reach the mouth half-width
+    # FUSION2: gate pivot (= MG90S shaft) moved forward and below the seat height, (ho+34, 9) -> (ho+38, -6), and the gate made an
+    # inverted L whose bar still runs latch_gap over the trunnion (bar_y).  With the pivot high the MG90S cage met the forearm inner
+    # plate from wrist q3 = +148 deg, short of the sim place-side fold (prePlace q3 150-152 deg, ARM.limits.q3 +-160.4 deg); the
+    # low cage clears F_in to +160.4 deg (place side) and to about -150 deg (pick side, which the sim sequence uses to -46 deg).
     return dict(ho=ho, rt=rt, yA=yA, throat=throat, y_throat=y_throat, tan_c=math.tan(math.radians(P('hook_cheek_ang'))),
-                pivot=(ho + 34.0, rt + P('latch_gap') + P('gate_t') / 2.0))
+                pivot=(ho + 38.0, -6.0), bar_y=rt + P('latch_gap') + P('gate_t') / 2.0,
+                # FUSION2: +r flank = approach ramp h = ramp_m (r - ho) - ramp_c (slope = sim preBelow / preFwd, 1.5 mm under the trunnion
+                # when seated), +r top flat at top_pos, -r top at top_neg (30 mm releaseDrop clears it by 3.5 mm); gate stop pin (r, h)
+                ramp_m=PRE_BELOW / PRE_FWD, ramp_c=9.0, top_pos=10.0, top_neg=20.0, stop=(ho + 38.0 + 6.0 + 0.2 + 2.5, 3.0))
 
 def poly_prism_z(pts, z0, z1):
     """Prism of a polygon given in sim XY (mm) extruded z0..z1: union of triangles fan from pts[0] (convex pieces via boxes is
     avoided: Fusion temp bodies are built from a swept profile through the sketch-free path - here we fan convex quads)."""
     # build by wedge cuts: intersection of half-planes applied to a big box -> only valid for CONVEX polygons
-    big = 2000.0
+    # FUSION2: start from the polygon's bounding box (was a +-2000 box whose far corners survived the edge cuts) and size the
+    # cutters from it, so every half-plane cutter covers the whole start box
+    xs = [p[0] for p in pts]; ys = [p[1] for p in pts]
+    big = 4.0 * (max(xs) - min(xs) + max(ys) - min(ys)) + 10.0
     z0, z1 = min(z0, z1), max(z0, z1)
-    b = box(-big, big, -big, big, z0, z1)
+    b = box(min(xs), max(xs), min(ys), max(ys), z0, z1)
     n = len(pts)
     for i in range(n):
         (ax, ay), (bx, by) = pts[i], pts[(i + 1) % n]
@@ -714,16 +809,16 @@ def _replace(parent, old, m):
     raise RuntimeError('could not place %s at the requested matrix' % comp.name)
 
 def apply_pose(name, gate_open=None):
-    """Move both arms (links re-placed by delete+add) and the ACM to a named pose.  Returns the joint angles (deg)."""
+    """Move both arms (link proxies re-placed through transform2) and the ACM to a named pose.  Removes the motion links and joints
+    of 90_assembly_joints.py first (clear_joints; re-run 90 afterwards).  Returns the joint angles (deg)."""
     q = arm_pose_q(name)
     mats, E, W = link_mats(q)
     if gate_open is None:
-        gate_open = (name == 'pregrasp')
+        gate_open = name in ('approach1', 'approach2', 'pregrasp')
     g = hook_geom()
-    # NOTE: as-built joints (90_assembly_joints.py) use fixed sketch-point origins, so a chained joint pose is not valid;
-    # poses are applied by re-placing the link occurrences, which requires removing the joints (re-run 90 afterwards).
-    for jn in list(all_joints()):
-        jn.deleteMe()
+    # NOTE: the as-built joints of 90_assembly_joints.py are chained (each child's axis point lives in its parent link's component),
+    # but poses are applied here by re-placing the link occurrences, which requires removing the joints (re-run 90 afterwards).
+    clear_joints()
     # transform overrides can only be set on root-context proxies (root.allOccurrences)
     for o in list(root().allOccurrences):
         fp = o.fullPathName
@@ -735,7 +830,7 @@ def apply_pose(name, gate_open=None):
         elif base == GATE:
             m = adsk.core.Matrix3D.create()
             if gate_open:
-                m.setToRotation(math.radians(-90.0), VV(0, 0, 1), V(g['pivot'][0], g['pivot'][1], 0))
+                m.setToRotation(math.radians(GATE_OPEN_DEG), VV(0, 0, 1), V(g['pivot'][0], g['pivot'][1], 0))
             m.transformBy(mats[2])
             o.transform2 = m
     ax, ay = acm_pose_xy(name)
@@ -755,8 +850,16 @@ def get_joint(name):
             return j
     return None
 
+def clear_joints():
+    """Delete the root motion links (they reference joints, e.g. ML_DIFFERENTIAL), then every as-built joint."""
+    for ml in list(getattr(root(), 'motionLinks', None) or []):
+        ml.deleteMe()
+    for j in list(all_joints()):
+        j.deleteMe()
+
 def find_prox(comp_name, asm_prefix=None):
-    """All assembly-context occurrence proxies (root.allOccurrences) of a component name (prefix match, e.g. 'WHEEL_DRIVEN')."""
+    """All assembly-context occurrence proxies (root.allOccurrences) of a component name (exact name, or Fusion's 'NAME (N)'
+    duplicates, e.g. 'WHEEL_DRIVEN'); asm_prefix filters on the fullPathName start (e.g. 'ASM_ARM_R')."""
     out = []
     for o in root().allOccurrences:
         if (o.component.name == comp_name or o.component.name.startswith(comp_name + ' (')) and (asm_prefix is None or o.fullPathName.startswith(asm_prefix)):
@@ -777,9 +880,68 @@ def joint_sketch():
     return sk
 
 def joint_pt(sk, x, y):
-    """Sketch point at sim (x, y) (the revolute axis is the sim z direction = Fusion -Y)."""
+    """Sketch point at sim (x, y, 0) on the root J_POINTS (xZ) sketch.  A revolute through it turns about the sketch normal
+    (Fusion +Y = sim -z, see make_joint).  Fixed in the root: use it only when the parent part does not move (tub, tower)."""
     p = sk.modelToSketchSpace(adsk.core.Point3D.create(x * MM, 0.0, y * MM))
     return sk.sketchPoints.add(adsk.core.Point3D.create(p.x, p.y, 0))
+
+_JPTS = {}
+
+def clear_comp_joint_pts():
+    """Delete every 'J_PTS' sketch (made by comp_joint_pt) in the design; 90_assembly_joints.py calls it before rebuilding."""
+    _JPTS.clear()
+    for c in design().allComponents:
+        for s in list(c.sketches):
+            if s.name == 'J_PTS':
+                s.deleteMe()
+
+def comp_joint_pt(occ, x, y, z=0.0):
+    """Joint point that travels WITH occ (a root-context proxy, the parent link of a chained joint): a point in a 'J_PTS' sketch on
+    occ's own component xZ plane, on the lateral (sim z) line through world sim (x, y), returned as a proxy in occ's context.
+    The line is followed along the component's Y axis onto its xZ plane, so occ's Y axis must be lateral (checked).  One point
+    per component and position is shared by all occurrences of that component (e.g. the 4 motor mounts at their origin)."""
+    comp = occ.component
+    m = occ.transform2
+    ay = adsk.core.Vector3D.create(m.getCell(0, 1), m.getCell(1, 1), m.getCell(2, 1))
+    if abs(ay.y) < 0.999:
+        print('WARNING comp_joint_pt: %s Y axis (%.3f, %.3f, %.3f) is not lateral' % (occ.fullPathName, ay.x, ay.y, ay.z))
+    inv = m.copy(); inv.invert()
+    p = adsk.core.Point3D.create(x * MM, -z * MM, y * MM)
+    p.transformBy(inv)                                  # world -> component space
+    p = adsk.core.Point3D.create(p.x, 0.0, p.z)          # slide along the component Y (= the joint axis) onto its xZ plane
+    key = (comp.name, round(p.x, 5), round(p.z, 5))
+    sp = _JPTS.get(key)
+    if sp is None or not sp.isValid:
+        sk = next((s for s in comp.sketches if s.name == 'J_PTS'), None)
+        if sk is None:
+            sk = comp.sketches.add(comp.xZConstructionPlane)
+            sk.name = 'J_PTS'
+        q = sk.modelToSketchSpace(p)
+        sp = sk.sketchPoints.add(adsk.core.Point3D.create(q.x, q.y, 0))
+        if _jpt_err(sp.createForAssemblyContext(occ), x, y) > 0.001:       # fallback: plain xZ-sketch mapping (x, -z)
+            sp.deleteMe()
+            sp = sk.sketchPoints.add(adsk.core.Point3D.create(p.x, -p.z, 0))
+        _JPTS[key] = sp
+    px = sp.createForAssemblyContext(occ)
+    err = _jpt_err(px, x, y)
+    if err > 0.001:
+        w = px.worldGeometry
+        print('WARNING comp_joint_pt: %s point at sim (%.3f, %.3f), wanted (%.3f, %.3f)' % (occ.fullPathName, w.x * 10, w.z * 10, x, y))
+    return px
+
+def _jpt_err(px, x, y):
+    """Distance (mm, in the sim xy plane) between a sketch-point proxy and sim (x, y)."""
+    w = px.worldGeometry
+    return math.hypot(w.x - x * MM, w.z - y * MM) * 10.0
+
+def joint_sim_sign(j, vertical=False):
+    """+1 / -1 such that sim angle = sign * Fusion rotationValue.  Lateral joints turn about sim +z = Fusion -Y, vertical ones
+    about sim +y = Fusion +Z (V()).  Warns when the joint axis is not along that direction."""
+    v = j.jointMotion.rotationAxisVector
+    c = v.z if vertical else -v.y
+    if abs(c) < 0.999:
+        print('WARNING %s axis (%.3f, %.3f, %.3f) is not along sim %s' % (j.name, v.x, v.y, v.z, 'y' if vertical else 'z'))
+    return 1 if c >= 0 else -1
 
 def joint_sketch_y():
     for sk in list(root().sketches):
@@ -794,20 +956,23 @@ def joint_pt_y(sk, x, z):
     return sk.sketchPoints.add(adsk.core.Point3D.create(x * MM, -z * MM, 0))
 
 def make_joint(name, moving, fixed, pt=None, lo=None, hi=None, vertical=False):
-    """As-built joint: revolute about sim z through sketch point pt (limits in deg, sim sign), or rigid when pt is None."""
+    """As-built joint: revolute through sketch point pt about the sketch NORMAL, or rigid when pt is None.  Limits lo..hi in deg,
+    sim sign: about sim +z for lateral joints (points on xZ sketches), about sim +y when vertical (xY sketch).
+    JointGeometry.createByPoint(sketch point) takes the sketch frame: Z = sketch normal, X / Y = sketch x / y.  So the axis must be
+    ZAxisJointDirection; the YAxisJointDirection used up to v1.8 turned every lateral joint about the VERTICAL (sketch y = -Z)."""
     g = adsk.fusion.JointGeometry.createByPoint(pt) if pt is not None else None
     inp = root().asBuiltJoints.createInput(moving, fixed, g)
     if pt is not None:
-        inp.setAsRevoluteJointMotion(adsk.fusion.JointDirections.ZAxisJointDirection if vertical else adsk.fusion.JointDirections.YAxisJointDirection)
+        inp.setAsRevoluteJointMotion(adsk.fusion.JointDirections.ZAxisJointDirection)
     else:
         inp.setAsRigidJointMotion()
     j = root().asBuiltJoints.add(inp)
     j.name = name
-    if pt is not None and lo is not None:
-        lim = j.jointMotion.rotationLimits
-        lim.isMinimumValueEnabled = True; lim.isMaximumValueEnabled = True
-        if vertical:
-            lim.minimumValue = math.radians(lo); lim.maximumValue = math.radians(hi)
-        else:
-            lim.minimumValue = math.radians(-hi); lim.maximumValue = math.radians(-lo)       # Fusion +Y = sim -z
+    if pt is not None:
+        s = joint_sim_sign(j, vertical)
+        if lo is not None:
+            lim = j.jointMotion.rotationLimits
+            lim.isMinimumValueEnabled = True; lim.isMaximumValueEnabled = True
+            a, b = (lo, hi) if s > 0 else (-hi, -lo)
+            lim.minimumValue = math.radians(a); lim.maximumValue = math.radians(b)
     return j

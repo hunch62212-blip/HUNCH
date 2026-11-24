@@ -51,7 +51,10 @@ def run(_context: str):
     A.cut(sh, A.box(-hl - 1, -hl + w + 3, 49.0, 59.0, -22.0, 22.0))        # rear window for the deck-latch arm
     bd = P('dk_bush_d')
     for (x, bore_slot) in ((span / 2, False), (-span / 2, True)):         # floor holes for the bushings
-        A.cut(sh, A.cyly(ft - 1, ft + 4, x, 0, 11.0))
+        if bore_slot:     # FUSION2: rectangular seat = PRT_BUSH_SLOT outline (11 + slot/2 = 14 x 11); the round hole left its corners
+            A.cut(sh, A.box(x - 14.0, x + 14.0, ft - 1, ft + 4, -11.0, 11.0))
+        else:
+            A.cut(sh, A.cyly(ft - 1, ft + 4, x, 0, 11.0))
     xs = (L - 20.0) / 2.0
     keys = [(x, z) for (x, z) in posts]
     lo, hi = A.split_keyed(sh, 'y', split_y, keys, key_w=10.0, key_h=6.0, key_depth=10.0, bolt_len=split_y - ft + 5.0)

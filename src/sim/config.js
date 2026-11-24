@@ -166,7 +166,7 @@ export const ROVER = {
   // surface charger is 10-20 kW, and 0.14 C of 150 kWh is 21 kW.
   battery: { capacityWh: 150000, nominalV: 400, internalR: 0.02, dockMaxW: 20000 },
   solar: { panelArea: 0, panels: 0, efficiency: 0.30, mastHeight: 0 }, // charged at the AEGIS garage (dock_station.js)
-  avionicsW: 900, heaterW: 600, lidarW: 22, cameraW: 6, commsW: 90,
+  avionicsW: 900, heaterW: 600, lidarW: 16 /* OS1-32 nominal, datasheet 14-20 W */, cameraW: 6, commsW: 90,
   // ride-height stroke: `rate` is the fast path for small trims. A move longer than trimBand follows a minimum-jerk (quintic) S-curve,
   // ease-in and ease-out, of duration max(tMin, 1.875 x stroke / vPeak, tFull x min(1, stroke / fullAt)): any stroke of fullAt (0.5 m) or
   // more takes at least tFull, so the 0.65 m squat-down takes 3.7 s (peak 0.33 m/s, 0.27 m/s^2) and the 1.47 m kneel-to-carry lift 3.9 s
@@ -180,18 +180,21 @@ export const ROVER = {
   // deck corner under the module (unit FS; unit FP, mirrored in z, is the cold spare). The spec for v1.7.0 asked for a centre mast at
   // y = k(0.35) = 5.7 m: that point is inside the carried module (underside 5.2 m at ride 0) and the study rejected a mast for that
   // reason ("stowed head sat 24 mm inside the module swing"), so the mount stays where the CAD and the drawn model have it.
-  // Scanner [ASSUMED]: 32 beams over -30..+15 deg (was 16 over -30..+10), 360 deg sweep, head pitched 10 deg nose-down as before.
-  //   rateHz / hRes  the head's rated 10 Hz x 360 azimuth steps = 115 000 rays/s, 6x what the old scanner cast and the dominant CPU
-  //                  cost of the whole simulation. What it runs is `tiers` (sensors.js _lidarPolicy): [speed limit m/s, scan Hz,
-  //                  azimuth steps], the old scanner's own schedule ...
-  //   interlace      ... with the 32 beams fired as two interleaved sets of 16 on alternate sweeps: every sweep costs what a 16-beam
-  //                  one did (19 200 rays/s), and the map gets all 32 rings over two sweeps (the rover moves < 0.5 m between them).
+  // Scanner: Ouster OS1-32 rev7 (datasheet numbers and the return model in lidarParams.js, sources in docs/LIDAR_OS1.md). 32 beams over
+  //   +21.2..-21.2 deg (uniform spacing [ASSUMED]), head pitched 10 deg nose-down as before [ASSUMED mount].
+  //   mode / every / colStep   the datasheet mode the head spins in at start, every Nth sweep processed, every Mth native column cast
+  //   range        m, the datasheet 10 % Lambertian range at >90 % detection (100 klx): the nominal the FDIR lens-dust derate scales
+  //   tiers        [speed limit m/s, mode, every, colStep] (sensors.js _lidarPolicy): idle 2048x10, slow 1024x10, cruise 1024x10, fast 512x20;
+  //                each casts 16 x columns x scans/s = 20 480 rays/s at 1x (was 19 200)
+  //   interlace    the OS1 fires all 32 beams per column; the sim casts the even and the odd beams on alternate processed sweeps
+  //   dualReturn   second return (dust phantom / edge split) as extra points with ret = 2; falsePos the datasheet 1e-4 false returns
+  //                (off: the height map has no outlier rejection yet, a mid-air false point would become a hazard cell)
   // Camera [ASSUMED]: a stereo depth pair on the avionics pod, 90 deg HFOV (was 70 mono), 0.18 m baseline, dense depth to depthRange m.
   //   disparityNoise  sub-pixel disparity sigma (px, imagePx-wide image): depth sigma = z^2 x disparityNoise / (f x baseline),
   //                   3 cm at 8 m, 10 cm at 14 m, 0.6 m at 35 m;  stereoRateHz / stereoGrid  depth frame rate and its columns x rows
   //   fuseSigma       m: only depth points at or under this sigma are fused into the map (slam.js integrate)
-  lidar: { mountLocal: { x: k(0.25), y: k(0.266), z: -k(0.15) }, channels: 32, vFovDeg: [-30, 15], tiltDeg: -10, hRes: 360, range: 90, rateHz: 10, noise: 0.02,
-    interlace: true, tiers: [[0.5, 5, 240], [2.5, 8, 150], [Infinity, 12, 100]] },
+  lidar: { model: 'OS1-32', mountLocal: { x: k(0.25), y: k(0.266), z: -k(0.15) }, channels: 32, tiltDeg: -10, mode: '1024x10', every: 1, colStep: 8, range: 90, rateHz: 10,
+    interlace: true, dualReturn: false, falsePos: false, tiers: [[0.05, '2048x10', 4, 4], [0.5, '1024x10', 2, 4], [2.5, '1024x10', 1, 8], [Infinity, '512x20', 2, 4]] },
   camera: {
     mountLocal: { x: k(0.275), y: k(0.29), z: 0 }, hFovDeg: 90, pitchDeg: -12, range: 70,
     stereo: true, baselineM: 0.18, depthRange: 35, disparityNoise: 0.03, stereoRateHz: 4, stereoGrid: [32, 18], imagePx: 640, fuseSigma: 0.10,

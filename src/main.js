@@ -322,6 +322,7 @@ async function main() {
   function applyRung(r) {
     rung = Math.max(0, Math.min(LADDER.length - 1, r)); const [q, sc] = LADDER[rung];
     S.setQuality(q, sc);
+    sim.sensors.setLidarQuality(rung >= 4 ? 'low' : 'ouster');   // weak devices: cheaper LiDAR mode
     simBudget = rung >= 4 ? 10 : rung >= 2 ? 14 : 20;   // ms of physics per frame
     camEvery = rung >= 4 ? 4 : rung >= 2 ? 3 : rung >= 1 ? 2 : 1; // onboard-camera refresh divisor
     // High-DPR monitors (e.g. 4K) leave less CPU headroom for physics

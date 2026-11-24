@@ -111,10 +111,16 @@ def run(_context: str):
             A.cut(brk, A.insert_hole((x, y, s * br_d0), (0, 0, s), 'm3'))
             A.cut(brk, A.insert_hole((x, y, s * br_d1), (0, 0, -s), 'm3'))
         A.add_body(comp, 'WRIST_BRKT_' + tag, brk, 'yellow', 'PETG 5 walls (stiff)')
+        # FUSION2: the VL53L1X lug is printed with FORE_PLATE_IN (it was a separate TOF_MOUNT body overlapping the plate edge by 1 mm
+        # with no fastener between them); same faces and M2.5 inserts.  Print the plate with the fin[1] face down (lug flush, no supports).
+        tof = A.box(L2 - 85, L2 - 62, -ph / 2 - 8, -ph / 2 + 1, s * (ar['fin'][0] - 3), s * ar['fin'][1])
+        for dx in (-7.5, 7.5):
+            A.cut(tof, A.insert_hole((L2 - 73.5 + dx, -ph / 2 - 8, s * (ar['fin'][0] + 1.5)), (0, 1, 0), 'm25'))
         for nm, key in (('FORE_PLATE_IN_', 'fin'), ('FORE_PLATE_OUT_', 'fout')):
             d0, d1 = ar[key]
             pl = A.bar_xy((0, 0), (L2, 0), ph, s * d0, s * d1)
             if key == 'fin':
+                A.union(pl, tof)                                                         # FUSION2: VL53L1X lug
                 A.cut(pl, A.cylz(s * (d0 - 1), s * (d1 + 1), 0, 0, (pin + 2 * c) / 2))
                 A.cut(pl, A.cylz(s * (d0 - 1), s * (d1 + 1), wx, 0, 7.0))               # wrist shaft / horn
             else:
@@ -124,10 +130,6 @@ def run(_context: str):
             for (x, y) in bpts:
                 A.cut(pl, A.cylz(s * (d0 - 1), s * (d1 + 1), x, y, P('bolt_m3_clr') / 2))
             A.add_body(comp, nm + tag, pl, 'yellow', 'PETG 4 walls 40% infill')
-        tof = A.box(L2 - 85, L2 - 62, -ph / 2 - 8, -ph / 2 + 1, s * (ar['fin'][0] - 3), s * ar['fin'][1])
-        for dx in (-7.5, 7.5):
-            A.cut(tof, A.insert_hole((L2 - 73.5 + dx, -ph / 2 - 8, s * (ar['fin'][0] + 1.5)), (0, 1, 0), 'm25'))
-        A.add_body(comp, 'TOF_MOUNT_' + tag, tof, 'yellow', 'PETG; VL53L1X board')
         _, comp = A.fresh_component(asm, 'BUY_WRIST_SERVO_' + tag, mats[1])
         sv, _i = A.servo_model('std', wx, 0.0, ar['wsrv'][0], 1, s, -1)
         A.add_body(comp, 'SERVO_WRIST_' + tag, sv, 'buy', 'MG996R [VERIFY]')

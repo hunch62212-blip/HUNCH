@@ -42,7 +42,7 @@ export const ENV = {
 //   G W/K conductance to the mount (deck ~ vault temperature); op / surv C operating / survival range;
 //   band C the brain's target band; tecMaxW W heat a TEC can pump; heaterW W film heater.
 export const NODES = {
-  lidar: { name: 'LiDAR head', C: 800, Pint: 22, alphaA: 0.010, epsA: 0.1275, G: 0.5, op: [-20, 50], surv: [-40, 70], band: [0, 35], tecMaxW: 28, cop: 0.6, heaterW: 15 },
+  lidar: { name: 'LiDAR head', C: 800, Pint: 16, alphaA: 0.010, epsA: 0.1275, G: 0.5, op: [-40, 60], surv: [-40, 70], band: [0, 35], tecMaxW: 28, cop: 0.6, heaterW: 15 },
   camera: { name: 'Nav / hazard camera', C: 300, Pint: 6, alphaA: 0.004, epsA: 0.0425, G: 0.25, op: [-30, 60], surv: [-50, 80], band: [-5, 40], tecMaxW: 10, cop: 0.6, heaterW: 6 },
   // motor controllers (bays MC-L / MC-R): MOSFET + gate-drive losses, own tub-wall radiator, strap to the vault
   mc: { name: 'Motor controllers', C: 6000, Pint: 40, lossFrac: 0.03, alphaA: 0, epsA: 0.51, G: 2.0, op: [-40, 70], surv: [-55, 85], band: [-20, 55] },

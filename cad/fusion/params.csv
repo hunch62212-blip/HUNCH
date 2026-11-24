@@ -1,6 +1,10 @@
 Name,Unit,Expression,Value,Comments,Favorite
-bed_max,mm,220 mm,220,Usable bed X/Y (256 for Bambu X1/P1) [VERIFY],FALSE
+bed_max,mm,250 mm,250,Printer bed X/Y: 250 x 250 x 250 mm assumed (FUSION2; was 220),FALSE
 bed_z,mm,250 mm,250,Usable bed height [VERIFY],FALSE
+sim_K,,8.16,8.16,Sim scale K (src/sim/config.js): full-scale metres = prototype mm x K / 1000,FALSE
+print_K,,8.30,8.3,PRINT scale (FUSION2): at K=8.16 the stowed rover is 610 mm long (wheel to wheel) > the 600 mm box; 8.30 is the smallest 2-dp K that fits (599.7 mm). USER TO CONFIRM; set 8.16 to rebuild the exact sim match,FALSE
+print_s,,sim_K / print_K,0.98313253,"Uniform layout scale = sim_K / print_K: every sim-derived layout dimension is (K=8.16 value) x print_s; bought parts, fasteners, walls and clearances are not scaled",FALSE
+print_box,mm,600 mm,600,"Assembled stow-pose bounding-box limit, all axes (24 in cube = 609.6 mm, 9.6 mm packing margin)",FALSE
 clr_slip,mm,0.2 mm,0.2,Per-side slip-fit clearance (tune with 05 coupon),FALSE
 clr_snug,mm,0.1 mm,0.1,Per-side locating fit,FALSE
 clr_press,mm,0.0 mm,0,Per-side press fit (plus crush ribs),FALSE
@@ -18,36 +22,44 @@ bolt_m3_clr,mm,3.4 mm,3.4,M3 clearance hole,FALSE
 bolt_m4_clr,mm,4.5 mm,4.5,M4 clearance hole,FALSE
 bolt_m25_clr,mm,2.9 mm,2.9,M2.5 clearance hole,FALSE
 bolt_m5_clr,mm,5.5 mm,5.5,M5 clearance hole (2020 T-nut bolts),FALSE
-ch_halfLen,mm,300 mm,300,Frame half length (= ROVER.frame / K),FALSE
-ch_halfWid,mm,302 mm,302,Frame half width,FALSE
-ch_deckY,mm,225 mm,225,Deck top height,FALSE
-ch_tubZ,mm,146 mm,146,Tub inner half-width,FALSE
-ch_tubY0,mm,65 mm,65,Tub floor (top) height,FALSE
+ch_halfLen,mm,300 mm * print_s,294.939759036,Frame half length (= ROVER.frame / K) [K=8.16 value 300 mm x print_s],FALSE
+ch_halfWid,mm,302 mm * print_s,296.906024096,"Sim frame.halfWid (legacy wide frame; kept for the sim hand-off, NOT used for geometry since FUSION2) [K=8.16 value 302 mm x print_s]",FALSE
+ch_deckY,mm,225 mm * print_s,221.204819277,Deck top height [K=8.16 value 225 mm x print_s],FALSE
+ch_tubZ,mm,146 mm * print_s,143.537349398,Tub inner half-width [K=8.16 value 146 mm x print_s],FALSE
+ch_tubY0,mm,65 mm * print_s,63.903614458,"Belly underside y = sim frame.tubY0 (FUSION2: the 4 mm floor sheet now sits ON this line, was below it) [K=8.16 value 65 mm x print_s]",FALSE
 ch_deck_t,mm,4 mm,4,Deck sheet thickness,FALSE
+ch_deck_halfW,mm,180 mm * print_s,176.963855422,Deck half-width = sim body half-width 0.180 m proto (FUSION2; the 302 frame overhung the wheels),FALSE
+ch_deck_r,mm,30 mm,30,Deck plan-view corner radius,FALSE
+ch_edge_r,mm,3 mm,3,Exterior edge radius on printed bodywork (2-4 mm design rule),FALSE
 ext_size,mm,20 mm,20,2020 extrusion section,FALSE
-ch_tubL,mm,420 mm,420,"Tub length (x, centred on 0)",FALSE
+ch_tubL,mm,420 mm * print_s,412.915662651,"Tub length (x, centred on 0) [K=8.16 value 420 mm x print_s]",FALSE
 ch_tub_t,mm,4 mm,4,Tub wall / floor sheet thickness,FALSE
-ext_rail_L,mm,600 mm,600,Long rails (x),FALSE
-ext_cross_L,mm,560 mm,560,Cross rails (z),FALSE
-ch_cross_x,mm,290 mm,290,Cross rail centre |x| (end rails); middle rail at 0,FALSE
-ch_rail_z,mm,ch_halfWid - ext_size/2,292,Long rail centre |z|,FALSE
-ch_deck_L,mm,2*ch_halfLen,600,Deck length,FALSE
-ch_deck_W,mm,2*ch_halfWid,604,Deck width,FALSE
-ch_rail_y1,mm,ch_deckY - ch_deck_t,221,Rail top = deck underside,FALSE
+ext_cross_L,mm,2 * (ch_deck_halfW - 12 mm),329.927710843,"Front/rear 2020 cross rails (FUSION2: no mid cross rail; it hit the diff housing, pivot blocks and rocker hubs)",FALSE
+ch_cross_x,mm,290 mm * print_s,285.108433735,Cross rail centre |x| (end rails); middle rail at 0 [K=8.16 value 290 mm x print_s],FALSE
+ext_rail_L,mm,(ch_cross_x - ext_size/2) - (ch_tubL/2 - 30 mm),98.65060241,"2020 longitudinal stubs, 4 per rover, inside the tub walls (30 mm overlap, bolted through the wall)",FALSE
+ch_rail_z,mm,ch_tubZ - ext_size/2,133.537349398,2020 stub centre |z| (just inside the tub wall),FALSE
+ch_deck_L,mm,2*ch_halfLen,589.879518072,Deck length,FALSE
+ch_deck_W,mm,2*ch_deck_halfW,353.927710843,"Deck width (FUSION2: sim body width, plus ear tabs at the arm towers)",FALSE
+ch_rail_y1,mm,ch_deckY - ch_deck_t,217.204819277,Rail top = deck underside,FALSE
 ch_brkt_t,mm,4 mm,4,Corner bracket plate thickness,FALSE
 ch_brkt_arm,mm,44 mm,44,Corner bracket arm length,FALSE
 ch_brkt_w,mm,18 mm,18,Corner bracket arm width,FALSE
 ch_deck_bolt_pitch,mm,100 mm,100,Deck M5 bolt pitch along rails,FALSE
 ch_angle_t,mm,9 mm,9,Tub angle bracket thickness (insert depth + wall),FALSE
-wb_x,mm,240 mm,240,Front/rear axle x,FALSE
-tr_z,mm,235 mm,235,Track half-width (wheel centre plane),FALSE
-wh_r,mm,65 mm,65,Wheel radius (incl. cleats) [VERIFY],FALSE
-wh_w,mm,75 mm,75,Wheel width [VERIFY],FALSE
-wh_cleat_h,mm,8 mm,8,Cleat height (sim TIRE.cleatM),FALSE
+chg_w,mm,110 mm * print_s,108.144578313,Receiver (VA) housing square (0.898 m / K),FALSE
+chg_t,mm,10 mm * print_s,9.831325301,Receiver housing thickness (0.082 m / K),FALSE
+chg_face_y,mm,61 mm * print_s,59.971084337,Receiver coil face y (0.498 m / K); 4 mm proud of the belly ch_tubY0,FALSE
+chg_keep,mm,61 mm * print_s,59.971084337,"Receiver keep-out half-size in x and z (nothing else in x,z +-chg_keep, y face..face+t)",FALSE
+chg_nometal,mm,18 mm,18,No metal fasteners within this distance of the receiver edge (nylon M3 only),FALSE
+wb_x,mm,240 mm * print_s,235.951807229,Front/rear axle x [K=8.16 value 240 mm x print_s],FALSE
+tr_z,mm,235 mm * print_s,231.036144578,Track half-width (wheel centre plane) [K=8.16 value 235 mm x print_s],FALSE
+wh_r,mm,65 mm * print_s,63.903614458,Wheel radius (incl. cleats) = sim / team GEO wheelR 0.065 m [K=8.16 value 65 mm x print_s],FALSE
+wh_w,mm,75 mm * print_s,73.734939759,Wheel width = sim / team GEO wheelW 0.075 m [K=8.16 value 75 mm x print_s],FALSE
+wh_cleat_h,mm,8 mm * print_s,7.865060241,Cleat height (sim TIRE.cleatM) [K=8.16 value 8 mm x print_s],FALSE
 wh_cleats,,20,20,Cleats per wheel,FALSE
 wh_rim_t,mm,3 mm,3,Hoop wall thickness,FALSE
 wh_disc_t,mm,5 mm,5,Printed wheel disc thickness,FALSE
-wh_outer_z,mm,tr_z + wh_w/2,272.5,Outer face of wheel,FALSE
+wh_outer_z,mm,tr_z + wh_w/2,267.903614458,Outer face of wheel,FALSE
 whub_d,mm,22 mm,22,Pololu 6 mm hub OD [VERIFY],FALSE
 whub_L,mm,12 mm,12,Pololu hub length [VERIFY],FALSE
 whub_bc,mm,16 mm,16,Hub bolt circle (4x M3) [VERIFY],FALSE
@@ -59,8 +71,8 @@ mot_bc_d,mm,31 mm,31,Face bolt circle [VERIFY],FALSE
 mot_holes,,6,6,Face M3 holes,FALSE
 mot_collar_d,mm,12 mm,12,Shaft collar dia [VERIFY],FALSE
 mot_ring_t,mm,3 mm,3,Mount face-ring thickness,FALSE
-mot_z_face,mm,wh_outer_z - wh_disc_t - mot_shaft_L,251.5,Motor gearbox face (world z of right side),FALSE
-mot_z0,mm,mot_z_face - mot_L,183.5,Motor back end z,FALSE
+mot_z_face,mm,wh_outer_z - wh_disc_t - mot_shaft_L,246.903614458,Motor gearbox face (world z of right side),FALSE
+mot_z0,mm,mot_z_face - mot_L,178.903614458,Motor back end z,FALSE
 mot_clamp_L,mm,30 mm,30,Clamp ring length,FALSE
 mot_clamp_wall,mm,4 mm,4,Clamp ring wall,FALSE
 mot_flange_t,mm,12 mm,12,Mount flange thickness (M4 insert depth + wall),FALSE
@@ -75,35 +87,38 @@ idl_flange_d,mm,48 mm,48,Idler hub flange OD,FALSE
 idl_bc,mm,36 mm,36,Idler disc bolt circle (4x M3),FALSE
 idl_boss_d,mm,18 mm,18,Idler axle boss OD,FALSE
 rb_P_x,mm,0 mm,0,Rocker pivot x (GEO.P),FALSE
-rb_P_y,mm,194 mm,194,Rocker pivot y,FALSE
-rb_B_x,mm,-120 mm,-120,Bogie pivot x (GEO.B),FALSE
-rb_B_y,mm,125 mm,125,Bogie pivot y,FALSE
+rb_P_y,mm,194 mm * print_s,190.727710843,Rocker pivot y [K=8.16 value 194 mm x print_s],FALSE
+rb_B_x,mm,-120 mm * print_s,-117.975903614,Bogie pivot x (GEO.B) [K=8.16 value -120 mm x print_s],FALSE
+rb_B_y,mm,125 mm * print_s,122.891566265,Bogie pivot y [K=8.16 value 125 mm x print_s],FALSE
 rb_tube,mm,12 mm,12,Link section thickness,FALSE
 rb_link_t,mm,rb_tube,12,Link bar thickness (z),FALSE
 rb_link_h,mm,18 mm,18,Link bar height (in plane),FALSE
-rb_rocker_z,mm,175 mm,175,Rocker link mid-plane |z|,FALSE
-rb_bogie_z,mm,159 mm,159,Bogie link mid-plane |z| (sim 157; +2 so the joint block keeps 2 mm walls),FALSE
-rb_face_z,mm,rb_rocker_z + rb_link_t/2,181,Rocker outer face = mounting face for pods,FALSE
+rb_rocker_z,mm,175 mm * print_s,172.048192771,Rocker link mid-plane |z| [K=8.16 value 175 mm x print_s],FALSE
+rb_bogie_z,mm,159 mm * print_s,156.318072289,Bogie link mid-plane |z| (sim 157; +2 so the joint block keeps 2 mm walls) [K=8.16 value 159 mm x print_s],FALSE
+rb_face_z,mm,rb_rocker_z + rb_link_t/2,178.048192771,Rocker outer face = mounting face for pods,FALSE
 rb_pin_d,mm,8 mm,8,Pivot pin / idler axle dia,FALSE
 jb_w,mm,40 mm,40,Joint block boss OD,FALSE
-jb_web,mm,4 mm,4,Joint block web between bearing seats,FALSE
-jb_t,mm,2*brg_w + jb_web,18,Joint block thickness,FALSE
+jb_web,mm,3 mm,3,Web between the two 608 seats (FUSION2: 4 -> 3 so the bogie block fits between the tub wall and the rocker at print_s: 0.9 / 0.6 mm gaps),FALSE
+jb_t,mm,2*brg_w + jb_web,17,Joint block thickness,FALSE
 jb_stub,mm,48 mm,48,Bogie block bar-stub length,FALSE
 bat_L,mm,155 mm,155,Battery length x (15 Ah LiFePO4) [VERIFY],FALSE
 bat_W,mm,100 mm,100,Battery width z (15 Ah LiFePO4) [VERIFY],FALSE
 bat_H,mm,100 mm,100,Battery height y (15 Ah LiFePO4) [VERIFY],FALSE
-bat_x,mm,-80 mm,-80,Battery centre x (Option R),FALSE
-bat_y,mm,70 mm,70,Battery bottom y,FALSE
+bat_x,mm,-130 mm,-130,"Battery centre x (FUSION2: pack turned 90 deg, long side across, behind the receiver keep-out)",FALSE
 bat_tray_wall,mm,3 mm,3,Tray wall,FALSE
 bat_tray_floor,mm,5 mm,5,Tray floor,FALSE
+bat_y,mm,ch_tubY0 + ch_tub_t + bat_tray_floor,72.903614458,Battery bottom y (tray floor on the floor sheet),FALSE
 bat_tray_wallH,mm,40 mm,40,Tray wall height above floor,FALSE
 bat_lid_t,mm,3 mm,3,Battery lid thickness,FALSE
-ele_x,mm,50 mm,50,Electronics tray centre x,FALSE
+ele_x,mm,112 mm,112,"Electronics bay centre x (FUSION2: ahead of the receiver keep-out, under the deck hatch)",FALSE
 ele_L,mm,96 mm,96,Electronics tray length x,FALSE
 ele_plate_t,mm,4 mm,4,Electronics plate thickness,FALSE
 ele_standoff_h,mm,8 mm,8,Board standoff height,FALSE
 ele_hole_inset,mm,3.5 mm,3.5,Generic board hole inset from edges,FALSE
-ele_upper_y,mm,96 mm,96,Upper electronics plate underside y,FALSE
+ele_upper_y,mm,ch_tubY0 + ch_tub_t + 31 mm,98.903614458,Upper electronics plate y (31 mm above the floor sheet),FALSE
+hatch_x0,mm,ele_x - 52 mm,60,Deck access hatch over the electronics bay: x start,FALSE
+hatch_x1,mm,ele_x + 44 mm,156,Deck hatch x end,FALSE
+hatch_hz,mm,85 mm,85,"Deck hatch half-width |z| (panel flange ends at 95, clear of the stow-cradle bases at |z| 103)",FALSE
 pi_L,mm,85 mm,85,Pi 4 length,FALSE
 pi_W,mm,56 mm,56,Pi 4 width,FALSE
 pi_H,mm,17 mm,17,Pi 4 height incl. headers,FALSE
@@ -130,15 +145,35 @@ imu_W,mm,20.3 mm,20.3,BNO085 breakout width,FALSE
 imu_H,mm,5 mm,5,BNO085 height,FALSE
 lidar_d,mm,70 mm,70,LiDAR placeholder dia [VERIFY],FALSE
 lidar_h,mm,50 mm,50,LiDAR placeholder height [VERIFY],FALSE
-sen_nose_y,mm,150 mm,150,Front LiDAR centre height,FALSE
-sen_nose_x,mm,257 mm,257,Front LiDAR centre x (inside the 610 mm footprint),FALSE
-sen_mast_x,mm,-270 mm,-270,Rear LiDAR mast x,FALSE
-sen_mast_top,mm,385 mm,385,Rear LiDAR top y,FALSE
+os1_d,mm,87 mm / print_K,10.481927711,OS1-32 dummy diameter = 87 mm (docs/LIDAR_OS1.md) / print_K: SCALED REPRESENTATION only; the print-scale rover scans with the X2L (sen_nose),FALSE
+os1_h,mm,58.35 mm / print_K,7.030120482,"OS1-32 bare head height 58.35 mm / print_K (flight: 430 g, bottom 4 x M3 + 2 x 2 mm pins)",FALSE
+os1_x,mm,250 mm * print_s,245.78313253,OS1 optical centre x (sim lidar.mountLocal x 0.25 proto m),FALSE
+os1_y,mm,266 mm * print_s,261.513253012,OS1 optical centre y (sim lidar.mountLocal 0.266; docs/LIDAR_OS1.md flight table says 2.14 m = 0.262),FALSE
+os1_z,mm,150 mm * print_s,147.469879518,"OS1 |z|: unit A (prime) at sim z -0.15, unit B (cold spare) mirrored (sensors.js calls A port; lidar_mount.js calls -z starboard)",FALSE
+os1_tilt,deg,-10 deg,-10,OS1 pitch (sim lidar.tiltDeg),FALSE
+os1_z_built,mm,132 mm,132,"FUSION2 built OS1 dummy |z|: the sim |z| (os1_z) puts the heads inside the upper-arm inner plate band (|z| 141.5..146.5, 28 mm tall) at pregrasp / pick; 141.5 - 4 clearance - os1_d/2 = 132.3 [HAND-OFF: move the sim / flight mount inboard or lower]",FALSE
+os1_hcap,mm,74.2 mm / print_K,8.939759036,OS1-32 head height with the halo cap (flight units carry it) / print_K,FALSE
+sen_nose_y,mm,150 mm * print_s,147.469879518,Front LiDAR centre height [K=8.16 value 150 mm x print_s],FALSE
+sen_nose_x,mm,257 mm * print_s,252.665060241,Front LiDAR centre x (inside the 610 mm footprint) [K=8.16 value 257 mm x print_s],FALSE
 cam_L,mm,25 mm,25,OV5647 board length,FALSE
 cam_W,mm,24 mm,24,OV5647 board width,FALSE
 cam_H,mm,9 mm,9,OV5647 height incl. lens,FALSE
 cam_hx,mm,21 mm,21,OV5647 hole pitch,FALSE
 cam_hy,mm,12.5 mm,12.5,OV5647 hole pitch,FALSE
+cam_x,mm,275 mm * print_s,270.361445783,Stereo pair centre x (sim camera.mountLocal 0.275),FALSE
+cam_y,mm,290 mm * print_s,285.108433735,Stereo pair centre y (sim 0.29),FALSE
+cam_base,mm,180 mm / print_K,21.686746988,Stereo baseline (sim camera.baselineM 0.18 m full scale / print_K),FALSE
+cam_pitch,deg,-12 deg,-12,Camera pitch (sim camera.pitchDeg),FALSE
+rad_L,mm,441 mm * print_s,433.561445783,Radiator length per side (sim RADIATOR.len 7.2 / 16.32 legacy units); louvre area kept as rad_L x rad_h,FALSE
+rad_h,mm,52 mm * print_s,51.122891566,Radiator height per side (sim RADIATOR.h 0.85 / 16.32),FALSE
+rad_y,mm,180.8 mm * print_s,177.750361446,Radiator centre y (sim RADIATOR.y 2.95 / 16.32),FALSE
+rad_t,mm,3 mm,3,"Radiator panel thickness (printed, on the tub wall outer face)",FALSE
+defl_y,mm,153.2 mm * print_s,150.615903614,Deflector hinge y (sim FENDER.deflector.y 2.5 / 16.32),FALSE
+defl_ang,deg,40 deg,40,Deflector slope below horizontal (sim FENDER.deflector.angleDeg),FALSE
+fnd_gap,mm,5 mm,5,Fender radial gap over the cleat tips,FALSE
+fnd_t,mm,2.4 mm,2.4,Fender shell thickness,FALSE
+fnd_span,deg,100 deg,100,Fender arc span over the wheel top (trimmed: stays inside |x| <= wb_x + wh_r),FALSE
+cam_base_built,mm,28 mm,28,"Built stereo baseline: the 25 mm OV5647 boards, so the scaled 21.7 mm is not buildable with boards (spy-cam heads would be) [hand-off]",FALSE
 tof_L,mm,13 mm,13,VL53L1X breakout length,FALSE
 tof_W,mm,18 mm,18,VL53L1X breakout width,FALSE
 srv_big_L,mm,65.5 mm,65.5,60 kg-class body length [VERIFY],FALSE
@@ -163,11 +198,14 @@ srv_mic_H,mm,28.5 mm,28.5,MG90S height,FALSE
 srv_mic_holeX,mm,27.8 mm,27.8,MG90S ear hole pitch,FALSE
 horn_bc,mm,14 mm,14,25T disc horn bolt circle [VERIFY],FALSE
 horn_holes,,4,4,Horn bolt count,FALSE
-arm_sh_x,mm,150 mm,150,Shoulder axis x (= ARM.shoulder / K),FALSE
-arm_sh_y,mm,275 mm,275,Shoulder axis y,FALSE
+arm_sh_x,mm,150 mm * print_s,147.469879518,Shoulder axis x (= ARM.shoulder / K) [K=8.16 value 150 mm x print_s],FALSE
+arm_sh_y,mm,275 mm * print_s,270.361445783,Shoulder axis y [K=8.16 value 275 mm x print_s],FALSE
 arm_z,mm,175 mm,175,Shoulder axis |z|,FALSE
-arm_L1,mm,200 mm,200,Upper arm length,FALSE
-arm_L2,mm,200 mm,200,Forearm length,FALSE
+ch_ear_z,mm,arm_z + 39 mm,214,Arm-tower ear outer |z| (tower base reaches arm_z + 33),FALSE
+ch_ear_x0,mm,arm_sh_x - 70 mm,77.469879518,Ear start x (tower base starts arm_sh_x - 66),FALSE
+ch_ear_x1,mm,arm_sh_x + 36 mm,183.469879518,Ear end x (tower base ends arm_sh_x + 31),FALSE
+arm_L1,mm,200 mm * print_s,196.626506024,Upper arm length [K=8.16 value 200 mm x print_s],FALSE
+arm_L2,mm,200 mm * print_s,196.626506024,Forearm length [K=8.16 value 200 mm x print_s],FALSE
 arm_plate_t,mm,5 mm,5,Link plate thickness,FALSE
 arm_plate_h,mm,28 mm,28,Link plate height,FALSE
 arm_plate_gap,mm,srv_big_H + 2*clr_slip,48.4,Twin-plate gap (servo shaft axis = H; plan said W - corrected) [VERIFY],FALSE
@@ -177,26 +215,26 @@ hook_cheek_ang,deg,30 deg,30,Lead-in cheek angle,FALSE
 latch_gap,mm,1.0 mm,1,Gate to trunnion,FALSE
 trun_d,mm,12 mm,12,ACM trunnion dia,FALSE
 trun_len,mm,15 mm,15,ACM trunnion length (20 -> 15: tip stays 0.7 mm clear of the forearm inner plate),FALSE
-dk_place_x,mm,-42.6 mm,-42.6,ACM centre on deck (sim DECK.placeX -0.695 m / 16.32; balance rule),FALSE
+dk_place_x,mm,-42.57 mm * print_s,-41.851951807,ACM centre on deck (sim computeDeckPlaceX() -0.3474 m / 8.16 (K) = -42.569; balance rule) [K=8.16 value -42.57 mm x print_s],FALSE
 dk_pin_tip,mm,8 mm,8,Locating pin tip dia,FALSE
 dk_pin_base,mm,14 mm,14,Locating pin base dia,FALSE
 dk_pin_h,mm,15 mm,15,Locating pin height,FALSE
-dk_pin_span,mm,140 mm,140,Locating pin span,FALSE
+dk_pin_span,mm,140 mm * print_s,137.638554217,Locating pin span [K=8.16 value 140 mm x print_s],FALSE
 dk_bush_d,mm,dk_pin_base + 2*clr_slip,14.4,ACM bushing bore,FALSE
-acm_L,mm,180 mm,180,ACM x size [VERIFY with user],FALSE
-acm_W,mm,240 mm,240,ACM z size [VERIFY with user],FALSE
-acm_H,mm,140 mm,140,ACM y size [VERIFY with user],FALSE
+acm_L,mm,180 mm * print_s,176.963855422,ACM x size [VERIFY with user] [K=8.16 value 180 mm x print_s],FALSE
+acm_W,mm,240 mm * print_s,235.951807229,ACM z size [VERIFY with user] [K=8.16 value 240 mm x print_s],FALSE
+acm_H,mm,140 mm * print_s,137.638554217,ACM y size [VERIFY with user] [K=8.16 value 140 mm x print_s],FALSE
 acm_wall,mm,2.4 mm,2.4,Shell wall,FALSE
-acm_trun_y,mm,90 mm,90,Trunnion height,FALSE
-acm_cg_y,mm,70 mm,70,CG height (ballast),FALSE
+acm_trun_y,mm,90 mm * print_s,88.481927711,Trunnion height [K=8.16 value 90 mm x print_s],FALSE
+acm_cg_y,mm,70 mm * print_s,68.819277108,CG height (ballast) [K=8.16 value 70 mm x print_s],FALSE
 acm_foot,mm,30 mm,30,Foot pad dia,FALSE
 acm_foot_h,mm,5 mm,5,Foot pad height,FALSE
 acm_mass,,1.0,1,ACM ballasted mass (kg),FALSE
 fid_size,mm,60 mm,60,AprilTag size,FALSE
-sweep_halfW,mm,150 mm,150,Keep-out half width,FALSE
-sweep_x0,mm,-210 mm,-210,Keep-out x min,FALSE
-sweep_x1,mm,300 mm,300,Keep-out x max,FALSE
-sweep_top,mm,560 mm,560,Keep-out top y (apex 515 + hook),FALSE
+sweep_halfW,mm,150 mm * print_s,147.469879518,Keep-out half width [K=8.16 value 150 mm x print_s],FALSE
+sweep_x0,mm,-210 mm * print_s,-206.457831325,Keep-out x min [K=8.16 value -210 mm x print_s],FALSE
+sweep_x1,mm,300 mm * print_s,294.939759036,Keep-out x max [K=8.16 value 300 mm x print_s],FALSE
+sweep_top,mm,560 mm * print_s,550.554216867,Keep-out top y (apex 515 + hook) [K=8.16 value 560 mm x print_s],FALSE
 rho_petg,,1.27,1.27,PETG density g/cc,FALSE
 infill_eff,,0.55,0.55,Effective infill for mass estimate,FALSE
 arm_cw,mm,8 mm,8,Servo cradle wall,FALSE
@@ -210,7 +248,7 @@ acm_split_dy,mm,25 mm,25,ACM shell split plane above trunnion axis,FALSE
 acm_post_d,mm,18 mm,18,ACM interior corner post dia,FALSE
 keeper_d,mm,6 mm,6,ACM keeper bar dia,FALSE
 dk_latch_gap,mm,12 mm,12,Latch hook to keeper clearance when open,FALSE
-stow_x,mm,161.5 mm,161.5,Stow wrist-axis x (sim fk(stow q).tip / 16.32; seat = +hook_off along psi),FALSE
-stow_y,mm,342 mm,342,Stow wrist-axis y (psi 1.2 rad; elbow (-38.4 342)),FALSE
-pick_x,mm,420 mm,420,ACM centre x at the ground pick pose,FALSE
-dk_latch_x,mm,dk_place_x - acm_L/2 - 16 mm,-148.6,Deck latch servo axis x,FALSE
+stow_x,mm,161.56 mm * print_s,158.834891566,Stow wrist-axis x (sim fk(stow q).tip / 8.16 (K) = 161.556; seat = +hook_off along psi) [K=8.16 value 161.56 mm x print_s],FALSE
+stow_y,mm,342 mm * print_s,336.231325301,Stow wrist-axis y (psi 1.2 rad; elbow (-38.4 342)) [K=8.16 value 342 mm x print_s],FALSE
+pick_x,mm,420 mm * print_s,412.915662651,ACM centre x at the ground pick pose [K=8.16 value 420 mm x print_s],FALSE
+dk_latch_x,mm,dk_place_x - acm_L/2 - 16 mm,-146.333879518,Deck latch servo axis x,FALSE

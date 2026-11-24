@@ -213,9 +213,28 @@
     var rRes = OPT.hazardD / (OPT.returns * OPT.stepDeg * Math.PI / 180);
     return { reflectanceM: rRefl, resolutionM: rRes, detectM: Math.min(rRefl, rRes) };
   }
+  /* Flight scanner (the full-scale rover, src/sim/lidarParams.js): an Ouster OS1-32 rev7 in each of the same two positions, scaled by K = 8.16.
+     Datasheet (data.ouster.io/downloads/datasheets/datasheet-rev7-v3p1-os1.pdf): 87 mm across, 58.35 mm tall without a cap, 74.2 mm with the
+     radial or halo cap; 430 g bare, 502 g radial cap, 522 g halo cap; bottom mount 4 x M3 plus two 2 mm locating pins; 14-20 W (16 W nominal,
+     28 W peak on a -40 C start); 90 m on a 10 % target, 170 m on 80 %; vertical FOV +-21.2 deg. The prototype keeps the X2L above: a 1:8.16
+     OS1 would be 10.7 mm across, which no real scanner is. Centre height = HEAD_Y x K; the plinth is sized so the optical centre stays there
+     [ASSUMED, the sim's lidar.mountLocal]. Pitch 10 deg nose-down (sim lidar.tiltDeg) [ASSUMED]. */
+  var K_SCALE = 8.16;
+  var FLIGHT = {
+    model: 'Ouster OS1-32 rev7', diaM: 0.087, hM: 0.05835, hCapM: 0.0742, massKg: 0.430, massRadialCapKg: 0.502, massHaloCapKg: 0.522,
+    mount: 'bottom 4 x M3 + 2 x 2 mm pins', powerW: 16, powerMaxW: 20, coldStartW: 28, range10M: 90, range80M: 170, vFovDeg: 42.4, tiltDeg: -10,
+    units: UNITS.map(function (u) { return { id: u.id, x: u.x * K_SCALE, y: u.y * K_SCALE, z: u.z * K_SCALE, label: u.label }; }),
+    printEnvelopeDiaM: 0.087 / K_SCALE, printEnvelopeHM: 0.0742 / K_SCALE
+  };
+  // clearance from the top of a capped OS1 to the seated module's lowest surface, full scale
+  function flightClearance() {
+    var top = HEAD_Y * K_SCALE + FLIGHT.hCapM / 2, under = CR.seatY * K_SCALE;
+    return { headTopM: top, moduleUndersideM: under, clearanceM: under - top, massBothKg: 2 * FLIGHT.massHaloCapKg, powerBothW: 2 * FLIGHT.powerW };
+  }
   function perceptionCap(o) { var d = rangeOnMoon(o).detectM; return capFor(d + CAM.marginM - 0.5) ; }   // stop with 0.5 m to spare inside the seen range
   var api = { OPT: OPT, rangeOnMoon: rangeOnMoon, perceptionCap: perceptionCap, CAM: CAM, capFor: capFor, lossPolicy: lossPolicy, GEO: { units: UNITS, head: HEAD, plinthH: PLINTH_H, deckY: DECK_Y, headY: HEAD_Y, ringM: RING_M, moduleUndersideM: CR.seatY }, pitches: pitches, solids: solids, selfHit: selfHit, selfHitWho: selfHitWho,
-    coverage: coverage, unionCoverage: unionCoverage, candidates: candidates, study: study, moduleClearance: moduleClearance, MODULE_ABOARD: MODULE_ABOARD, rayBox: rayBox, rayCyl: rayCyl };
+    coverage: coverage, unionCoverage: unionCoverage, candidates: candidates, study: study, moduleClearance: moduleClearance, MODULE_ABOARD: MODULE_ABOARD, rayBox: rayBox, rayCyl: rayCyl,
+    FLIGHT: FLIGHT, flightClearance: flightClearance };
   root.NASA_LidarMount = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);
