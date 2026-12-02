@@ -896,3 +896,6 @@ Added `docs/VEX_HARDWARE_PLAN.md` (Pi 4 + V5 Brain + EXP Brain role split, VEX p
 
 ## 38. Pi-side VEX packet codec (2026-12-02)
 `firmware/pi_link/vexlink.py`: CRC-16/CCITT-FALSE, frame encode, resyncing stream parser, message helpers, status decoders. 12 pytest tests in `firmware/pi_link/tests/` pass (Python 3.9 venv). Brain-side code not written. No simulator behaviour changed.
+
+## 39. V5 Brain drive firmware (2026-12-02)
+`firmware/v5_drive/`: `drive_core.h` (CRC16, parser, 250 ms watchdog, E-stop latch, skid-steer mix, status frame) with host tests (`run_tests.sh`, pass, incl. byte parity with `pi_link`), plus PROS glue `src/main.cpp` that is NOT compiled or run on hardware. Limits/ports are [ASSUMED]/[VERIFY]. No simulator behaviour changed.

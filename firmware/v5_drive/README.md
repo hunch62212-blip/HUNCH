@@ -1,0 +1,24 @@
+# v5_drive: V5 Brain drive node
+
+Firmware for the big (V5) Brain. See `docs/VEX_HARDWARE_PLAN.md` and `docs/VEX_PACKET_SPEC.md`.
+
+- `include/drive_core.h`: CRC16, frame parser, 250 ms watchdog, E-stop latch, skid-steer mix, status frame. No PROS includes. Host-tested.
+- `src/main.cpp`: PROS 4 glue (4 drive motors, inertial sensor, controller E-stop, serial task). **Not compiled or run on a Brain yet.**
+- `./run_tests.sh`: builds and runs the host tests with clang++.
+
+## Behaviour
+- Starts stopped. A valid heartbeat followed by a velocity frame starts motion.
+- More than 250 ms without any valid frame: brake, heartbeat-lost fault; resume needs a heartbeat then a fresh velocity frame.
+- E-stop frame (0xFF) or controller B latches until the operator presses Y, then the Pi must re-arm.
+- Bad CRC, bad terminator or bad length: frame dropped, never moves a motor.
+- Any wheel at or above 55 C stops all four wheels.
+
+## To run on hardware
+1. `pros conduct new-project` in a new folder, copy `include/drive_core.h` and `src/main.cpp` in, `pros make`, `pros upload`.
+2. Check the port map in `main.cpp` (1-4 drive, 5 inertial) and flip `reversed` flags until +velocity drives forward.
+3. Run `firmware/pi_link/vexlink.py` against the Brain and the bench tests in the spec §5.
+
+## Open items
+- `[VERIFY]` blocking `getchar()` behaviour, serial throughput and the 50 Hz command rate on the Brain.
+- `[ASSUMED]` limits `VX_MAX`, `WZ_MAX`, wheel radius, track 0.42 m: check against `src/sim/config.js` and the built rover.
+- Per-wheel stall detection beyond temperature is not implemented (`firmware/motion_guard` is duty/encoder based for the old ESP32 design).
