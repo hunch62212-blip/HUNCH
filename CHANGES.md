@@ -893,3 +893,6 @@ Fusion `AEGIS_PROTO_v1_9`: arms/ACM/deck pins removed, open-belly tunnel chassis
 
 ## 37. VEX hardware plan and packet spec (2026-12-02, docs only)
 Added `docs/VEX_HARDWARE_PLAN.md` (Pi 4 + V5 Brain + EXP Brain role split, VEX parts assignment, power, build order) and `docs/VEX_PACKET_SPEC.md` (0xAA 0x55 frame, CRC-16/CCITT-FALSE [ASSUMED], heartbeat 0x03 [ASSUMED], 250 ms watchdog). No simulator behaviour changed.
+
+## 38. Pi-side VEX packet codec (2026-12-02)
+`firmware/pi_link/vexlink.py`: CRC-16/CCITT-FALSE, frame encode, resyncing stream parser, message helpers, status decoders. 12 pytest tests in `firmware/pi_link/tests/` pass (Python 3.9 venv). Brain-side code not written. No simulator behaviour changed.

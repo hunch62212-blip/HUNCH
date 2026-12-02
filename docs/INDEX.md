@@ -14,6 +14,7 @@ One line per doc. Read the one you need; do not open them all. Prefer `graphify 
 | LIDAR_OS1.md | Ouster OS1-32 rev7 LiDAR model |
 | VEX_HARDWARE_PLAN.md | Pi 4 + V5 Brain + EXP Brain split, VEX part assignments, power, build order |
 | VEX_PACKET_SPEC.md | Pi to VEX Brain serial frame, messages, 250 ms watchdog |
+| (code) firmware/pi_link/ | Pi-side Python codec and pytest tests for the VEX packet spec |
 | LUNAR_CARGO_RESEARCH.md | Lunar cargo logistics deep-dive and AEGIS-V1 comparison |
 | POWER_BUDGET.md | Full-scale power budget and recharge estimates |
 | PROTOTYPE_POWER_BUDGET.md | Prototype power budget (12.8 V 15 Ah LiFePO4) |
