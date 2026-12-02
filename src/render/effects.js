@@ -148,6 +148,9 @@ export class LidarCloud {
   set(scan, roverY) {
     const n = Math.min(scan.n, this.MAX);
     this.pos.set(scan.world.subarray(0, n * 3));
+    // OS1 scans carry a calibrated reflectivity byte per point (sensors.js, 0..255 ~ percent): when present it sets
+    // the brightness (0.45..1.25 over 0..60 %), so dark regolith, bright structures and the lit / grazing sides read apart.
+    const I = scan.intensity && scan.intensity.length >= n ? scan.intensity : null;
     for (let i = 0; i < n; i++) {
       const k = scan.kind[i];
       const h = scan.world[i * 3 + 1] - (roverY - 3);
@@ -155,7 +158,9 @@ export class LidarCloud {
       if (k === 1) { r = 1; g = 0.35; b = 0.2; }            // boulder returns
       else if (k === 2) { r = 0.75; g = 0.4; b = 1; }       // structures
       else if (k === 3) { r = 1; g = 0.85; b = 0.2; }       // cargo
+      else if (k === 4) { r = 0.6; g = 0.6; b = 0.6; }      // dust phantom / false return
       else { const t = Math.max(0, Math.min(1, (h + 3) / 6)); r = 0.1 + 0.2 * t; g = 0.55 + 0.45 * t; b = 1 - 0.5 * t; }
+      if (I) { const m = 0.45 + 0.8 * Math.min(1, I[i] / 60); r = Math.min(1, r * m); g = Math.min(1, g * m); b = Math.min(1, b * m); }
       this.col[i * 3] = r; this.col[i * 3 + 1] = g; this.col[i * 3 + 2] = b;
     }
     const geo = this.points.geometry;

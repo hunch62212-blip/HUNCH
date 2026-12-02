@@ -19,6 +19,7 @@ const TESTS = [
   ['physics', 'headless.mjs', [], false, 600],
   ['rocks', 'rock_climb.mjs', [], false, 600],
   ['v17', 'v17_suite.mjs', [], false, 900],
+  ['lidar', 'unit_lidar.mjs', [], false, 300],   // Ouster OS1-32 model vs datasheet (docs/LIDAR_OS1.md)
   ['stand_exit', 'stand_exit.mjs', [], false, 1500],
   ['lander', 'lander.mjs', [], false, 600],
   ['thermal', 'thermal.mjs', [], false, 900],

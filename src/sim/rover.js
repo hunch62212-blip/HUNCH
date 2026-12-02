@@ -943,7 +943,7 @@ export class Rover {
     P.solarW = SOL.panels * SOL.panelArea * SOL.efficiency * MOON.solarConstant * cosI * P.sunlit * (sun.y > -0.01 ? 1 : 0);
     // heaters: thermostatic demand from the vault / battery thermal model (health.js); ROVER.heaterW only if absent
     const heaterW = this.sim.health ? this.sim.health.heaterW : ROVER.heaterW;
-    let hotel = ROVER.avionicsW + ROVER.lidarW + ROVER.cameraW + ROVER.commsW + (this.lights ? 180 : 0);
+    let hotel = ROVER.avionicsW + (this.sim.sensors ? this.sim.sensors.lidarPowerW() : ROVER.lidarW) + ROVER.cameraW + ROVER.commsW + (this.lights ? 180 : 0);
     if (!this.powered) hotel = 60; // survival: one flight computer at minimum, beacon, BMS
     hotel += heaterW;
     hotel += this.sim.thermal ? this.sim.thermal.powerW : 0; // instrument heaters / TECs and stator heating (thermal.js)

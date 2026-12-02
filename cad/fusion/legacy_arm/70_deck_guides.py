@@ -63,14 +63,18 @@ def run(_context: str):
     A.union(body, A.cyly(sv_y0 + sp['H'], sv_y0 + sp['H'] + 1.0, xl, 0, 3.0))
     A.add_body(comp, 'SERVO_DECK_LATCH', body, 'buy', 'MG996R [VERIFY]')
     # ---- stow cradles -----------------------------------------------------------------------------------
-    # Wrist axis at stow = sim fk(stow q).tip / 8.16 (K) = (stow_x, stow_y) = (161.56, 342); the hook seat is hook_off further along psi = 1.2.  The post stands INBOARD of the hook / gate
-    # plates (d 108..121, hook plate d 126..132, gate d 122..126) because the tower + wrist servo + forearm plates fill d >= 132 there;
-    # a pin cantilevers outboard from the post through the V seat (TPU sleeve over d 124.5..133).
-    sx, sy = A.stow_seat_xy()          # hook seat = wrist (161.56, 342) + hook_off along psi 1.2 = (173.9, 373.7)
+    # FUSION2: heel rest.  The sim leaves and re-enters stow (q = ARM.stow.q, wrist = sim fk tip / 8.16) on straight joint-space lines
+    # that move the trunnion seat off at about 150 deg in the hook frame, i.e. through the 45 deg flank of a V parked on a pin, so the
+    # pin no longer sits in the V: it stands 0.5 mm under the hook's heel end face (A.STOW_REST_RH), which faces down at stow (psi 1.2),
+    # and the heel lifts straight off it / sets down on it.  The post stands INBOARD of the hook / gate plates (d 108..121, hook plate
+    # d 126..132, gate d 122..126) because the tower + wrist servo + forearm plates fill d >= 132 there; the pin cantilevers outboard
+    # under the heel (TPU sleeve over d 124.5..133).
+    sx, sy = A.stow_rest_xy()
     for s, tag in ((1, 'R'), (-1, 'L')):
         _, comp = A.fresh_component(asm, 'PRT_STOW_CRADLE_' + tag)
         d0, d1, dp = 108.0, 121.0, 133.0
         post = A.box(sx - 8, sx + 8, deck, sy, s * d0, s * d1)
+        A.union(post, A.cylz(s * d0, s * d1, sx, sy, 8.0))                     # rounded fin top
         A.union(post, A.rbox_y(sx - 18, sx + 18, deck, deck + 5, s * 103.0, s * 125.0, 4.0))
         A.union(post, A.cylz(s * d1, s * dp, sx, sy, 4.5))                      # pin dia 9 under the 12 mm TPU sleeve
         for x in (sx - 12, sx + 12):

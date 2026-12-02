@@ -89,6 +89,7 @@ def run(_context: str):
     A.union(hub, A.cylz(hub_z1 - 4.5, hub_z1, 0, 0, P('idl_flange_d') / 2))
     A.bearing_seat_cut(hub, (0, 0, hub_z0), (0, 0, 1))
     A.bearing_seat_cut(hub, (0, 0, hub_z1), (0, 0, -1))
+    A.cut(hub, A.cylz(hub_z0 - 1, hub_z1 + 1, 0, 0, P('brg_id') / 2 + 1.0))     # FUSION2: through-bore (axle clearance; was solid mid-length)
     for k in range(4):
         a = math.pi / 4 + k * math.pi / 2
         A.cut(hub, A.insert_hole((P('idl_bc') / 2 * math.cos(a), P('idl_bc') / 2 * math.sin(a), hub_z1), (0, 0, -1), 'm3'))

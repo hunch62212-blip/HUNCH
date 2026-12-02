@@ -1,7 +1,8 @@
 # 95_pose.py - 1) JOINT CHECK: drives the suspension and wheel joints made by 90_assembly_joints.py and compares every wheel centre
 #    with the rocker-bogie kinematics (rocker about rb_P, bogie about rb_B, differential: left rocker = -right rocker, sim sign),
 #    and spins wheels 90 deg (centre fixed, lateral axis).  Prints PASS / FAIL per test and "JOINT CHECK PASS|FAIL".
-#    2) POSES: drives both arms and the ACM through the 5 poses (stow, pregrasp, pick, apex, place) and ends at stow.
+#    2) POSES: drives both arms and the ACM through the poses (approach1, approach2, pregrasp, pick, apex, place) and ends at stow
+#    (FUSION2: approach1/2 = the scoop waypoints of lib APPROACH_SCOOP, a sim hand-off).
 # Poses are root-proxy transform overrides (lib apply_pose, which removes the joints: re-run 90 afterwards), joint angles come from
 # the closed-form 2-link IK (lib arm_pose_q).  Change SEQ / RUN_POSES below, or use  `python3 tools/fusion_mcp.py pose <name>`
 # for a single pose + `shot`.
@@ -14,7 +15,7 @@ import aegis_cad as A
 # place q = [1.880, 2.113, 2.290] (q2 > 0 branch) at DECK.placeX -0.3474 m / 8.16 = -42.57 mm.
 # CAD q differ slightly: the seat is hook_off ahead of the wrist.
 
-SEQ = ['pick', 'pregrasp', 'apex', 'place', 'stow']
+SEQ = ['approach1', 'approach2', 'pregrasp', 'pick', 'apex', 'place', 'stow']
 RUN_POSES = True            # False: joint check only (keeps the joints of 90)
 TOL_MM = 0.05
 

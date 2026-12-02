@@ -723,7 +723,7 @@ export class Health {
         mountQ += (s.tecQ > 0 ? s.tecQ * (1 + 1 / (N.cop || 0.6)) : 0) - N.G * (th.Tv - s.T);
       }
     }
-    const qV = (R.powered ? ROVER.avionicsW + ROVER.lidarW + ROVER.cameraW + ROVER.commsW : 60) * (tc?.vaultLoadK ?? 1) + (TE?.fx.vaultExtraW || 0) + mountQ;
+    const qV = (R.powered ? ROVER.avionicsW + (this.sim?.sensors ? this.sim.sensors.lidarPowerW() : ROVER.lidarW) + ROVER.cameraW + ROVER.commsW : 60) * (tc?.vaultLoadK ?? 1) + (TE?.fx.vaultExtraW || 0) + mountQ;
     th.louverCmd = tc?.louver != null ? clamp(tc.louver, V.louverMin, 1) : clamp((th.Tv - V.louverOpenC) / (V.louverFullC - V.louverOpenC), V.louverMin, 1);
     let rej = 0, solV = 0;
     const eV4 = (th.Tv + 273.15) ** 4 - Ts4;

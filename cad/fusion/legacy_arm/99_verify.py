@@ -7,7 +7,7 @@ import math, time
 import adsk.core, adsk.fusion
 import aegis_cad as A
 
-POSES = ['stow', 'pregrasp', 'pick', 'apex', 'place']
+POSES = ['stow', 'approach1', 'approach2', 'pregrasp', 'pick', 'apex', 'place']   # FUSION2: + the two scoop waypoints (lib APPROACH_SCOOP)
 ARM_PREFIX = ('ASM_ARM_R:', 'ASM_ARM_L:')
 
 ARM_NAMES = ('PRT_TOWER', 'BUY_SHOULDER', 'PRT_UPPER', 'BUY_ELBOW', 'PRT_FORE', 'BUY_WRIST', 'PRT_HOOK', 'PRT_LATCH_GATE', 'BUY_LATCH_SERVO')
@@ -58,7 +58,7 @@ def run(_context: str):
     # ---------------------------------------------------------------- 3 keep-out intrusion by non-arm bodies
     sx0, sx1, hw, sy1 = P('sweep_x0'), P('sweep_x1'), P('sweep_halfW'), P('sweep_top')
     sy0 = P('ch_deckY') + 10.0
-    bad = []
+    bad, allowed = [], []
     for o in A.root().allOccurrences:
         top = o.fullPathName.split(':')[0]
         if top.startswith(('REF_', 'ASM_ARM', 'ASM_DECK', 'ASM_ACM')) or o.assemblyContext is None and False:
@@ -66,8 +66,10 @@ def run(_context: str):
         for b in o.bRepBodies:
             x0, x1, z0, z1, y0, y1 = bb_sim(b)
             if x0 < sx1 and x1 > sx0 and z0 < hw and z1 > -hw and y0 < sy1 and y1 > sy0:
-                bad.append(A.bn(o.component.name) + '/' + b.name)
+                (allowed if A.bn(o.component.name) in A.SWEEP_ALLOW else bad).append(A.bn(o.component.name) + '/' + b.name)
     print('%s keep-out (REF_SWEEP) intrusions by non-arm bodies: %s' % ('PASS' if not bad else 'FAIL', bad if bad else 'none'))
+    if allowed:     # FUSION2: the sim puts the OS1s and cameras inside the box; they are checked against the moving arms + ACM by the pose sweep
+        print('     by design (lib SWEEP_ALLOW, sim sensor positions; clear in the pose sweep): %s' % ', '.join(allowed))
     fails += bool(bad)
     # ---------------------------------------------------------------- 4,5 poses: extent and interference
     t_all = time.time()

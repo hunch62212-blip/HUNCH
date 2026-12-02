@@ -134,7 +134,7 @@ def run(_context: str):
         rv('J_SHOULDER_' + tag, ua, tw, A.joint_pt(sk, S[0], S[1]), S, *lim[0])
         rv('J_ELBOW_' + tag, fa, ua, A.comp_joint_pt(ua, E[0], E[1]), E, *lim[1])
         rv('J_WRIST_' + tag, hk, fa, A.comp_joint_pt(fa, W[0], W[1]), W, *lim[2])
-        rv('J_LATCH_' + tag, f(A.GATE), hk, A.comp_joint_pt(hk, pv[0], pv[1]), pv, -100, 5)
+        rv('J_LATCH_' + tag, f(A.GATE), hk, A.comp_joint_pt(hk, pv[0], pv[1]), pv, -1, A.GATE_OPEN_DEG + 10.0)   # FUSION2: opens CCW (down), stop pin at 0
         for o in list(r.allOccurrences):       # any other arm part (apply_pose never moves it, e.g. a shoulder servo): tie it to the tower
             ctx = o.assemblyContext
             if ctx is None or ctx.assemblyContext is not None or A.bn(ctx.component.name) != pre:
