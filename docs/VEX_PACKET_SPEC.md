@@ -21,9 +21,13 @@ Rev A, 2026-12-02. Link between the Raspberry Pi 4 and the V5 Brain / EXP Brain 
 | 0x01 | Velocity | Pi to V5 Brain | float vx (m/s), float wz (rad/s) |
 | 0x02 | Arm angles | Pi to EXP Brain | uint16 j1, j2, j3 (0.1 degree units, 0 to 3600) [ASSUMED] |
 | 0x03 | Heartbeat | Pi to both Brains | uint16 counter [ASSUMED ID] |
+| 0x04 | Context | Pi to EXP Brain | uint8 wheels_moving, float tilt_margin_deg (interlock inputs; stale after 500 ms counts as unsafe) [ASSUMED] |
+| 0x05 | Latch | Pi to EXP Brain | uint8 bits: bit0 hook gate closed, bit1 deck latch closed (both closed at start) [ASSUMED] |
 | 0x10 | Drive status | V5 Brain to Pi | float pitch, float roll (deg), uint8 fault bits, uint8 wheel stall bits [ASSUMED] |
-| 0x11 | Arm status | EXP Brain to Pi | uint16 j1, j2, j3, uint8 switch bits, uint8 fault bits [ASSUMED] |
+| 0x11 | Arm status | EXP Brain to Pi | uint16 j1, j2, j3 (measured, 0.1 degree units), uint8 switch bits (bit0 hook seated, bit1 latch closed, bit2 deck latch closed, bit3 ACM seated), uint8 fault bits (1 heartbeat lost, 2 E-stop, 4 frame error, 8 interlock refusal, 16 joint sensor disagree, 32 joint limit reject) [ASSUMED] |
 | 0xFF | Emergency stop | Any to any | none (LEN = 0) |
+
+Arm joint angle wire value (0.1 degree units) = (angle in degrees + 180) x 10 for all three joints; 180 degrees is horizontal-forward or a straight link, so the wire range 0 to 3600 covers -180 to +180 degrees [ASSUMED].
 
 Limits applied by the Brain before use, whatever the Pi sends: clamp vx and wz to the configured maximums (set in the Brain firmware, [VERIFY] against `config.js`), clamp joint angles to joint limits, and refuse arm moves while the wheels are driving.
 

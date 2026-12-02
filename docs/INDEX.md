@@ -16,6 +16,8 @@ One line per doc. Read the one you need; do not open them all. Prefer `graphify 
 | VEX_PACKET_SPEC.md | Pi to VEX Brain serial frame, messages, 250 ms watchdog |
 | (code) firmware/pi_link/ | Pi-side Python codec and pytest tests for the VEX packet spec |
 | (code) firmware/v5_drive/ | V5 Brain drive node: host-tested C++ core and PROS glue (not yet run on a Brain) |
+| (code) firmware/exp_arm/ | EXP Brain arm and cargo node: host-tested C++ core and PROS glue (not yet run on a Brain) |
+| (code) firmware/vex_common/ | Shared CRC16 and frame parser header used by v5_drive and exp_arm |
 | LUNAR_CARGO_RESEARCH.md | Lunar cargo logistics deep-dive and AEGIS-V1 comparison |
 | POWER_BUDGET.md | Full-scale power budget and recharge estimates |
 | PROTOTYPE_POWER_BUDGET.md | Prototype power budget (12.8 V 15 Ah LiFePO4) |

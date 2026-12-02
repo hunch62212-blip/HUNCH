@@ -16,6 +16,8 @@ MAX_LEN = 32  # [ASSUMED]
 MSG_VELOCITY = 0x01
 MSG_ARM = 0x02
 MSG_HEARTBEAT = 0x03  # [ASSUMED]
+MSG_CONTEXT = 0x04  # [ASSUMED] Pi to EXP Brain: wheels_moving, tilt margin
+MSG_LATCH = 0x05  # [ASSUMED] Pi to EXP Brain: hook gate / deck latch closed bits
 MSG_DRIVE_STATUS = 0x10  # [ASSUMED]
 MSG_ARM_STATUS = 0x11  # [ASSUMED]
 MSG_ESTOP = 0xFF
@@ -104,6 +106,16 @@ def arm_angles(j1_deg: float, j2_deg: float, j3_deg: float) -> bytes:
 
 def heartbeat(counter: int) -> bytes:
     return encode_frame(MSG_HEARTBEAT, struct.pack(">H", counter & 0xFFFF))
+
+
+def context(wheels_moving: bool, tilt_margin_deg: float) -> bytes:
+    """EXP Brain interlock inputs: u8 wheels_moving, float tilt margin (deg)."""
+    return encode_frame(MSG_CONTEXT, struct.pack(">Bf", 1 if wheels_moving else 0, tilt_margin_deg))
+
+
+def latch(hook_closed: bool, deck_closed: bool) -> bytes:
+    """Latch command bits: bit0 hook gate closed, bit1 deck latch closed."""
+    return encode_frame(MSG_LATCH, bytes([(1 if hook_closed else 0) | (2 if deck_closed else 0)]))
 
 
 def estop() -> bytes:

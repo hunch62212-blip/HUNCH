@@ -93,3 +93,10 @@ def test_status_decoders():
     assert (a.j1, a.j2, a.switch_bits) == (900, 450, 3)
     with pytest.raises(ValueError):
         v.decode_drive_status(b"\x00")
+
+
+def test_context_and_latch_frames():
+    frames, _ = parse(v.context(True, 12.5) + v.latch(True, False))
+    assert frames[0] == (v.MSG_CONTEXT, struct.pack(">Bf", 1, 12.5))
+    assert frames[1] == (v.MSG_LATCH, bytes([1]))
+    assert parse(v.latch(False, True))[0][0][1] == bytes([2])

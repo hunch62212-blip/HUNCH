@@ -16,7 +16,7 @@ Operator PC / sim (digital twin)
 
 - The Pi never drives motors. It sends velocity and arm commands plus a heartbeat.
 - Each Brain runs its own 250 ms heartbeat watchdog and stops its own actuators on timeout.
-- Wire format: see `docs/VEX_PACKET_SPEC.md`; Pi-side codec in `firmware/pi_link/vexlink.py`.; V5 Brain firmware in `firmware/v5_drive/`.
+- Wire format: see `docs/VEX_PACKET_SPEC.md`; Pi-side codec in `firmware/pi_link/vexlink.py`.; V5 Brain firmware in `firmware/v5_drive/`, EXP Brain firmware in `firmware/exp_arm/`, shared link code in `firmware/vex_common/`.
 
 ## 2. Assignments
 

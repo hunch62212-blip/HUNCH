@@ -899,3 +899,6 @@ Added `docs/VEX_HARDWARE_PLAN.md` (Pi 4 + V5 Brain + EXP Brain role split, VEX p
 
 ## 39. V5 Brain drive firmware (2026-12-02)
 `firmware/v5_drive/`: `drive_core.h` (CRC16, parser, 250 ms watchdog, E-stop latch, skid-steer mix, status frame) with host tests (`run_tests.sh`, pass, incl. byte parity with `pi_link`), plus PROS glue `src/main.cpp` that is NOT compiled or run on hardware. Limits/ports are [ASSUMED]/[VERIFY]. No simulator behaviour changed.
+
+## 40. EXP Brain arm firmware (2026-12-02)
+`firmware/exp_arm/`: `arm_core.h` (watchdog, E-stop latch, joint limits, 30 deg/s slew, interlocks incl. tip ratio 0.75 and tilt margin 8 deg, latch rules, joint sensor disagreement) with host tests (pass), plus PROS glue `src/main.cpp` NOT compiled or run on hardware. Shared CRC/parser moved to `firmware/vex_common/link.h` (v5_drive refactored, tests still pass). Spec gains 0x04 Context and 0x05 Latch messages and the arm wire-angle offset; `pi_link` gains `context()` and `latch()` (13 pytest pass). Geometry, limits, ports are [ASSUMED]. No simulator behaviour changed.
