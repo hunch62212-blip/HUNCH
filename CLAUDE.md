@@ -1,3 +1,7 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
 # NASA HUNCH Cargo Rover Directives
 - Tech Stack: Python 3.10+ (ROS2/Pytest) & Microcontroller C++ (PlatformIO).
 - Verification: Always run unit tests with `pytest` before marking Python tasks complete.
@@ -12,6 +16,23 @@ This repo is the browser simulator of the full-scale rover:
 - Vehicle: AEGIS-V1, 6-wheel rocker-bogie skid steer at 1:1 (the prototype is 1:8.16; K = 8.16 in `config.js`, 12.192 m x 3.0 m module = 1.494 x 0.368 m print). Decisions: 150 kWh battery, 4 driven outer wheels, 5000 kg rover. Constants: `src/sim/config.js`.
 - Verification: `npm run test:quick` before marking sim work complete; long runs with `npm run test:long`.
 - Record every behaviour change in `CHANGES.md`; values without a source are tagged `[ASSUMED]` in `config.js`.
+
+# Commands
+- `npm run dev` Vite dev server (127.0.0.1:5173); `npm run build` / `npm run preview`.
+- `npm run test:quick` (skips long autonomy runs), `npm test` (all, the full logistics cycle takes 25+ min), `npm run test:long`.
+- Run named tests only: `node tests/run-all.mjs physics dock_cyl40` (names are the first column of `TESTS` in `tests/run-all.mjs`). Shortcuts: `test:physics`, `test:rocks`, `test:dock`, `test:faults`, `test:fdir`, `test:cycle`.
+- Run one test file directly: `node tests/<file>.mjs`. Tests are headless Node scripts, not a framework; logs go to `tests/out/<name>.log` (gitignored).
+- `npm run docs:faults` regenerates `docs/FAULT_PROCEDURES.md` from `src/sim/health.js`; do not hand-edit that file.
+- Lint: none configured.
+
+# Architecture (big picture)
+- `src/main.js` is the browser entry: it inits Rapier (WASM), builds the Three.js scene from `src/render/`, and drives a `Sim` (`src/sim/sim.js`). `src/ui/hud.js` is the HUD; `src/ai/` is the AI copilot (see `docs/AI_COPILOT.md`).
+- Simulation and rendering are separate: everything in `src/sim/` runs headless under Node, which is how `tests/` exercise it. Keep it that way: no DOM or Three.js rendering code in `src/sim/`.
+- `Sim` owns the world and steps `Rover` (`rover.js`: wheels, suspension, tilt margin), `Autonomy` (`autonomy.js`: mission executive written as generator functions that `yield` once per tick, e.g. `*stabilityCheck()`) and `Health` (`health.js`: fault table and FDIR, covering detect, response and operator steps per fault).
+- `config.js` holds all vehicle, dock and cargo constants (`ROVER`, `DOCK`, `K` scale); other parameter files (`chargingParams.js`, `lidarParams.js`, `lunarParams.js`) are split by subsystem.
+- `commands.js` is the operator command and E-STOP path; `commsLink.js` models delay and loss of signal.
+- `firmware/motion_guard/` is a host-testable C++17 motor protection library for the prototype (stall, thermal, pivot limits). It is not the 250 ms heartbeat watchdog, which lives in the prototype firmware outside this repo. The simulator only models heartbeat faults in `health.js`.
+- `cad/fusion/` is Fusion 360 Python scripts driven by `params.csv`; `public/team/` is the team's static viewer assets.
 
 # Session start / end
 At session start read `STATUS.md` (short). At the end of a session, update its Current state and Open issues.
