@@ -915,3 +915,4 @@ Added `docs/VEX_HARDWARE_PLAN.md` (Pi 4 + V5 Brain + EXP Brain role split, VEX p
 - New `api/chat.js` (Vercel serverless): takes `{question, state, history}`, builds the system prompt server-side from `systemPrompt()` (so it is grounded in the sim's commands, mission scripts and FDIR), calls `claude-haiku-5-5` with `output_config.effort = 'low'`. Needs `ANTHROPIC_API_KEY` in the Vercel project env. Best-effort rate limit 12 req/min/IP, input caps.
 - `src/ai/copilot.js`: `provider: 'claude'` option (posts to `/api/chat`); `src/ui/hud.js` picks it automatically when not on localhost. Local dev still uses Ollama; `?ai=<url>` forces Ollama.
 - Added dependency `@anthropic-ai/sdk`.
+- Website copilot limit: max 5 questions per visitor (signed HttpOnly cookie, plus per-IP count as backstop). FDIR auto-advisor is off on the hosted site so it cannot burn the limit. 429 shows "question limit reached".

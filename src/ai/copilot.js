@@ -142,7 +142,7 @@ export class Copilot {
     this.exec = exec || (() => {});
     this.say = say || ((m, l) => sim.log(m, l));
     this.fetch = f || globalThis.fetch.bind(globalThis);
-    this.advisor = true;          // auto-assess new FDIR alarms
+    this.advisor = this.o.provider !== 'claude';   // auto-assess new FDIR alarms (off on the hosted site: questions are limited per visitor)
     this.online = null;           // null = unknown, true / false after a probe
     this.busy = false;
     this.pending = [];            // suggested commands waiting for "ai ok"
@@ -188,6 +188,7 @@ export class Copilot {
     if (this.o.provider === 'claude') {
       const r = await this._fetch('/chat', { question: `${extra ? extra + '\n' : ''}${question}`, state: snapshot(this.sim), history: this.history.slice(-4) });
       this.stats.calls++; this.stats.lastMs = Date.now() - t0;
+      if (r.remaining !== undefined) this.say(`AI: ${r.remaining} question${r.remaining === 1 ? '' : 's'} left`, 'info');
       const content = r.content ?? '';
       this.history.push({ role: 'user', content: `OPERATOR: ${question}` }, { role: 'assistant', content });
       this.history = this.history.slice(-6);
@@ -217,6 +218,7 @@ export class Copilot {
       this.online = true;
       return a;
     } catch (e) {
+      if (/HTTP 429/.test(e.message) && this.o.provider === 'claude') { this.say('AI: question limit reached (5 per visitor).', 'warn'); return null; }
       this.stats.errors++; this.online = false;
       this.say(`AI offline: ${e.message}. Is Ollama running on the Mac mini? ("ai status")`, 'warn');
       return null;
