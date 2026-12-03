@@ -902,3 +902,16 @@ Added `docs/VEX_HARDWARE_PLAN.md` (Pi 4 + V5 Brain + EXP Brain role split, VEX p
 
 ## 40. EXP Brain arm firmware (2026-12-02)
 `firmware/exp_arm/`: `arm_core.h` (watchdog, E-stop latch, joint limits, 30 deg/s slew, interlocks incl. tip ratio 0.75 and tilt margin 8 deg, latch rules, joint sensor disagreement) with host tests (pass), plus PROS glue `src/main.cpp` NOT compiled or run on hardware. Shared CRC/parser moved to `firmware/vex_common/link.h` (v5_drive refactored, tests still pass). Spec gains 0x04 Context and 0x05 Latch messages and the arm wire-angle offset; `pi_link` gains `context()` and `latch()` (13 pytest pass). Geometry, limits, ports are [ASSUMED]. No simulator behaviour changed.
+
+## 41. Prototype rocker-bogie package (2026-12-02)
+- V5 firmware: `avoid_core.h` (front speed ramp 0.30 to 1.00 m, side steer-away, cliff stop, creep when blind, auto-roam, priority E-stop > sticks > Pi > roam), `v5_config.h`, new `main.cpp`, odometry frame 0x14 (`docs/VEX_PACKET_SPEC.md`, `link.h`, `vexlink.py`). Host tests pass; never compiled on a Brain.
+- Pi stack `pi/`: bridge core (tested), ROS node, launch and Nav2/SLAM config (syntax only), lab waypoint web UI with planner and simulator (tested), setup script, udev, systemd.
+- AI command parser was built then dropped at the user's request (moved to `ai-disabled/`, untracked).
+- Print: `cad/fusion/tools/print_check.py` manifest (77 parts, about 2.5 kg, all fit 250 and 220 mm beds), `cad/fusion/v5/v5_clamp.scad` with [MEASURE] placeholders (V5 motor dims unknown).
+- 3D explorer `prototype.html`; manual `docs/prototype/MANUAL.md`.
+- Open: track width 0.42 (firmware) vs about 0.462 (CAD); LiDAR model; wheel radius 65 vs 63.9 mm. All [VERIFY] on hardware.
+
+## Website AI copilot on Vercel (Claude Haiku 5.5, low effort)
+- New `api/chat.js` (Vercel serverless): takes `{question, state, history}`, builds the system prompt server-side from `systemPrompt()` (so it is grounded in the sim's commands, mission scripts and FDIR), calls `claude-haiku-5-5` with `output_config.effort = 'low'`. Needs `ANTHROPIC_API_KEY` in the Vercel project env. Best-effort rate limit 12 req/min/IP, input caps.
+- `src/ai/copilot.js`: `provider: 'claude'` option (posts to `/api/chat`); `src/ui/hud.js` picks it automatically when not on localhost. Local dev still uses Ollama; `?ai=<url>` forces Ollama.
+- Added dependency `@anthropic-ai/sdk`.

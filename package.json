@@ -21,6 +21,7 @@
     "test:cycle": "node tests/run-all.mjs cycle"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.16.0",
     "@dimforge/rapier3d-compat": "^0.14.0",
     "three": "0.170.0"
   },

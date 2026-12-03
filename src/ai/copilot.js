@@ -8,6 +8,7 @@ import { MODE } from '../sim/health.js';
 import { ROVER, WORLD } from '../sim/config.js';
 
 export const AI_DEFAULTS = {
+  provider: 'ollama',      // 'claude' = the website's /api/chat (Haiku 5.5, low effort, api/chat.js); the hud picks it off localhost
   url: '/ollama',          // Vite proxies this to OLLAMA_URL (default: the Mac mini over Tailscale), see vite.config.js
   model: 'qwen3.5:9b',
   numCtx: 8192,
@@ -152,6 +153,10 @@ export class Copilot {
   }
 
   async probe() {
+    if (this.o.provider === 'claude') {
+      try { await this._fetch('/chat', null, 5000); this.online = true; this.hasModel = true; return { ok: true, hasModel: true, models: ['claude-haiku-5-5'] }; }
+      catch (e) { this.online = false; return { ok: false, why: e.message }; }
+    }
     try {
       const r = await this._fetch('/api/tags', null, 5000);
       const names = (r.models || []).map((m) => m.name);
@@ -180,6 +185,14 @@ export class Copilot {
     const user = `STATE:\n${JSON.stringify(snapshot(this.sim))}\n${extra ? `\n${extra}\n` : ''}\nOPERATOR: ${question}`;
     const messages = [{ role: 'system', content: systemPrompt() }, ...this.history.slice(-4), { role: 'user', content: user }];
     const t0 = Date.now();
+    if (this.o.provider === 'claude') {
+      const r = await this._fetch('/chat', { question: `${extra ? extra + '\n' : ''}${question}`, state: snapshot(this.sim), history: this.history.slice(-4) });
+      this.stats.calls++; this.stats.lastMs = Date.now() - t0;
+      const content = r.content ?? '';
+      this.history.push({ role: 'user', content: `OPERATOR: ${question}` }, { role: 'assistant', content });
+      this.history = this.history.slice(-6);
+      return parseReply(content);
+    }
     const r = await this._fetch('/api/chat', {
       model: this.o.model, messages, stream: false, think: false, format: SCHEMA, keep_alive: this.o.keepAlive,
       options: { temperature: this.o.temperature, num_ctx: this.o.numCtx },
