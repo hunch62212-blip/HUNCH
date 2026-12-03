@@ -23,6 +23,7 @@ MSG_ARM_STATUS = 0x11  # [ASSUMED]
 MSG_ESTOP = 0xFF
 
 ARM_UNITS_PER_DEG = 10  # 0.1 degree units [ASSUMED]
+ARM_OFFSET_DEG = 180  # wire = (deg + 180) * 10
 ARM_MAX = 3600
 
 
@@ -95,11 +96,12 @@ def velocity(vx: float, wz: float) -> bytes:
 
 
 def arm_angles(j1_deg: float, j2_deg: float, j3_deg: float) -> bytes:
+    """Wire = (deg + 180) * 10, so 0..3600 covers -180..+180 deg (matches link.h / arm_core.h)."""
     vals = []
     for d in (j1_deg, j2_deg, j3_deg):
-        v = round(d * ARM_UNITS_PER_DEG)
+        v = round((d + ARM_OFFSET_DEG) * ARM_UNITS_PER_DEG)
         if not 0 <= v <= ARM_MAX:
-            raise ValueError("joint angle out of range 0..360 deg")
+            raise ValueError("joint angle out of range -180..+180 deg")
         vals.append(v)
     return encode_frame(MSG_ARM, struct.pack(">HHH", *vals))
 

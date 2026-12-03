@@ -33,11 +33,18 @@ def test_velocity_roundtrip():
 
 def test_arm_roundtrip_and_range():
     frames, _ = parse(v.arm_angles(90, 45.5, 0))
-    assert struct.unpack(">HHH", frames[0][1]) == (900, 455, 0)
+    # wire = (deg + 180) * 10, same as arm_core.h degToWire
+    assert struct.unpack(">HHH", frames[0][1]) == (2700, 2255, 1800)
+    assert struct.unpack(">HHH", parse(v.arm_angles(-180, 180, 0))[0][0][1]) == (0, 3600, 1800)
     with pytest.raises(ValueError):
-        v.arm_angles(361, 0, 0)
+        v.arm_angles(181, 0, 0)
     with pytest.raises(ValueError):
-        v.arm_angles(-1, 0, 0)
+        v.arm_angles(-181, 0, 0)
+
+
+def test_arm_bytes_match_cpp_parity_vector():
+    # Same vector as exp_arm/test/test_arm_core.cpp armWire(1800, 1800, 1800), i.e. 0 deg on all joints.
+    assert v.arm_angles(0, 0, 0).hex() == "aa55020607080708070835c20a"
 
 
 def test_bad_crc_is_dropped():
