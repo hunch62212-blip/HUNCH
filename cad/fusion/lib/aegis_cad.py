@@ -20,8 +20,8 @@ import adsk.core, adsk.fusion, math, json, os
 app = adsk.core.Application.get()
 TBM = adsk.fusion.TemporaryBRepManager.get()
 MM = 0.1                       # mm -> cm
-DOC_PREFIX = 'AEGIS_FINAL_v2'   # FUSION2: never touch AEGIS_PROTO_v1_8
-DOC_NAME = 'AEGIS_FINAL_v2'
+DOC_PREFIX = 'AEGIS_PROTO_v1_9'   # belly-carry rebuild: a Save As copy of AEGIS_PROTO_v1_8, which stays untouched
+DOC_NAME = 'AEGIS_PROTO_v1_9'
 
 # --------------------------------------------------------------------------- document / params
 def design():
@@ -200,8 +200,11 @@ def rbox_y(x0, x1, y0, y1, z0, z1, r):
     """Box with edges parallel to Y rounded (plan-view rounded rectangle)."""
     x0, x1 = sorted((x0, x1)); z0, z1 = sorted((z0, z1))
     r = min(r, (x1 - x0) / 2.0, (z1 - z0) / 2.0)
-    b = box(x0 + r, x1 - r, y0, y1, z0, z1)
-    union(b, box(x0, x1, y0, y1, z0 + r, z1 - r))
+    if (x1 - x0) - 2 * r < 0.02 and (z1 - z0) - 2 * r < 0.02:   # fully round (circle): no zero-width boxes
+        return cyly(y0, y1, (x0 + x1) / 2.0, (z0 + z1) / 2.0, r)
+    b = box(x0 + r, x1 - r, y0, y1, z0, z1) if (x1 - x0) - 2 * r >= 0.02 else box(x0, x1, y0, y1, z0 + r, z1 - r)
+    if (x1 - x0) - 2 * r >= 0.02 and (z1 - z0) - 2 * r >= 0.02:
+        union(b, box(x0, x1, y0, y1, z0 + r, z1 - r))
     for cx in (x0 + r, x1 - r):
         for cz in (z0 + r, z1 - r):
             union(b, cyly(y0, y1, cx, cz, r))
@@ -319,6 +322,20 @@ def place(parent_comp, comp, m):
     """Add another occurrence of an existing component with matrix m (from mat())."""
     return parent_comp.occurrences.addExistingComponent(comp, m)
 
+PETG_NAME = 'PETG_55pct_infill'
+PETG_DENSITY_KG_M3 = 1270.0 * 0.55          # rho_petg 1.27 g/cm3 x infill_eff 0.55 (params.csv); Fusion density unit is kg/m3
+PRINTED_PREFIXES = ('PRT_', 'WHEEL_', 'CG')  # printed parts and cargo dummies; BUY_* / REF_* keep the default material
+
+def petg_material():
+    """Design material for printed parts (PET Plastic copy, effective density = PETG x infill). Created on demand."""
+    d = design()
+    m = d.materials.itemByName(PETG_NAME)
+    if m is None:
+        src = adsk.core.Application.get().materialLibraries.itemByName('Fusion Material Library').materials.itemByName('PET Plastic')
+        m = d.materials.addByCopy(src, PETG_NAME)
+        m.materialProperties.itemById('structural_Density').value = PETG_DENSITY_KG_M3
+    return m
+
 def add_body(comp, name, tb, appear=None, material_note=None):
     """Commit a temporary body to `comp` as a named solid (base feature).  Flushes insert counters to
     body attributes group 'aegis'.  Returns the BRepBody."""
@@ -333,6 +350,8 @@ def add_body(comp, name, tb, appear=None, material_note=None):
             b = bb
     if appear:
         b.appearance = appearance(appear) if isinstance(appear, str) else appear
+    if comp.name.startswith(PRINTED_PREFIXES):
+        b.material = petg_material()    # otherwise Fusion defaults to Steel and every mass is ~11x too high
     for k, v in INS.items():
         if v:
             b.attributes.add('aegis', 'n_' + k, str(v))
@@ -652,26 +671,18 @@ def link_mats(q):
             mat(W[0], W[1], 0, rots=[('z', deg(a3))])], E, W
 
 def deck_mount_pts():
-    """(x, z) of the M3 bolts through the deck sheet for tower bases, stow cradles, locating pins and the deck latch."""
+    """(x, z) of the M3 bolts through the deck sheet. v1.9 belly carry: the arm towers, stow cradles, locating pins and deck
+    latch are gone; the deck carries only the electronics, the sensors and the lift-carriage columns (see lift_deck_pts())."""
+    return list(lift_deck_pts())
+
+def lift_deck_pts():
+    """M3 holes in the deck for the two lift-column motor mounts (x = +-lf_col_x, z = +-lf_col_z)."""
     out = []
-    ar = arm_layers()
-    sx = P('arm_sh_x')
-    for s in (-1, 1):
-        for x in (sx - 58.0, sx + 23.0):
-            for d in (ar['wall'][0] + 3.0, ar['srv'][1] - 3.0):
-                out.append((x, s * d))
-        for x in (stow_rest_xy()[0] - 12.0, stow_rest_xy()[0] + 12.0):
-            for d in (109.0, 119.0):
-                out.append((x, s * d))
-    pc = P('dk_place_x')
-    for sg in (-1, 1):
-        for k in range(3):
-            a = math.radians(90 + 120 * k)
-            out.append((pc + sg * P('dk_pin_span') / 2 + 10 * math.cos(a), 10 * math.sin(a)))
-    xl = P('dk_latch_x')
-    for dx in (-17.0, 17.0):
-        for dz in (-30.0, 30.0):
-            out.append((xl + dx, dz))
+    cx, cz = P('lf_col_x'), P('lf_col_z')
+    for sx in (-1, 1):
+        for sz in (-1, 1):
+            for dx, dz in ((-12, -12), (12, -12), (-12, 12), (12, 12)):
+                out.append((sx * cx + dx, sz * cz + dz))
     return out
 
 def os1_units():
