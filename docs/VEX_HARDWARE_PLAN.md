@@ -58,7 +58,32 @@ Drop: ESP32-S3, 2x MDD10A, 4x Pololu 37D, 4x DS5160 servos, 3x INA226 (smart mot
 4. Pi sensing: LiDAR, AprilTag, vision backup, inertial cross-check.
 5. FDIR tests against `health.js`: drop the heartbeat, stall a wheel, trip a switch, E-stop from the controller.
 
-## 6. Open items
+## 6. Cradle lift (under-body carry), DRAFT
+
+Draft, not reviewed. The sim carries the 40-ft module, 20-ft box and pods under the body: the rover drives under the cargo, a lift raises it (kneel -40 mm, carry +50 mm, max +60 mm at full scale, `src/sim/config.js:124-125`), and two ring clamps close. The arm path above only handles the small ACM. Nothing above covers the lift, so this section adds it. All values are `[ASSUMED]` or `[VERIFY]` until bench-tested.
+
+| Part | Brain | Job |
+|---|---|---|
+| Lift motor(s), V5 11W with a lead-screw or rack stage | V5 Brain | Raise and lower the cradle. Sits with drive because lifting moves the CG and the tilt check lives there. Port count and torque [VERIFY] |
+| Rotation sensor on the lift | V5 Brain | Absolute lift height; zero at kneel. Also detects motor and sensor disagreement like the arm joints |
+| Clamp actuators (servo or pneumatic) | EXP Brain | Close and open the two ring clamps. Interlock: never open while lifted above kneel [ASSUMED] |
+| Clamp-seated switches x2 | EXP Brain | One per ring clamp, so a single failed side can be identified (unlike the series arm switches) |
+| Cargo-present optical sensor (under body) | EXP Brain | Cargo is inside the cradle |
+| Distance sensors, front and rear under body | V5 Brain | Stop-under position; the sim stops about 3 cm under the cargo |
+| Lift end-stop switches x2 (kneel, max) | V5 Brain | Hard limits independent of the rotation sensor |
+
+Sequence, run by the Pi: align under cargo, stop at the cradle sensors, lift stroke 1, lift stroke 2, close clamps, confirm both seated, send cargo context (mass, clamped), drive. Release is the reverse: stop, lower to kneel, open clamps, drive out.
+
+Rules for the Brains:
+- Drive is refused while the lift is moving, and the lift is refused while the wheels move.
+- Lift above kneel is refused unless both clamps are seated or no cargo is present.
+- Clamps cannot open above kneel.
+- The tilt and tip checks use the cargo mass and clamped flag from the Pi, not a fixed payload. Without a fresh cargo context, assume the heaviest rating.
+- Same 250 ms watchdog: on timeout the lift holds position and clamps stay closed.
+
+Open: lift motor count and torque for the prototype payload, scale of the prototype cargo (the 8.30 kg curb mass in section 4 vs 5,000 kg in `config.js`), and whether the lift needs a brake or a self-locking screw to hold with power off.
+
+## 7. Open items
 
 - Exact V5/EXP motor torque and thermal limits (`[VERIFY]`).
 - Whether V5 serial throughput and latency meet the control rate (target 50 Hz commands).

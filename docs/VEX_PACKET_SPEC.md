@@ -25,7 +25,14 @@ Rev A, 2026-12-02. Link between the Raspberry Pi 4 and the V5 Brain / EXP Brain 
 | 0x05 | Latch | Pi to EXP Brain | uint8 bits: bit0 hook gate closed, bit1 deck latch closed (both closed at start) [ASSUMED] |
 | 0x10 | Drive status | V5 Brain to Pi | float pitch, float roll (deg), uint8 fault bits, uint8 wheel stall bits [ASSUMED] |
 | 0x11 | Arm status | EXP Brain to Pi | uint16 j1, j2, j3 (measured, 0.1 degree units), uint8 switch bits (bit0 hook seated, bit1 latch closed, bit2 deck latch closed, bit3 ACM seated), uint8 fault bits (1 heartbeat lost, 2 E-stop, 4 frame error, 8 interlock refusal, 16 joint sensor disagree, 32 joint limit reject) [ASSUMED] |
+| 0x06 | Lift command (DRAFT) | Pi to V5 Brain | uint16 target height (0.1 mm above kneel; 0 = kneel) [ASSUMED] |
+| 0x07 | Cargo context (DRAFT) | Pi to both Brains | uint8 bits (bit0 cargo clamped, bit1 cargo present), float mass_kg; stale after 500 ms counts as unsafe, assume the heaviest rated cargo [ASSUMED] |
+| 0x08 | Clamp command (DRAFT) | Pi to EXP Brain | uint8 bits: bit0 clamp A closed, bit1 clamp B closed (both closed at start) [ASSUMED] |
+| 0x12 | Lift status (DRAFT) | V5 Brain to Pi | uint16 measured height (0.1 mm above kneel), uint8 switch bits (bit0 kneel stop, bit1 max stop), uint8 fault bits (1 heartbeat lost, 2 E-stop, 4 frame error, 8 interlock refusal, 16 sensor disagree, 32 limit reject) [ASSUMED] |
+| 0x13 | Clamp status (DRAFT) | EXP Brain to Pi | uint8 bits (bit0 clamp A seated, bit1 clamp B seated, bit2 cargo present), uint8 fault bits as 0x11 [ASSUMED] |
 | 0xFF | Emergency stop | Any to any | none (LEN = 0) |
+
+IDs 0x06 to 0x08, 0x12 and 0x13 are a draft for the cradle lift (`docs/VEX_HARDWARE_PLAN.md` section 6). They are not implemented in `firmware/` yet, and the interlocks they feed (no lift while driving, no clamp opening above kneel) need tests before use.
 
 Arm joint angle wire value (0.1 degree units) = (angle in degrees + 180) x 10 for all three joints; 180 degrees is horizontal-forward or a straight link, so the wire range 0 to 3600 covers -180 to +180 degrees [ASSUMED].
 
