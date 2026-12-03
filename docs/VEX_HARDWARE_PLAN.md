@@ -83,7 +83,32 @@ Rules for the Brains:
 
 Open: lift motor count and torque for the prototype payload, scale of the prototype cargo (the 8.30 kg curb mass in section 4 vs 5,000 kg in `config.js`), and whether the lift needs a brake or a self-locking screw to hold with power off.
 
-## 7. Open items
+## 7. Drive pods with V5 motors (custom printed rocker-bogie), DRAFT
+
+Draft, not reviewed. Replaces the Pololu 37D pods in `cad/fusion/20_drive_pods.py` and `25_wheels.py`. Layout is unchanged: 6 wheels, 4 driven (FL, FR, RL, RR), 2 passive idlers (ML, MR), rocker pivot `rb_P`, bogie pivot `rb_B`, differential at the body. Tags: `[VERIFY]` means confirm against the VEX drawing or a bench test before printing.
+
+Motor facts (VEX knowledge base and store listing): V5 Smart Motor 11W, about 57.3 x 71.6 x 33.0 mm, about 155 g, stall torque 2.1 N·m with the 100 rpm cartridge, motor can hold full speed up to about 35% of stall torque, two #8-32 threaded inserts on a side, shaft socket with a crescent window. The shaft socket accepts 1/8" drive shafts and 1/4" high-strength shafts; internal ratios are 6:1, 18:1 and 36:1 (36:1 is the 100 rpm cartridge, 18:1 the 200 rpm, 6:1 the 600 rpm). Not stated on those pages: output position on the body, full hole pattern and which faces carry the inserts (the inserts can be flipped flush), stall torque for the 200 and 600 rpm cartridges. The VEX store page returned 403, so get the official CAD or drawing from VEX before printing the mount.
+
+| Item | Spec |
+|---|---|
+| Motor | 4x V5 11W, one per driven wheel, direct drive. Left and right motors reversed in firmware so forward is positive |
+| Cartridge | See the torque check below; start with 100 rpm (red) |
+| Mount | Printed ASA clamp: rectangular pocket (motor body + 2 x `clr_slip`), pinch slit with an M3 insert and clearance bolt, flange arm with 2 x M4 heat-set inserts into the link bar (same interface as today). Does not depend on the motor's own screw holes |
+| Wheel hub | Printed or VEX metal hub with a socket matching the motor output, locked with a shaft collar or set screw. Socket size and clearance [VERIFY]; do not print until the VEX drawing is checked |
+| Idlers | Unchanged: fixed 8 mm axle in the boss, hub on two 608 bearings |
+| Cables | V5 smart cable per motor, daisy-chained to the V5 Brain; service loop and strain relief at the rocker and bogie pivots |
+| Material | ASA or PA-CF for the clamp (motor runs warm; PETG creeps above about 70 C) |
+
+Torque check (derived, [VERIFY] on a bench): `PROTOTYPE_POWER_BUDGET.md` gives about 0.6 N·m per drive motor on the slope.
+- 100 rpm cartridge: 35% of 2.1 N·m is about 0.74 N·m continuous, above 0.6. No-load speed is 100 rpm x wheel radius 63.9 mm, about 0.67 m/s, below the 0.8 m/s `VX_MAX`, so it limits top speed.
+- 200 rpm cartridge: stall torque is about half (roughly 1.05 N·m, scaled from the 100 rpm figure), so 35% is about 0.37 N·m, below 0.6. It would run hot on slopes unless a reduction is added.
+- So use 100 rpm, or 200 rpm with a 2:1 reduction, and lower the speed limit if needed.
+
+Mass: four V5 motors are about 0.62 kg by VEX's figure. The earlier note that V5 motors are heavier than the Pololu 37D is not confirmed; recheck against the real 37D mass.
+
+CAD changes needed (not done yet, see `cad/fusion/params.csv`): replace `BUY_MOTOR_37D` and the clamp ring with a V5 stand-in body and rectangular clamp, change the driven-wheel hub and disc bore, and import the official VEX motor model so the output position is exact.
+
+## 8. Open items
 
 - Exact V5/EXP motor torque and thermal limits (`[VERIFY]`).
 - Whether V5 serial throughput and latency meet the control rate (target 50 Hz commands).
