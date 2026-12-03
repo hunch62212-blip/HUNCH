@@ -1,0 +1,15 @@
+.claude/skills-disabled/
+.claude/skills/
+_archive/
+dist/
+node_modules/
+.serena/
+tests/out/
+__pycache__/
+public/team/assets/
+*.stl
+*.step
+*.f3d
+*.png
+*.jpg
+*.glb
