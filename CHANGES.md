@@ -916,3 +916,20 @@ Added `docs/VEX_HARDWARE_PLAN.md` (Pi 4 + V5 Brain + EXP Brain role split, VEX p
 - `src/ai/copilot.js`: `provider: 'claude'` option (posts to `/api/chat`); `src/ui/hud.js` picks it automatically when not on localhost. Local dev still uses Ollama; `?ai=<url>` forces Ollama.
 - Added dependency `@anthropic-ai/sdk`.
 - Website copilot limit: max 5 questions per visitor (signed HttpOnly cookie, plus per-IP count as backstop). FDIR auto-advisor is off on the hosted site so it cannot burn the limit. 429 shows "question limit reached".
+
+## CHANGES - 45 fps floor on fanless laptops (2026-12-02)
+- `main.js`: auto-quality governor now targets a 45 fps floor (steps down after 1 s below it, up after 8 s above 54 fps; the up-hold doubles to 60 s if a step up had to be undone within 25 s). The ladder spends resolution first (`high` at 1.0 to 0.62) and only then drops tier (`medium`, `low`). Physics budget per frame 20 to 12 ms (10 / 8 on the lower rungs), onboard-camera refresh every 2nd frame from rung 2. First guess for weak/4K devices is now rung 2 or 6.
+- `scene.js`: logarithmic depth buffer is OFF by default (it disables early-z). Camera near plane is 0.6 m in orbit/chase/top (min orbit distance is 6 m) and 0.15 m in the onboard view; the CSM frustums are rebuilt on the change. `?logdepth=1` restores the old buffer. Far cascades (3, 4) on `high`/`medium` now use 1024 shadow maps; `high` far cascades refresh every 4th / 8th frame (was 3rd / 6th).
+- Not done: a hard 45 fps cap (a 60 Hz display cannot show 45 evenly, it judders); bloom already runs at half resolution inside UnrealBloomPass.
+- Not verified visually: the depth change needs a look for z-fighting on distant terrain, track marks and the horizon.
+
+## CHANGES - VEX drive refinements (2026-12-03)
+- `drive_core.h`: new `limitWheels()` scales all four wheels by one common factor when a wheel exceeds the cartridge limit. `main.cpp` `applyWheels` uses it instead of clipping each wheel, which bent the path when the red cartridge (~0.68 m/s) could not reach VX_MAX 0.8.
+- `test_avoid_core.cpp`: `static_assert` that the governor's vx/wz limits equal drive_core's, so they cannot drift apart.
+- `docs/VEX_PACKET_SPEC.md`: added odometry rate, a "Who drives" section (arbitration order), and replaced the stale "tests to write" list with what exists and what is still open.
+- Verified on host only: `run_tests.sh` and pytest (15) pass. Still not compiled with PROS or run on a Brain.
+
+## CHANGES - Remember quality step per device, cap drawn pixels (2026-12-03)
+- `main.js`: the governor saves its rung to localStorage per screen size and pixel ratio; next start begins there instead of the hardware guess.
+- `scene.js`: drawn pixels capped at ~4.2 MP (affects only 4K / fractional-scaling monitors; laptop screens unchanged).
+- Not measured on a real device yet.

@@ -29,8 +29,13 @@ const EARTH_AZ = 314 * Math.PI / 180, EARTH_EL = 10 * Math.PI / 180, EARTH_DIST 
 const LIB_LAT = 6.7 * Math.PI / 180, LIB_LON = 7.9 * Math.PI / 180;
 const SUN_AZ0 = 205 * Math.PI / 180;   // sim default sun azimuth (sim.js): libration phase 0 there, so the default view is unchanged
 
+// A logarithmic depth buffer turns off early-z (every pixel runs its full fragment shader) and costs a lot on a fanless
+// M1 Air. Off by default: the camera near plane is raised outside the onboard view instead (see main.js), which keeps the
+// 24-bit depth buffer good to ~2 cm at 500 m. `?logdepth=1` restores the old buffer if z-fighting shows up.
+const LOG_DEPTH = new URLSearchParams(location.search).has('logdepth');
+
 export function createScene(canvas) {
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, logarithmicDepthBuffer: true, powerPreference: 'high-performance' });
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, logarithmicDepthBuffer: LOG_DEPTH, powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.75));
   renderer.setSize(window.innerWidth, window.innerHeight);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -167,12 +172,14 @@ export function createScene(canvas) {
   function setQuality(q, scale = 1) {
     baseQ = q; renderScale = scale;
     const pr = ({ low: 0.75, medium: 1.0, high: Math.min(window.devicePixelRatio, 1.5), ultra: Math.min(window.devicePixelRatio, 2) }[q] ?? 1) * scale;
-    renderer.setPixelRatio(Math.max(0.5, pr));
+    // cap the drawn pixel count (4K / fractional-scaling monitors): ~4.2 MP at full scale, invisible on a laptop screen
+    const cssPx = Math.max(1, innerWidth * innerHeight), maxPr = Math.sqrt(4.2e6 / cssPx);
+    renderer.setPixelRatio(Math.max(0.5, Math.min(pr, Math.max(maxPr, 0.75 * scale))));
     // never ask for a shadow map bigger than the GPU supports (some browsers/GPUs silently render black)
     // ultra: 4096 on the two near cascades (rover / contact shadows, where texels show), 2048 on the far ones (their texels are
     // metres wide anyway): ~2x the shadow memory of high, not 4x
     const smMax = renderer.capabilities.maxTextureSize || 2048;
-    const smFor = (i) => Math.min(q === 'ultra' ? (i < 2 ? 4096 : 2048) : ({ low: 1024, medium: 2048, high: 2048 }[q] ?? 2048), smMax);
+    const smFor = (i) => Math.min(q === 'ultra' ? (i < 2 ? 4096 : 2048) : ({ low: 1024, medium: 1024, high: i < 2 ? 2048 : 1024 }[q] ?? 2048), smMax);
     for (const [i, l] of csm.lights.entries()) { const sm = smFor(i); if (l.shadow.mapSize.x !== sm) { l.shadow.mapSize.set(sm, sm); if (l.shadow.map) { l.shadow.map.dispose(); l.shadow.map = null; } } }
     // the cascades only refresh every few frames; force them all to redraw now so a resized/disposed map is never shown empty (black boxes)
     for (const l of csm.lights) l.shadow.needsUpdate = true;
@@ -198,7 +205,7 @@ export function createScene(canvas) {
   // Shadow cascades: the near cascade (rover contact shadows) updates every frame, the far ones less often
   // (their texels are metres wide, so a 2-6 frame lag is invisible). Cuts the shadow pass 2-3x.
   for (const l of csm.lights) l.shadow.autoUpdate = false;
-  const CASCADE_EVERY = { ultra: [1, 1, 2, 2], high: [1, 2, 3, 6], medium: [1, 2, 4, 8], low: [2, 4, 8, 16] };
+  const CASCADE_EVERY = { ultra: [1, 1, 2, 2], high: [1, 2, 4, 8], medium: [1, 2, 4, 8], low: [2, 4, 8, 16] };
   function shadowSchedule(frame) {
     const ev = CASCADE_EVERY[baseQ] || CASCADE_EVERY.high;
     csm.lights.forEach((l, i) => { if (frame % (ev[i] ?? 8) === 0) l.shadow.needsUpdate = true; });
@@ -258,7 +265,7 @@ export function createScene(canvas) {
       if (window.innerWidth > 0 && window.innerHeight > 0) { camera.aspect = window.innerWidth / window.innerHeight; camera.updateProjectionMatrix(); csm.updateFrustums(); }
     }
   }
-  return { renderer, scene, camera, sun, fill, bounce, earthshine, sky, composer, bloom, setSun, earth, csm, csmRegister, setQuality, smaa, csmGuard, shadowSchedule, getQuality: () => ({ q: baseQ, scale: renderScale }) };
+  return { renderer, scene, camera, sun, fill, bounce, earthshine, sky, composer, bloom, setSun, earth, csm, csmRegister, setQuality, smaa, csmGuard, shadowSchedule, logDepth: LOG_DEPTH, getQuality: () => ({ q: baseQ, scale: renderScale }) };
 }
 
 function glareTexture() {

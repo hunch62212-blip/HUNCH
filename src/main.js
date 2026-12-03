@@ -316,21 +316,27 @@ async function main() {
 
   S.csmRegister(scene);
   // Adaptive quality: 'auto' walks down this ladder when the frame rate sags and back up when there is headroom
-  const LADDER = [['high', 1], ['high', 0.85], ['medium', 0.85], ['medium', 0.7], ['low', 0.7], ['low', 0.55]];
-  let rung = 0, auto = false, slowT = 0, fastT = 0, ema = 1 / 60, simBudget = 20, camEvery = 1;
+  // Resolution steps down first (SMAA hides it), the tier (shadows, bloom) only drops once resolution is spent.
+  const LADDER = [['high', 1], ['high', 0.92], ['high', 0.85], ['high', 0.78], ['high', 0.7], ['high', 0.62], ['medium', 0.7], ['medium', 0.6], ['low', 0.7], ['low', 0.55]];
+  const FPS_FLOOR = 45;   // target: never average below this
+  let rung = 0, auto = false, slowT = 0, fastT = 0, ema = 1 / 60, simBudget = 12, camEvery = 1, upHold = 8, sinceUp = 99;
   const warpT = { phys: 0, over: 8, every: 1, drew: true }; // time-warp frame accounting (ms): physics per frame, non-physics per drawn frame
   function applyRung(r) {
     rung = Math.max(0, Math.min(LADDER.length - 1, r)); const [q, sc] = LADDER[rung];
     S.setQuality(q, sc);
-    sim.sensors.setLidarQuality(rung >= 4 ? 'low' : 'ouster');   // weak devices: cheaper LiDAR mode
-    simBudget = rung >= 4 ? 10 : rung >= 2 ? 14 : 20;   // ms of physics per frame
-    camEvery = rung >= 4 ? 4 : rung >= 2 ? 3 : rung >= 1 ? 2 : 1; // onboard-camera refresh divisor
+    sim.sensors.setLidarQuality(rung >= 8 ? 'low' : 'ouster');   // weak devices: cheaper LiDAR mode
+    simBudget = rung >= 8 ? 8 : rung >= 6 ? 10 : 12;   // ms of physics per frame (a 45 fps frame is 22 ms, drawing needs the rest)
+    camEvery = rung >= 8 ? 4 : rung >= 6 ? 3 : rung >= 2 ? 2 : 1; // onboard-camera refresh divisor
     // High-DPR monitors (e.g. 4K) leave less CPU headroom for physics
-    if (window.devicePixelRatio > 1.5 && simBudget > 14) simBudget = 14;
+    if (window.devicePixelRatio > 1.5 && simBudget > 10) simBudget = 10;
   }
+  // remember the step this device settled on, so the next visit starts there instead of re-learning it
+  const RUNG_KEY = `aegis-rung:${screen.width}x${screen.height}@${window.devicePixelRatio}`;
+  const saveRung = () => { try { localStorage.setItem(RUNG_KEY, String(rung)); } catch (e) { /* ignore */ } };
+  const savedRung = () => { try { const v = parseInt(localStorage.getItem(RUNG_KEY), 10); return Number.isFinite(v) ? Math.max(0, Math.min(LADDER.length - 1, v)) : null; } catch (e) { return null; } };
   ui.setQuality = (q) => {
     auto = q === 'auto'; ui.quality = q; slowT = fastT = 0;
-    if (auto) { if (rung === 0 || rung === undefined) applyRung(startRung()); else applyRung(rung); } else { S.setQuality(q, 1); simBudget = 20; camEvery = 1; rung = 0; }
+    if (auto) { if (rung === 0 || rung === undefined) applyRung(startRung()); else applyRung(rung); } else { S.setQuality(q, 1); simBudget = 12; camEvery = 1; rung = 0; }
     try { localStorage.setItem('aegis-quality', q); } catch (e) { /* ignore */ }
     sim.log(`Graphics quality: ${q}`);
   };
@@ -343,7 +349,8 @@ async function main() {
       if (/Intel|Mali|Adreno|PowerVR|SwiftShader|llvmpipe|Microsoft Basic/i.test(r) && !/Arc|Iris Xe/i.test(r)) weak += 2; } catch (e) { /* ignore */ }
     if (/Mobi|Android|iPhone|iPad/i.test(navigator.userAgent)) weak += 2;
     if (window.devicePixelRatio >= 2) weak++; // 4K display = more GPU work
-    return weak >= 3 ? 3 : weak >= 2 ? 1 : 0;
+    const saved = savedRung(); if (saved !== null) return saved;
+    return weak >= 3 ? 6 : weak >= 2 ? 2 : 0;
   }
   // default = adaptive 'auto' (sizes itself to the device and steps down if the frame rate sags); a manual choice is remembered
   { let q = 'auto'; try { q = localStorage.getItem('aegis-quality') || 'auto'; } catch (e) { /* ignore */ } ui.setQuality(q); ui.quality = q; }
@@ -364,9 +371,12 @@ async function main() {
     // physics budget down for it starved the very warp that caused it)
     if (auto && !document.hidden && rawDt < 0.25 && sim.timeScale <= 1) {   // ignore tab-switch stalls
       ema += (rawDt - ema) * 0.08;
-      if (ema > 1 / 42) { slowT += rawDt; fastT = 0; } else if (ema < 1 / 56) { fastT += rawDt; slowT = 0; } else { slowT = fastT = 0; }
-      if (slowT > 1.5 && rung < LADDER.length - 1) { applyRung(rung + 1); slowT = 0; ema = 1 / 50; }
-      else if (fastT > 12 && rung > 0) { applyRung(rung - 1); fastT = 0; ema = 1 / 50; }
+      sinceUp += rawDt;
+      if (ema > 1 / FPS_FLOOR) { slowT += rawDt; fastT = 0; } else if (ema < 1 / 54) { fastT += rawDt; slowT = 0; } else { slowT = fastT = 0; }
+      if (slowT > 1.0 && rung < LADDER.length - 1) {
+        if (sinceUp < 25) upHold = Math.min(upHold * 2, 60);   // stepped up and had to step straight back down: wait longer next time
+        applyRung(rung + 1); slowT = 0; ema = 1 / 50; saveRung();
+      } else if (fastT > upHold && rung > 0) { applyRung(rung - 1); fastT = 0; ema = 1 / 50; sinceUp = 0; saveRung(); }
     }
     manualInput(dt);
     // What the previous frame spent outside the physics (drawing, presenting, waiting for the display): a running mean over drawn frames.
@@ -441,6 +451,9 @@ async function main() {
       if (Math.abs(viewShift) < 1 && viewShiftWant === 0) { viewShift = 0; camera.clearViewOffset(); } else camera.setViewOffset(W, H, 0, Math.round(viewShift), W, H);
       camera.updateProjectionMatrix(); S.csm.updateFrustums();
     }
+    // Without a log depth buffer the near plane sets the depth precision: 0.15 m only in the onboard view, 0.6 m otherwise
+    // (orbit/chase never get closer than 6 m to the target).
+    if (!S.logDepth) { const nn = ui.view === 'cam' ? 0.15 : 0.6; if (camera.near !== nn) { camera.near = nn; camera.updateProjectionMatrix(); S.csm.updateFrustums(); } }
     camera.updateProjectionMatrix();
 
     // Draw throttle, only while the time warp is CPU-limited (sim.lagging above 1x). Each drawn frame costs warpT.over ms that the
