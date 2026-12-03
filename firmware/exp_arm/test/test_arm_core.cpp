@@ -38,7 +38,7 @@ int main() {
 
   // Wire conversion and FK.
   assert(near(wireToDeg(1800), 0) && degToWire(0) == 1800 && degToWire(-180) == 0 && degToWire(180) == 3600);
-  assert(near(wristX(0, 0), 0.55f, 1e-3f) && near(wristX(90, 0), 0.15f, 1e-3f));
+  assert(near(wristX(0, 0), 0.54073f, 1e-3f) && near(wristX(90, 0), 0.14747f, 1e-3f));
 
   // Starts stopped: a command with no heartbeat does nothing.
   { ArmController a; feed(a, armDeg(40, 0, 0), 0); feed(a, ctx(false, 20), 0); a.step(0, 0.01f, in());

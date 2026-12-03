@@ -10,9 +10,9 @@ namespace arm_core {
 using namespace vex_link;
 
 // Geometry and limits. [ASSUMED] / [VERIFY] against the built arm and ARM_CARGO_BUILD_PLAN.md.
-constexpr float L1_M = 0.200f, L2_M = 0.200f;        // link lengths
-constexpr float SHOULDER_X_M = 0.150f;               // shoulder x in body frame (front axle at FRONT_X_M)
-constexpr float FRONT_X_M = 0.240f;                  // front contact line
+constexpr float L1_M = 0.19663f, L2_M = 0.19663f;      // link lengths = CAD arm_L1/arm_L2 (200 mm * print_s, print_s = 8.16/8.30)
+constexpr float SHOULDER_X_M = 0.14747f;              // shoulder x in body frame (front axle at FRONT_X_M)
+constexpr float FRONT_X_M = 0.23595f;                 // front contact line
 constexpr float M_TOTAL_KG = 8.30f;                  // curb mass
 constexpr float CG_X_M = 0.0385f;                    // CG x used in the plan's tip example
 constexpr float TIP_LIMIT = 0.75f;                   // lifts refused above this tip ratio
