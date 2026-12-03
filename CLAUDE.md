@@ -56,6 +56,6 @@ Rules:
 # Git: commit and push after every update
 - Remote: `origin` = https://github.com/hunch62212-blip/HUNCH.git (account `hunch62212-blip`, NOT the `gh` CLI login `harshannh62212-glitch`).
 - After each completed update (code, docs, config), once `npm run test:quick` passes for sim work: stage only the files you changed (never `git add -A`; the working tree has unrelated deletions), commit with a clear message, and push the current branch to `origin`.
-- Auth: the keychain credential belongs to the wrong account. Push with the token from `~/.claude/secrets/github.env`, loaded at use time and never printed or stored:
-  `set -a; . ~/.claude/secrets/github.env; set +a; git -c http.extraheader="Authorization: Basic $(printf 'x-access-token:%s' "$GITHUB_TOKEN" | base64)" push origin HEAD`
+- Auth: the keychain credential belongs to the wrong account. Push with the token from `~/.claude/secrets/github-new.env`, loaded at use time and never printed or stored:
+  `set -a; . ~/.claude/secrets/github-new.env; set +a; git -c http.extraheader="Authorization: Basic $(printf 'x-access-token:%s' "$GITHUB_TOKEN" | base64)" push origin HEAD`
 - Never force-push, and never push to `main` directly; use a feature branch.
