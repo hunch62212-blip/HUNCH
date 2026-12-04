@@ -29,9 +29,14 @@ export function dockAngles(c, port) {
 
 export const PRIORITY = { 'life-support': 5, 'emergency-repair': 5, 'power': 4, 'habitat-supplies': 3, 'science': 2 };
 
+// Night return timing [ASSUMED]: plan the dock drive at 0.8 m/s plus 2 min for line-up and coupling; only start it after the
+// rover has been idle 10 s (never takes control from an operator who is driving).
+export const NIGHT_RETURN = { planSpeed: 0.8, marginS: 120, idleS: 10 };
+
 export class Autonomy {
   constructor(sim, sensors, slam) {
     this.sim = sim; this.sensors = sensors; this.slam = slam;
+    this.nightReturn = true;              // auto night park at the dock before sunset (lunar cycle on), NIGHT_RETURN
     this.rate = 10;
     this.leakCheckS = DOCK_LEAK_CHECK_S;   // berthing leak-check hold (s), see DOCK_LEAK_CHECK_S
     this.dockAngleRefusals = 0;           // latch samples refused only because |yaw| or |pitch| >= DOCK_CAPTURE_MAX_ANGLE
@@ -373,6 +378,7 @@ export class Autonomy {
     // frozenS: seconds a running mission has spent not executing (paused, powered down, FDIR hold). navTo takes it off
     // its watchdog clocks, so a hold or a survival-mode pause is not read as "no progress" when the mission picks up.
     if (R.estop || !R.powered) { if (this.gen && !this.paused) { this.paused = true; this.mode = 'MANUAL'; } if (this.gen) this.frozenS += dt; return; }
+    if (!this.gen) this._nightReturnCheck(dt);
     if (this.mode !== 'AUTO' || !this.gen || this.paused) { if (this.gen) this.frozenS += dt; return; }
     // FDIR hold (health.js): computer switch-over, SEU reset, declutch, battery isolation, repair, array stow.
     // The executive is frozen (motor controllers see a zero command) and resumes where it was.
@@ -455,7 +461,7 @@ export class Autonomy {
   }
 
   // Drive onto the power dock pad, kneel onto the underbody coupler and charge (CC-CV) to `target` SoC.
-  *chargeAtDock(target = 0.95) {
+  *chargeAtDock(target = 0.95, opts = {}) {
     const R = this.sim.rover, PD = this.sim.powerDock, L = PD.layout;
     if (R.loaded) return { ok: false, why: 'cannot charge while carrying cargo' };
     // goals are the surveyed layout: the map frame is the survey frame (initialised and drift-corrected by the
@@ -522,16 +528,21 @@ export class Autonomy {
     t0 = this.sim.time;
     while (!PD.connected && this.sim.time - t0 < 20) { this.stop(); this.detail = `kneeling onto coupler: ride ${R.lift.pos.toFixed(2)} m`; yield; }
     if (!PD.connected) { R.lift.target = 0; R.brake = false; { const q = R.pose(), L2 = PD.layout; this.log(`Power dock: coupler did not engage (not centred on the pad): offset ${Math.hypot(q.x - L2.pad.x, q.z - L2.pad.z).toFixed(2)} m, yaw ${(wrap(q.yaw - L2.yaw) / DEG).toFixed(1)} deg, speed ${R.telemetry().speed.toFixed(3)}`, 'warn'); } return { ok: false, why: 'coupler did not engage' }; }
-    this.phase = 'Power dock: charging';
+    this.phase = opts.nightPark ? 'Night park: charging before sunset' : 'Power dock: charging';
     const s0 = R.power.soc, ts = this.sim.time;
-    while (R.power.soc < target && PD.connected) {
+    // Night park: charge, then stay kneeled and coupled through the night. The dock bank (filled by the dock's own arrays during
+    // the day) carries the rover's survival load, so the rover pack is not drawn down; undock once the sun is back.
+    let sawNight = false;
+    while (PD.connected && (opts.nightPark ? !(sawNight && !PD.night) : R.power.soc < target)) {
+      if (opts.nightPark && PD.night) { sawNight = true; this.phase = 'Night park: on dock power'; }
       this.stop();
       const rem = PD.etaMin(target);
       this.detail = `SoC ${(R.power.soc * 100).toFixed(1)}% -> ${(target * 100).toFixed(0)}% @ ${PD.chargeA.toFixed(2)} A / ${PD.chargeW.toFixed(1)} W proto (${(R.power.dockW / 1000).toFixed(0)} kW full-scale) | bank ${(PD.soc * 100).toFixed(1)}% ${PD.bankV.toFixed(1)} V | solar ${PD.solarW.toFixed(0)} W | ~${rem.toFixed(0)} min left`;
       if (!(PD.chargeW > 0) && PD.atFloor) this.detail += PD.night ? ' (bank at night reserve: waiting for sunrise)' : ' (bank at floor: waiting for sun)';
       yield;
     }
-    this.log(`Charged ${(s0 * 100).toFixed(0)}% -> ${(R.power.soc * 100).toFixed(0)}% in ${((this.sim.time - ts) / 60).toFixed(1)} min (bank ${(PD.soc * 100).toFixed(0)}%)`, 'ok');
+    if (opts.nightPark) this.log(`Night park over: sun up, rover pack ${(R.power.soc * 100).toFixed(0)}%, dock bank ${(PD.soc * 100).toFixed(0)}%`, 'ok');
+    else this.log(`Charged ${(s0 * 100).toFixed(0)}% -> ${(R.power.soc * 100).toFixed(0)}% in ${((this.sim.time - ts) / 60).toFixed(1)} min (bank ${(PD.soc * 100).toFixed(0)}%)`, 'ok');
     this.phase = 'Power dock: undock';
     R.lift.target = 0;
     while (Math.abs(R.lift.pos) > 0.02) { this.stop(); this.detail = 'rising off the coupler'; yield; }
@@ -540,6 +551,28 @@ export class Autonomy {
     return { ok: true };
   }
   *missionCharge(target = 0.95) { return yield* this.chargeAtDock(target); }
+  *missionNightPark() { return yield* this.chargeAtDock(1.0, { nightPark: true }); }
+  // Seconds of sun left in the demo lunar cycle (sim.js: elevation = 10 sin(2 pi phase) - 1 deg, so it sets at
+  // phase 0.5 - asin(0.1) / 2 pi). Infinity when the cycle is off (fixed sun) or the sun is already down.
+  sunsetInS() {
+    const Ln = this.sim.lunar; if (!Ln || !Ln.on || !(this.sim.sunEl > 0)) return Infinity;
+    const pSet = 0.5 - Math.asin(0.1) / (2 * Math.PI);
+    return (((pSet - Ln.phase) % 1) + 1) % 1 * Ln.periodS;
+  }
+  // Night return (USER DECISION 2026-12-03: nights are spent on the dock, which charges by day and carries the rover at night).
+  // An idle, unloaded rover heads for the dock when the time left before sunset gets close to the drive time there.
+  _nightReturnCheck(dt) {
+    const R = this.sim.rover, PD = this.sim.powerDock;
+    if (!this.nightReturn || !PD || R.estop || !R.powered || R.loaded || PD.connected) { this._idleS = 0; return; }
+    this._idleS = R.telemetry().speed < 0.05 ? (this._idleS || 0) + dt : 0;
+    if (this._idleS < NIGHT_RETURN.idleS) return;
+    const left = this.sunsetInS(); if (!Number.isFinite(left)) return;
+    const p = R.pose(), L = PD.layout, driveS = Math.hypot(p.x - L.pad.x, p.z - L.pad.z) / NIGHT_RETURN.planSpeed + NIGHT_RETURN.marginS;
+    if (left > driveS) return;
+    this._idleS = 0;
+    this.log(`Sunset in ${(left / 60).toFixed(1)} min: returning to the power dock for night park`, 'warn');
+    this.start('Night park at the power dock', this.missionNightPark());
+  }
 
   // Degraded drive: side (sign of body z: -1 = left, +1 = right) of a driven wheel whose motor is dead, 0 when healthy.
   // A left turn (wz > 0) turns toward the left side, so a turn AWAY from the dead side has sign(wz) = this value.

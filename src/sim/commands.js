@@ -59,6 +59,7 @@ export const HELP = [
   ['day | night | lunar on|off [minutes per lunar day]', 'sun up / sun down / run the lunar day-night cycle'],
   ['view chase|orbit|top|cam|free', 'camera view'],
   ['restricted on|off', 'enforce geofenced zones in the planner'],
+  ['nightpark | nightpark auto on|off', 'drive to the power dock, charge and stay coupled on dock power through the lunar night (auto: before sunset)'],
   ['scout on|off|recall|status', 'Mission 9: SCOUT-1 tracked robot maps the route ahead of AEGIS-V1'],
 ];
 
@@ -83,7 +84,7 @@ export function runCommand(sim, ui, line, _uplinked = false) {
   // comms loss: only the hard-wired E-stop link, fault clearing and local UI commands get through; the rest is
   // queued at the ground station and sent, in order, when the link is restored ("clear faults" / "clear comms")
   // A terrain line-of-sight shadow (not an injected fault) does not stop the crew starting an onboard mission: the mission runs on the rover.
-  const losPass = sim.comms.losNatural && ['mission', 'abort', 'resume', 'goto'].includes(cmd);
+  const losPass = sim.comms.losNatural && ['mission', 'abort', 'resume', 'goto', 'nightpark'].includes(cmd);
   if (A.faults.comms && !losPass && !['estop', 'e-stop', 'clear', 'help', '?', 'status', 'view', 'timescale', 'ts', 'pause', 'ff', 'fastforward', 'warp', 'newmap', 'health', 'fdir', 'procedure', 'proc', 'repair', 'failures', 'random', 'fault'].includes(cmd)) { // repair = local crew / service robot
     (A.queuedCommands = A.queuedCommands || []).push(raw);
     say(`COMMS LOSS: "${raw}" queued (${A.queuedCommands.length} waiting; rover continuing autonomously). Use "clear comms" to restore the link.`, 'err');
@@ -368,6 +369,13 @@ export function runCommand(sim, ui, line, _uplinked = false) {
       m.category = cat; say(`${m.id} category -> ${cat}`, 'ok'); break;
     }
     case 'reserve': A.reserveSoc = Math.max(0.05, Math.min(0.8, num(a[0], 20) / 100)); say(`Battery reserve ${(A.reserveSoc * 100).toFixed(0)}%`, 'ok'); break;
+    case 'nightpark': {
+      if (a[0] === 'auto') { A.nightReturn = a[1] !== 'off'; say(`Night park before sunset: ${A.nightReturn ? 'auto' : 'off'}`, 'ok'); break; }
+      if (sim.rover.loaded) { say('Night park: set the cargo down first (the dock coupler is under the module bay)', 'warn'); break; }
+      if (A.gen) A.abort('night park');
+      A.start('Night park at the power dock', A.missionNightPark());
+      break;
+    }
     case 'charge': {
       const tgt = Math.max(0.3, Math.min(1, num(a[0], 95) / 100));
       if (A.gen) A.abort('charge');

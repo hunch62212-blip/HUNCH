@@ -8,7 +8,8 @@
 //   repair: field (kit spare) and dock (dock spare) repairs clear the alarm and use one spare; dock-only repair
 //     refused away from the dock
 //   random: >= 2 random failures in 300 s at 3e5 x, 0 spurious
-//   survival at the set points: projected 354 h night energy <= 25 % of the pack, vault >= -22 C
+//   survival at the set points, STRANDED away from the dock (contingency; nights are normally spent in night park on dock
+//   power, USER DECISION 2026-12-03, tests/unit_night_park.mjs): projected 354 h night energy <= 50 % of the pack, vault >= -22 C
 //   keep-alive array deployed in sun: >= 3 kW
 import { check, within, atLeast, atMost, equal } from './lib/check.mjs';
 import RAPIER from '@dimforge/rapier3d-compat';
@@ -130,7 +131,7 @@ settle();
   const W = (R.power.energyUsedWh - e0) * 3600 / (sim.time - t0);
   const nightPct = W * 354 / ROVER.battery.capacityWh * 100;
   console.log(`survival load ${W.toFixed(0)} W (heaters ${H.heaterW.toFixed(0)} W) -> 354 h night ${(W * 354 / 1000).toFixed(0)} kWh = ${nightPct.toFixed(1)} % of the pack`);
-  atMost('lunar night in survival mode: battery used', nightPct, 25, ' %', 1);
+  atMost('stranded lunar night in survival mode: battery used (contingency, <= 50 %)', nightPct, 50, ' %', 1);
   atLeast('survival: vault held near its set point', H.th.Tv, THERMAL.vault.survivalSetC - 2, ' C', 1);
   // wheel-end freeze protection (CHANGES.md §17): 25 W per hub below -65 C at night / in survival, off 5 K above
   { const HB = THERMAL.hub, T4 = THERMAL.skyViewFraction * THERMAL.sinkNightK ** 4, loss = HB.emis * THERMAL.sigma * HB.radArea * ((THERMAL.hubFreezeC + 273.15) ** 4 - T4);
@@ -144,7 +145,7 @@ settle();
     equal('hub heaters off above the dead band (W)', H.th.hubW, 0);
     const hubPct = 6 * loss * 354 / ROVER.battery.capacityWh * 100;
     console.log(`hub heaters holding -65 C: ${loss.toFixed(1)} W per hub -> +${hubPct.toFixed(1)} % of the pack over 354 h`);
-    atMost('lunar night with hub heaters at the freeze set point: battery used', nightPct + hubPct, 25, ' %', 1);
+    atMost('stranded lunar night with hub heaters at the freeze set point: battery used (contingency, <= 50 %)', nightPct + hubPct, 50, ' %', 1);
     H.th.hub.fill(HB.initC);
   }
   cmd('survival off'); cmd('day'); run(6);

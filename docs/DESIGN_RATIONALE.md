@@ -49,9 +49,11 @@ One page per hard question a reviewer will ask. Every number points to its sourc
 * Pack 150 kWh, 400 V, 4 strings of 37.5 kWh with their own contactors (`config.js` L167, `docs/POWER_BUDGET.md`).
 * Charging: 20 kW at the habitat dock. A 12 m^2 keep-alive array on a 6.5 m mast gives about 4.8 kW in sun (tested in `fdir`).
 * Survival mode below 6 % state of charge: drive, LiDAR and camera off, heaters at survival set points, beacon on.
-* **Night (open decision):** measured survival load is about 155 W, so a 354 h night uses about 55 kWh = 36 % of the
-  pack, or 45 % with hub heaters. That fits, but it is above the 25 % target the long `fdir` test still asserts. Options
-  are in `docs/POWER_BUDGET.md`; the proposed operations plan is to spend the night docked on habitat power (decision pending).
+* **Night (decided 2026-12-03):** every night is spent in night park on the dock. The dock charges its bank from its own arrays by
+  day and carries the rover's survival load at night, so the rover starts each day full. An idle rover returns on its own before
+  sunset. The dock bank carries a worst-case 232 W rover load for 382 h from its 50 % reserve (night is 354 h).
+* Contingency, stranded away from the dock: about 155 W survival load, 36 % of the pack for a 354 h night (45 % with hub
+  heaters), checked at <= 50 % by the long `fdir` test.
 
 ## 6. Communications
 
@@ -84,4 +86,4 @@ One page per hard question a reviewer will ask. Every number points to its sourc
 * Prototype firmware is host-tested but not yet run on a powered Brain.
 * `docs/PROTOTYPE_POWER_BUDGET.md` was written for the earlier 12 V gearmotor build. The VEX V5 build runs on the V5
   battery and needs its own budget.
-* Night-survival target (section 5) and belly-carry strength test (section 4) are open.
+* Belly-carry strength test (section 4) is open.

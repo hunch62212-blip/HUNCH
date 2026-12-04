@@ -28,6 +28,12 @@ Scale coupling (dock)
   at both scales. See `docs/LUNAR_CHARGING.md`.
 * Dock bank refill from the 10 % floor: 2.4 kWh x 0.9 / 0.97 / about 124 W = about 18 h of sun (a lunar day is about 354 h). Night load 2.0 W x 354 h = 708 Wh = 30 % of the bank.
 
-Night survival at 150 kWh (open decision)
-* Measured with the `tests/fdir.mjs` section E procedure: survival load about 154 W, a 354 h night costs about 55 kWh = 36 % of the 150 kWh pack (45 % with hub heaters). The old 420 kWh pack made this under 25 %; `tests/fdir.mjs` E still asserts 25 % and fails. The mechanism heaters (`docs/changes/B.md`) add about 15 to 40 W of night average on top.
-* Options: a larger pack, RHUs, parking at the dock for night power, or raising the limit. Pending user decision; the test was deliberately not changed.
+Night survival at 150 kWh (USER DECISION 2026-12-03: nights on the dock)
+* Normal operations: the rover spends every lunar night in **night park**, kneeled and coupled on the dock pad. The dock charges its
+  bank from its own arrays during the day and carries the rover's survival load at night, so the 150 kWh pack is not drawn down and
+  starts the next day full. With the lunar cycle on, an idle unloaded rover drives back on its own before sunset (`nightpark`,
+  `nightpark auto on|off`; `Autonomy._nightReturnCheck`, `NIGHT_RETURN` [ASSUMED] timing).
+* Dock bank sizing: worst-case rover night load 232 W (155 W survival + 37 W hub heaters + 40 W mechanism heaters) lasts 382 h from
+  the bank's 50 % night reserve and about 885 h from full, against a 354 h night (`tests/unit_night_park.mjs`, `tests/power_dock.mjs`).
+* Contingency, stranded away from the dock: survival load about 155 W, so a 354 h night uses about 55 kWh = 36 % of the pack
+  (45 % with hub heaters). The long `fdir` test now asserts <= 50 % for this case (was 25 %, set for the old 420 kWh pack).

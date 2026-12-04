@@ -22,7 +22,7 @@ Last updated: 2026-12-03
 - 2026-12-03 judge pass: drive/track/scale/pack numbers made consistent, PROS 4 motor API, Nav2 footprint, `docs/DESIGN_RATIONALE.md`.
 
 ## Open issues / next steps
-- Decide night survival at 150 kWh (36 % of pack, long `fdir` test asserts 25 %): dock overnight, RHUs, bigger pack, or relax. Write a V5-battery power budget for the VEX build (PROTOTYPE_POWER_BUDGET is the old 12 V build). Compile `v5_drive` on a Brain.
+- Night survival decided (night park on the dock); run the long `fdir` and `power_dock` tests to confirm. Write a V5-battery power budget for the VEX build (PROTOTYPE_POWER_BUDGET is the old 12 V build). Compile `v5_drive` on a Brain.
 - Not done: lift S-curve retune (kept the min-jerk curve), slip-nav (`NAV.slip`) stays off, belly-carry axial capture.
 - Prototype: compile on a Brain (`make_pros_project.sh`), measure V5 motor for `v5_clamp.scad`, confirm track 0.554 m with the spin test, pick LiDAR model, check COBS on USB serial.
 - Belly carry: strength is hand calculation only; sim still carries by ring clamps (pin capture enforced laterally/yaw only, axial open); team 3D model has no carriage/pad; Fusion doc unsaved.

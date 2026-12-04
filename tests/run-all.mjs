@@ -47,6 +47,7 @@ const TESTS = [
   ['dock_capture', 'unit_dock_capture.mjs', [], false, 1200],
   ['timestep', 'unit_timestep.mjs', [], false, 300],
   ['los_mission', 'unit_los_mission.mjs', [], false, 120],
+  ['night_park', 'unit_night_park.mjs', [], false, 300],
   ['scout', 'scout.mjs', [], false, 900],
   ['m1', 'autonomy.mjs', ['m1'], false, 1200],
   ['logistics', 'logistics.mjs', [], false, 600],

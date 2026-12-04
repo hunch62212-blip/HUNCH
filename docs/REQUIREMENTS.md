@@ -18,6 +18,7 @@ Result column: last `npm test` run, see CHANGES.md for date and code state.
 | M8 | Different cargo systems | `pickup_gt_box20`, `pickup_time_box20`, `dock_box20` | same checks as M3/M5 on the 20-ft box | <!--m8--> |
 | M9 | Cooperative robot (SCOUT-1) | `scout` | finite state, separation ≥ 7 m, maps cells, gets ≥ 10 m ahead | <!--m9--> |
 | M10 | Something goes wrong | `faults` (partial), `fdir` | see the two fault tables below | <!--m10--> |
+| M10 | Night survival: night park on the dock (auto return before sunset), dock bank sized for a 354 h night | `night_park`, `power_dock`, `fdir` (stranded contingency <= 50 % of the pack) | mission starts before sunset only when idle; bank endurance >= 354 h at 232 W | <!--m10n--> |
 | M11 | AI logistics manager (priority ordering) | `logistics` | plan lists every cargo with ETA and energy, life-support first, `priority` re-orders it, no leg feasible below the battery reserve | pass (7/7, 2026-11-11) |
 | M12 | Own capability: teach & repeat | `nav_bench` | return leg logs a route-memory reuse | <!--m12a--> |
 | M12 | Own capability: slip-compensated odometry | `odo` | odometry/truth within 5 % at 0.5–2.9 m/s | <!--m12b--> |

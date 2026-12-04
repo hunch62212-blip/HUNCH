@@ -120,3 +120,10 @@ Added `docs/VEX_HARDWARE_PLAN.md` (Pi 4 + V5 Brain + EXP Brain role split, VEX p
 - Nav2 footprint widened to +-0.31 m (VEX CAD is 601 mm over the wheels; the old +-0.28 m let the wheels clip obstacles).
 - Scale and pack numbers: 1:16.3 -> 1:8.16 in README, HUD tooltip (x3281 -> x1172), instruments, config longName; 420 kWh -> 150 kWh (4 x 37.5 kWh strings) in README, SURVIVABILITY, SPACE_SURVIVAL_PARTS, LUNAR_CHARGING, BAT LRU name (FAULT_PROCEDURES regenerated). Drive docs: 4 driven hubs at 8,400 N.m (was "6 hubs at 5,600"). Earth delay documented as 1.3 s light time + relay/ground latency = 2.6 s one way `[ASSUMED]`.
 - New `docs/DESIGN_RATIONALE.md` (judge questions with sources and open gaps); REQUIREMENTS.md gets a prototype section (watchdog, E-stop, CRC16, parity, kinematics, avoidance, motor guard).
+
+## 2026-12-03 Night park is the night-survival plan (USER DECISION)
+- Decision: the power dock charges its bank from its arrays during the lunar day and carries the parked rover through the night; the dock bank must be big enough.
+- `Autonomy`: `chargeAtDock(target, { nightPark: true })` charges, then stays kneeled and coupled until night has passed and the sun is back; `missionNightPark()`; `sunsetInS()`; `_nightReturnCheck()` starts night park automatically when the lunar cycle is on, the rover is idle (10 s), unloaded and not coupled, and the time to sunset is below the dock drive time at 0.8 m/s + 120 s (`NIGHT_RETURN` [ASSUMED]). Never replaces a running mission or takes over from an operator who is driving.
+- Commands: `nightpark` (go now), `nightpark auto on|off` (default on). `nightpark` passes a natural terrain LOS like the other mission commands.
+- Sizing check: worst-case rover night load 232 W (155 survival + 37 hub heaters + 40 mechanism heaters) lasts 382 h from the dock bank's 50 % reserve, ~885 h from full (354 h night). No bank resize needed.
+- `tests/fdir.mjs` E: the rover-pack night limit now applies to the stranded contingency and is 50 % (was 25 %, set for the old 420 kWh pack). New test `night_park` (quick set).
