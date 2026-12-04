@@ -8,7 +8,7 @@ Result column: last `npm test` run, see CHANGES.md for date and code state.
 
 | ID | Requirement (short) | Verified by | What is checked | Result |
 |---|---|---|---|---|
-| M1 | Leave the landing zone | `m1` (autonomy.mjs m1) | mission finishes and reports OK | <!--m1--> |
+| M1 | Leave the landing zone | `m1` (autonomy.mjs m1), `los_mission` (button starts a mission under a terrain comms shadow) | mission finishes and reports OK | <!--m1--> |
 | M2 | Find & approach cargo, no manual repositioning | `m3`, `pickup_time_cyl40`, `pickup_time_box20` | approach phase completes as part of acquire | <!--m2--> |
 | M3 | Pick up & secure | `pickup_gt_cyl40`, `pickup_gt_box20`, `pickup_time_*`, `m3` | grapple check, clamps lock, cargo held, loaded tip margin ≥ 25°, all wheels in contact | <!--m3--> |
 | M4 | Transport 2 km with cargo | `cycle` | only end-to-end (deliveries = cargo count); no dedicated loaded-traverse test | <!--m4--> |
@@ -53,9 +53,24 @@ Verified by `fdir` (`tests/fdir.mjs`, `npm run test:fdir`):
 | E. Lunar night | survival mode holds the set points; a 354 h night costs ≤ 25 % of the pack | pass (147 W, 12.4 %) |
 | F. Keep-alive array | deploys ≥ 3 kW parked, stows before driving | pass (4.8 kW) |
 
+## Prototype (VEX V5 + Pi, 1:8.16 scale)
+
+Run with `bash firmware/v5_drive/run_tests.sh` (C++) and `pytest firmware/pi_link` (Python). Not part of `npm test`.
+
+| ID | Requirement (short) | Verified by | What is checked |
+|---|---|---|---|
+| P1 | 250 ms heartbeat watchdog kills drive | `test_drive_core.cpp` | 250 ms keeps running, 251 ms stops; after a timeout a velocity alone does not resume, heartbeat + new velocity does; the old command is not replayed |
+| P2 | E-stop latches | `test_drive_core.cpp` | heartbeat or velocity do not clear it; only clear + heartbeat + velocity restarts |
+| P3 | Frame header `0xAA 0x55` and CRC16 on every packet | `test_vexlink.py` (`test_crc_known_answer`, `test_bad_crc_is_dropped`, `test_resync_after_garbage_and_bad_frame`, `test_byte_by_byte_feed`) | known-answer CRC, corrupt / truncated / oversize frames dropped, parser resyncs |
+| P4 | Pi and V5 agree byte for byte | `test_vexlink.py` (`*_parity*`) | Python encoder output equals the C++ test vectors |
+| P5 | Skid-steer kinematics match the build | `test_drive_core.cpp` | wheel speeds from `TRACK_M` 0.554 m and `WHEEL_R_M` 0.0508 m (VEX CAD); confirm on the rover with the 10-turn spin test, `docs/prototype/MANUAL.md` |
+| P6 | Obstacle avoidance | `test_avoid_core.cpp` | stop and turn-away behaviour on near returns |
+| P7 | Motor protection (stall, thermal, pivot) | `firmware/motion_guard` tests | stall latch, thermal model matches the sim's JS model, voltage cap, derate, pivot time limit |
+
 ## Gaps
 
 * M6: the two-cargo cycle does not finish inside its 12,000 s limit on the current working tree (2026-11-11: CM-40A delivered at 105 min, CC-20B picked up at 150 min and 661 m from PORT-2 at the limit; no collision, no abort). With the limit raised to 16,000 s it completes unaided: both delivered, mission complete at 14,999 s. See CHANGES.md §27.
 * Not tested: the full ~22 h keep-alive recharge, docking the 20-ft container with a failed camera.
 * M4 is only covered through the full cycle.
+* Prototype: kinematics (P5) and the watchdog (P1) are tested on the host only, not yet on a powered Brain.
 * Browser-only features (HUD, graphics, export, persistence in IndexedDB) have no automated test.

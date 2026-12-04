@@ -12,7 +12,7 @@ from the code: [FAULT_PROCEDURES.md](FAULT_PROCEDURES.md). Implementation: `src/
 | Thermal control | wax heat sinks, radiators with dust covers | sealed body, fans, louvered lid | radiators, heaters | warm-box vault, top radiators, loop heat pipes, thermal valve closes radiators at 10 C | must survive the lunar night | fixed 600 W heater line in the power budget, no temperatures | vault + battery thermal model, louvered side radiators, thermostatic heaters on redundant controllers |
 | Lunar night | not needed (crewed day sortie) | Po-210 radioisotope heater, hibernate | RHU, hibernate, wake on sun | not designed for the night | full 14-day night (older RFI: 85-125 h) | charged at the dock only | survival mode: ~0.15 kW, a 354 h night costs ~12 % of the pack (tested) |
 | On-board generation | none (primary batteries) | solar lid | solar wings | solar panels | solar | none (0 panels) | 12 m2 keep-alive blanket on a 6.5 m mast, parked only |
-| Redundant power | two independent batteries, either powers all | | | | | one 420 kWh pack | 4 strings with their own contactors; PDU converters A/B diode-OR'd |
+| Redundant power | two independent batteries, either powers all | | | | | one 150 kWh pack | 4 strings with their own contactors; PDU converters A/B diode-OR'd |
 | Redundant computers | | | | integrated avionics unit | | one | flight computers A/B (hot standby, checkpoint), watchdog, EDAC memory, SEU reset |
 | Mobility failure | each wheel's drive could be disengaged to free-wheel | each wheel could be disconnected (break bolt) | | active suspension can "walk" out of soft soil | | wheel motor fault = free-rolling only | per-wheel declutch on seize, 5-wheel derated driving, hub cooling and resolver monitoring |
 | Dust | fenders (Apollo 17 repaired one with tape and maps) | | | dust-tolerant mechanisms | electrodynamic dust shield (EDS) | none | EDS on LiDAR / camera windows with automatic cleaning cycles; louver blade cleaning in the procedures |
@@ -53,7 +53,7 @@ The rover kneels (ride -0.65 m) before any repair, which brings the bays to work
 |---|---|---|---|
 | AV, belly-tub nose | flight computers A/B, PDU A/B, IMU A/B, radios, heater controllers, E-STOP loop relay, spares locker | 1.55 m | front door hinges down into a work shelf |
 | MC-L / MC-R, tub walls between front and middle wheels | three motor-controller drawers per side | 1.25 m | side door, reach in from outboard |
-| BT-L / BT-R, tub walls between middle and rear wheels | two 105 kWh battery string drawers per side | 1.05 m | drawers roll out on rails onto the dock exchange cart |
+| BT-L / BT-R, tub walls between middle and rear wheels | two 37.5 kWh battery string drawers per side | 1.05 m | drawers roll out on rails onto the dock exchange cart |
 | Sensor bar, front of the pod | LiDAR, camera, sun sensor heads | 1.6 m in service position | bar pivots down on a service hinge; heads on kinematic quick-release mounts |
 | Radiators, deck edges | louver actuators | 2.0 m | boxes at the lower front corner of each panel |
 | Wheel ends | hub motor, gearbox, brake, resolver, declutch | ground | strut lifts the corner (3-legged stance) |
@@ -86,7 +86,7 @@ and exchange cart. Spares: on-board kit (MC, resolver, harness, load cell, E-STO
 * Radiation shielding mass and total-dose life; micrometeoroid protection.
 * Direct-to-Earth link: at the site (about 80° S, sun peaking at 9°) Earth sits about 10° above the horizon, so
   terrain can mask it and the design relies on the base surface network and a relay. The sim models the operator
-  delay (`comms earth`: 1.3 s one way, manual drive capped at 0.3 m/s) but not line of sight or link budget.
+  delay (`comms earth`: 2.6 s one way = 1.3 s light time plus relay and ground-segment latency [ASSUMED], manual drive capped at 0.3 m/s) but not line of sight or link budget.
 * Star tracker for absolute attitude in permanent shadow (VIPER has one).
 * Recovery of a rover that cannot move at all (towing by a second vehicle): tow points are not designed.
 * Multi-node thermal (per-wheel gearbox lubricant, sensor heads) and a real dust deposition model.

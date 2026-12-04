@@ -5,7 +5,7 @@ Simulation of a robot that moves a landed 40-ft cargo module from the landing pa
 **2 km away** and docks it to a pressurised port, with no EVA.
 
 The vehicle is **AEGIS-V1**, the team's rocker-bogie skid-steer cargo rover (CAD in `public/team/js/`), simulated
-at 1:1 from the 1:16.3 prototype. Earlier versions of this README described **SPAN-40**, a straddle-carrier concept
+at 1:1 from the 1:8.16 prototype (K = 8.16). Earlier versions of this README described **SPAN-40**, a straddle-carrier concept
 that is no longer in the code; see [CHANGES.md](CHANGES.md).
 
 Runs in a web browser. Physics: Rapier rigid-body engine plus our own vehicle and terramechanics model.
@@ -104,6 +104,10 @@ its sensors, detection rule, automatic response and repair steps: [docs/FAULT_PR
   mode for the lunar night or a flat battery; 12 m² keep-alive solar blanket.
 * **HUD:** HEALTH pill → FDIR panel (alarms, procedure card, repair progress, redundancy, thermal, spares).
   3D: radiators, bay doors with status lamps, antennas, beacon, hazcams, keep-alive mast, failed-part locator.
+
+## Design rationale
+
+Short answers to the hard review questions (scale, mass, traction, strength, night power, comms, gaps): [docs/DESIGN_RATIONALE.md](docs/DESIGN_RATIONALE.md).
 
 ## Features carried over from the SPAN-40 simulator
 
@@ -206,9 +210,9 @@ the wheels do not steer. All values below are [script] unless marked.
 | Wheels | 6 × 2.12 m Ø × 1.22 m woven steel hoop tyres with chevron cleats (team `rover_bom.js`, scaled) |
 | Suspension | Rocker-bogie (track 7.67 m, wheelbase 7.83 m) with active struts: kneel −0.65 m / carry +0.82 m / max +0.98 m ride |
 | Steering | Skid steer (fixed wheels): yaw from left/right speed difference; pivot in place |
-| Drive | 6 hub gearmotors, 5,600 N·m peak per wheel, PI speed loop, spring brakes, thermal model |
+| Drive | 4 hub gearmotors on the outer wheels (middle pair are idlers), 8,400 N·m peak per driven wheel, PI speed loop, spring brakes, thermal model |
 | Speed | Operating limits 5.0 m/s empty, 2.5 m/s loaded (operator choice, v1.5.0), further trimmed by smart rpm, the curve limit (0.3 m/s² lateral empty, 0.15 loaded), the stopping-distance governor and the tip governor [ASSUMED]. Motor rpm: continuous smart rpm between crawl 120 and the 280 cap (turbo 300 = no-load on clear straights); 5.0 m/s is ~182 prototype rpm, so the cap mainly gives the outer wheels headroom in turns. Acceleration and braking commands stay under the soil traction limit (~1.1 m/s² on the Moon) |
-| Power | 420 kWh, 400 V in 4 strings with their own contactors; PDU converters A/B. Charged at the dock; 12 m² solar array (4.8 kW at noon): deploys by itself when the rover is parked idle in sunlight, and in survival mode (parked only) [ASSUMED] |
+| Power | 150 kWh, 400 V in 4 strings with their own contactors; PDU converters A/B. Charged at the dock; 12 m² solar array (4.8 kW at noon): deploys by itself when the rover is parked idle in sunlight, and in survival mode (parked only) [ASSUMED] |
 | Thermal | avionics vault + battery: louvered vertical radiators under both deck edges (the module covers the deck), thermostatic heaters on controllers A/B [ASSUMED] |
 | Avionics | flight computers A/B (hot standby), IMU A/B + voter gyro, primary + UHF radios, 4 corner omni antennas, locator beacon, E-STOP hard-wired loop [ASSUMED] |
 | Serviceability | every electronics unit in a bay at 1.0-1.6 m working height with the rover knelt; field kit + dock spares (docs/SURVIVABILITY.md) |

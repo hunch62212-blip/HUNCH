@@ -144,4 +144,4 @@ Combined (arc turns + 50:1 + aluminium or ASA mount): 51 / 42 °C winding / can 
 
 ## 7. Other things found
 - `public/team/js/rover_bom.js` (the team page's power/thermal model) still describes 6 sealed brushless hub motors, an Arduino Mega, 3-phase FET drivers and a vacuum OSR radiator. It does not describe the Earth build in the plan (4 × 37D, MDD10A, ESP32-S3). Its thermal numbers do not apply to the real prototype. Updating it is plan phase P4.
-- `CLAUDE.md` says "6WD tracked skid-steer; track separation = 0.42 m". The plan has 4 driven wheels and 2 idlers, with a 0.47 m track (`tr_z` = 235). This report uses the plan.
+- Resolved 2026-12-03: the prototype is a 6-wheel rocker-bogie (4 driven, 2 idlers). This report used the earlier printed plan (0.47 m track, `tr_z` 235); the VEX build is 0.554 m (`tr_z` 277), which lowers pivot scrub torque slightly, so the figures here stay conservative.

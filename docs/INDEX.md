@@ -18,6 +18,11 @@ One line per doc. Read the one you need; do not open them all. Prefer `graphify 
 | (code) firmware/v5_drive/ | V5 Brain drive node: host-tested C++ core and PROS glue (not yet run on a Brain) |
 | (code) firmware/exp_arm/ | EXP Brain arm and cargo node: host-tested C++ core and PROS glue (not yet run on a Brain) |
 | (code) firmware/vex_common/ | Shared CRC16 and frame parser header used by v5_drive and exp_arm |
+| prototype/MANUAL.md | Prototype build manual: print, wiring, VEX and Pi 4 setup, lab map and waypoints, calibration, checklists |
+| (code) firmware/v5_drive/include/avoid_core.h | Obstacle governor, auto-roam and command priority for the V5 Brain (host-tested) |
+| (code) pi/ | Pi 4 stack: ROS 2 bridge, Nav2/SLAM config, lab waypoint web UI (sim mode tested) |
+| (code) cad/fusion/tools/print_check.py | Print manifest and bed-fit check for the STLs |
+| (code) prototype.html, src/prototype/ | 3D prototype explorer (toggles, explode, section, callouts) |
 | LUNAR_CARGO_RESEARCH.md | Lunar cargo logistics deep-dive and AEGIS-V1 comparison |
 | POWER_BUDGET.md | Full-scale power budget and recharge estimates |
 | PROTOTYPE_POWER_BUDGET.md | Prototype power budget (12.8 V 15 Ah LiFePO4) |
@@ -26,5 +31,6 @@ One line per doc. Read the one you need; do not open them all. Prefer `graphify 
 | SURVIVABILITY.md | Survivability and serviceability |
 | THERMAL_BRAIN.md | Thermal environment, scenarios, thermal brain |
 | THERMAL_LOAD_PROTOTYPE.md | Earth prototype thermal load report (2026-11-19) |
+| DESIGN_RATIONALE.md | One-page answers to hard judge questions: scale, mass, 4-driven traction, belly-carry strength, night power, comms, dust, maintenance, known gaps |
 | changes/ | Per-feature change write-ups (A, B, C, CHARGING, FUSION1, LIDAR) |
 | agent-prompts/ | Agent prompt templates |

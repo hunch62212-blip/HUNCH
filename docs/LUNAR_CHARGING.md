@@ -1,7 +1,7 @@
 # Lunar power dock: precedent, mechanism and scale coupling
 
 The sim dock (`src/sim/powerDock.js`, `POWER_DOCK` / `PROTO_PACK` in `src/sim/config.js`) is modelled in **prototype electrical units**
-(V, A, Ah, W, Wh) for the 1:16.3 prototype, and coupled to the 420 kWh full-scale pack by state of charge. Figures marked [verify] come from
+(V, A, Ah, W, Wh) for the 1:8.16 prototype, and coupled to the 150 kWh full-scale pack by state of charge. Figures marked [verify] come from
 memory or secondary sources and were not re-checked against a primary document.
 
 ## 1. Lunar precedent
@@ -35,10 +35,10 @@ inductive link is the lowest-risk interface for a sustained dock. The cost is ef
 The rover pack is treated as the 12.8 V 10 Ah (128 Wh) LiFePO4 4S prototype pack (`rover_bom.js` BATTERY; `ARM_CARGO_BUILD_PLAN.md` BOM #7),
 with prototype state of charge equal to `R.power.soc`.
 
-    PROTO_TO_FULL_WH = ROVER.battery.capacityWh / PROTO_PACK.Wh = 420000 / 128 = 3281.25
+    PROTO_TO_FULL_WH = ROVER.battery.capacityWh / PROTO_PACK.Wh = 150000 / 128 = 1171.875
     R.power.dockW    = chargeW_proto x PROTO_TO_FULL_WH           (the only coupling line)
 
-Charge current is the same C-rate as the old heat-limited full-scale charge: 60 kW / 420 kWh = 0.14 C, so 1.4 A into 10 Ah (about 18.6 W
+Charge current is the same C-rate as the old heat-limited full-scale charge: 20 kW / 150 kWh = 0.13 C (was 60 kW / 420 kWh = 0.14 C), so 1.4 A into 10 Ah (about 18.6 W
 at 13.3 V, equal to about 61 kW full-scale). Charge times are identical at both scales, and the full-scale pack thermal model in `health.js`
 (I^2 R from `P.netW / 400 V`) stays valid. Geometry is drawn at 1:1 of the prototype dock via `k()`, like the rover.
 

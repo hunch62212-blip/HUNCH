@@ -12,20 +12,20 @@ Severity: **caution** = no mission impact, fix at the next stop; **warning** = d
 
 ## Service bays
 
-Working height is with the rover knelt (ride -0.65 m).
+Working height is with the rover knelt (ride -0.33 m).
 
 | Bay | Where | Access | Working height |
 |---|---|---|---|
-| Bay AV - avionics card cage | nose of the belly tub, door on the front face | front door hinges down to a work shelf, 6 captive quarter-turn fasteners | 1.55 m |
-| Bay MC-L - port motor controllers | port tub wall, in the gap between the front and middle wheels | side door, 1.6 x 1.0 m, 4 quarter-turn fasteners; reach in from outboard | 1.25 m |
-| Bay MC-R - starboard motor controllers | starboard tub wall, between the front and middle wheels | side door, 1.6 x 1.0 m, 4 quarter-turn fasteners | 1.25 m |
-| Bay BT-L - battery strings 1-2 | port tub wall, between the middle and rear wheels | side door; string drawers roll out on rails onto the dock exchange cart | 1.05 m |
-| Bay BT-R - battery strings 3-4 | starboard tub wall, between the middle and rear wheels | side door; string drawers roll out on rails onto the dock exchange cart | 1.05 m |
+| Bay AV - avionics card cage | nose of the belly tub, door on the front face | front door hinges down to a work shelf, 6 captive quarter-turn fasteners | 1.87 m |
+| Bay MC-L - port motor controllers | port tub wall, in the gap between the front and middle wheels | side door, 1.6 x 1.0 m, 4 quarter-turn fasteners; reach in from outboard | 1.57 m |
+| Bay MC-R - starboard motor controllers | starboard tub wall, between the front and middle wheels | side door, 1.6 x 1.0 m, 4 quarter-turn fasteners | 1.57 m |
+| Bay BT-L - battery strings 1-2 | port tub wall, between the middle and rear wheels | side door; string drawers roll out on rails onto the dock exchange cart | 1.37 m |
+| Bay BT-R - battery strings 3-4 | starboard tub wall, between the middle and rear wheels | side door; string drawers roll out on rails onto the dock exchange cart | 1.37 m |
 | Sensor bar | front of the avionics pod (LiDAR, camera, sun sensor heads) | the bar pivots forward and down on a service hinge (titanium torsion spring + positive lock pin, no freezing gas struts) to 1.6 m; heads on kinematic quick-release mounts, one connector each | 1.60 m (service position) |
 | Radiators | zenith-shielded / louvered panels paired with OSR & sunshades on the tub | louver actuator boxes at the lower front corner of each panel, 2 fasteners | 2.00 m (service position) |
 | Cradle | ring-clamp jaw drives and load cells at the two V-saddles | module off on dock service gantry only (no 4.6 m open EVA ladder): load cells sit in the saddle feet, jaw drives are gantry-accessed | 1.50 m (service position) |
-| Wheel end | hub of each wheel (motor, gearbox, spring brake, resolver, declutch) | strut lifts the corner clear (3-legged stance); 12-bolt hub flange | 0.41 m |
-| Belly | dock charge coupler under the tub centre | reached from the dock service pit | 0.35 m |
+| Wheel end | hub of each wheel (motor, gearbox, spring brake, resolver, declutch) | strut lifts the corner clear (3-legged stance); 12-bolt hub flange | 0.73 m |
+| Belly | dock charge coupler under the tub centre | reached from the dock service pit | 0.67 m |
 
 Design rules for every bay: front access only, no unit behind another unit, captive fasteners, one tool
 (7/16 in EVA hex driver), blind-mate connectors on slide rails, units under 25 kg unless dock-serviced, a BIT
@@ -41,7 +41,7 @@ lamp on each door, and a door interlock that opens the bay's solid-state breaker
 | WHL | Wheel-end assembly (hub motor, planetary gearbox, spring brake, resolver, declutch) | WHL | 6 | 290 | dock | 90 min | 12 V 300 rpm gearmotor |
 | ENC | Wheel resolver cartridge | WHL | 6 | 1.2 | field | 20 min | gearmotor Hall encoder |
 | STRUT | Roller-screw strut actuator (BLDC servo + metal bellows) | WHL | 6 | 60 | dock | 60 min | linear servo actuator |
-| BAT | Battery string drawer (105 kWh, BMS slave, contactors, fuse) | BT | 4 | 540 | dock | 45 min | 12.8 V 10 Ah LiFePO4 hot-swap pack |
+| BAT | Battery string drawer (37.5 kWh, BMS slave, contactors, fuse) | BT | 4 | 540 | dock | 45 min | 12.8 V 10 Ah LiFePO4 hot-swap pack |
 | HAR | 400 V harness branch / connector | AV | 8 | 3 | field | 40 min | harness |
 | IMU | Inertial measurement unit, A/B | AV | 2 | 4 | field | 15 min | BNO085 |
 | SUN | Sun sensor head | SNS | 1 | 0.5 | field | 10 min | n/a |
@@ -65,7 +65,7 @@ lamp on each door, and a door interlock that opens the bay's solid-state breaker
 * **Unit and location:** MC (Hub motor controller drawer (3-phase inverter, resolver interface, brake driver)); Bay MC-L - port motor controllers, port tub wall, in the gap between the front and middle wheels.
 * **Sensors:** CAN heartbeat from MC-n (50 Hz); phase current sensor; wheel resolver.
 * **Detection rule:** heartbeat missing for 0.3 s with the bus up.
-* **Automatic response:** drive inhibit on wheel n (free-rolls), torque re-allocated to the other 3 driven wheels, autonomy speed derated 35 %.
+* **Automatic response:** drive inhibit on wheel n (free-rolls), torque re-allocated to the other 3 driven wheels, autonomy speed derated 25 % (autonomy.js: any faulted wheel x0.75).
 * **Operator:** Continue the mission derated; avoid slopes > 12 deg loaded.
 * **Operator:** Swap the MC drawer at the next stop (field, 15 min, kit spare).
 * **Repair** (field, 15 min, `repair mc <unit>`):
@@ -85,7 +85,7 @@ lamp on each door, and a door interlock that opens the bay's solid-state breaker
 * **Unit and location:** WHL (Wheel-end assembly (hub motor, planetary gearbox, spring brake, resolver, declutch)); Wheel end, hub of each wheel (motor, gearbox, spring brake, resolver, declutch).
 * **Sensors:** phase current sensor; wheel resolver; hub thermistor; brake solenoid current.
 * **Detection rule:** phase current at the limit while the resolver shows < 0.05 rad/s and the wheel is commanded > 0.3 rad/s, for 1.5 s.
-* **Automatic response:** stop, retract the declutch pin so the wheel free-rolls (LRV / Lunokhod heritage), continue on 3 driven wheels derated 35 %.
+* **Automatic response:** stop, retract the declutch pin so the wheel free-rolls (LRV / Lunokhod heritage), continue on 3 driven wheels derated 25 % (autonomy.js: any faulted wheel x0.75).
 * **Operator:** Confirm the declutch with a 1 m creep (wheel turns freely).
 * **Operator:** Wheel-end swap at the dock (90 min, gantry).
 * **Repair** (dock, 90 min, `repair seize <unit>`):
@@ -106,7 +106,7 @@ lamp on each door, and a door interlock that opens the bay's solid-state breaker
 * **Cause:** regolith past the idler hub seal or a failed 608-2RS / hub bearing; the tyre skids with drag of about mu*N.
 * **Unit and location:** WHL (Wheel-end assembly (hub motor, planetary gearbox, spring brake, resolver, declutch)); Wheel end, hub of each wheel (motor, gearbox, spring brake, resolver, declutch).
 * **Sensors:** idler wheel resolver (passive, no motor); driven-wheel resolvers; IMU / odometry.
-* **Detection rule:** idler resolver < 0.05 rad/s (and < 10 % of the speed of the driven wheels on its side) while those wheels turn > 0.3 rad/s, the idler is loaded and the vehicle moves faster than 0.35 m/s, for 2 s.
+* **Detection rule:** idler resolver rim speed < 10 % of the expected v_fwd + yaw_rate * z_idler (body motion, IMU / odometry) while that exceeds 0.35 m/s and the idler carries > 600 N, for 2 s.
 * **Automatic response:** no declutch is possible (the idler has no motor or pin): autonomy speed derated 50 % and a dock bearing swap is scheduled.
 * **Operator:** Finish the leg at the derated speed and avoid tight skid turns (the locked idler scrubs).
 * **Operator:** Idler hub bearing swap at the dock (90 min, gantry).
@@ -188,7 +188,7 @@ lamp on each door, and a door interlock that opens the bay's solid-state breaker
 
 * **Severity / effect:** warning / physics. MTBF 120,000 h per unit.
 * **Cause:** internal cell short or BMS slave failure.
-* **Unit and location:** BAT (Battery string drawer (105 kWh, BMS slave, contactors, fuse)); Bay BT-L - battery strings 1-2, port tub wall, between the middle and rear wheels.
+* **Unit and location:** BAT (Battery string drawer (37.5 kWh, BMS slave, contactors, fuse)); Bay BT-L - battery strings 1-2, port tub wall, between the middle and rear wheels.
 * **Sensors:** string voltage (BMS); string current shunt; cell-group voltages.
 * **Detection rule:** string voltage > 3 % below the pack mean, for 2 s.
 * **Automatic response:** open the string contactors; run on 3 strings (-25 % capacity, -25 % peak power), speed derated 15 %.
@@ -209,7 +209,7 @@ lamp on each door, and a door interlock that opens the bay's solid-state breaker
 
 * **Severity / effect:** critical / physics. MTBF 1,000,000 h per unit.
 * **Cause:** internal short heating a cell group.
-* **Unit and location:** BAT (Battery string drawer (105 kWh, BMS slave, contactors, fuse)); Bay BT-L - battery strings 1-2, port tub wall, between the middle and rear wheels.
+* **Unit and location:** BAT (Battery string drawer (37.5 kWh, BMS slave, contactors, fuse)); Bay BT-L - battery strings 1-2, port tub wall, between the middle and rear wheels.
 * **Sensors:** cell-group thermistors (BMS); vent-gas sensor (H2 / CO) in the battery bay; string voltage.
 * **Detection rule:** string > 6 C above the pack mean and rising > 1 C/min, with vent gas.
 * **Automatic response:** open the string contactors, stop the rover, open the battery louvers; hold 2 min to confirm the temperature is falling, then continue derated.
