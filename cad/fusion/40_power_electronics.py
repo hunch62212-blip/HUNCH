@@ -19,7 +19,7 @@ def run(_context: str):
         return
     P = A.P
     asm = A.asm('ASM_POWER')
-    floor_y = P('ch_tubY0') + P('ch_tub_t')                # floor sheet top (FUSION2)
+    floor_y = P('ch_deckY')                                # v1.9: everything stands on the deck top (the belly is the cargo tunnel)
     slip = P('clr_slip')
     bx, bL, bW, bH, by = P('bat_x'), P('bat_L'), P('bat_W'), P('bat_H'), P('bat_y')
     tw, tf, th = P('bat_tray_wall'), P('bat_tray_floor'), P('bat_tray_wallH')

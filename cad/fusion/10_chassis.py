@@ -49,11 +49,7 @@ def run(_context: str):
     _, c = A.fresh_component(asm, 'BUY_DECK')
     dy0 = deck_y - deck_t
     deck = A.rbox_y(-hl, hl, dy0, deck_y, -hwd, hwd, dr)
-    ex0, ex1, ez = P('ch_ear_x0'), P('ch_ear_x1'), P('ch_ear_z')
-    for s in (1, -1):                                     # ear tabs under the arm-tower bases
-        A.union(deck, A.rbox_y(ex0, ex1, dy0, deck_y, s * (hwd - 20.0), s * ez, 10.0))
-    hx0, hx1, hz = P('hatch_x0'), P('hatch_x1'), P('hatch_hz')
-    A.cut(deck, A.rbox_y(hx0, hx1, dy0 - 1, deck_y + 1, -hz, hz, 8.0))
+    # v1.9: no arm ear tabs and no hatch opening; the battery and electronics now stand on the deck top (40_power_electronics)
     n5 = n3 = 0
     for fx in (1, -1):                                    # into the cross-rail T-nuts (front pair at z +-9 = camera mast)
         for z in A.cross_m5_z(fx > 0):
@@ -67,24 +63,19 @@ def run(_context: str):
         for s in (1, -1):
             for dx in (-8, 8):
                 pts.append((bx + dx, s * (tz - 15)))
-    pts += A.deck_mount_pts() + A.sensor_mount_pts() + A.hatch_pts()
+    pts += A.deck_mount_pts() + A.sensor_mount_pts()
     for (x, z) in pts:
         A.cut(deck, A.hole((x, deck_y, z), (0, -1, 0), m3, deck_t)); n3 += 1
+    cxl, czl = P('lf_col_x'), P('lf_col_z')               # lead-screw clearance holes (v1.9 belly lift)
+    for sx_ in (1, -1):
+        for sz_ in (1, -1):
+            A.cut(deck, A.hole((sx_ * cxl, deck_y, sz_ * czl), (0, -1, 0), P('lf_screw_d') + 3.0, deck_t))
     for (x0, x1, z0, z1, r) in A.deck_pass_throughs():     # camera FFC slot, antenna pigtail
         A.cut(deck, A.rbox_y(x0, x1, dy0 - 1, deck_y + 1, z0, z1, r))
     A.add_body(c, 'BUY_DECK_SHEET', deck, 'alu', '4 mm 5052 aluminium (or 4 mm plywood) laser cut; %d M5 + %d M3 holes; '
                'M3 rivet nuts at the hatch screws' % (n5, n3))
 
-    _, c = A.fresh_component(asm, 'PRT_DECK_HATCH')
-    ht = 3.0
-    hatch = A.rbox_y(hx0 - 10, hx1 + 10, deck_y, deck_y + ht, -hz - 10, hz + 10, 12.0)
-    A.cut(hatch, A.rbox_y(hx0 + 10, hx1 - 10, deck_y + ht - 0.8, deck_y + ht + 1, -hz + 10, hz - 10, 6.0))   # 0.8 mm styling recess
-    for (x, z) in A.hatch_pts():
-        A.cut(hatch, A.cbore((x, deck_y + ht, z), (0, -1, 0), m3, ht, 6.4, 1.8))
-    for k in range(6):                                    # cable/airflow slots at the aft edge
-        zc = -hz + 25 + k * (2 * hz - 50) / 5.0
-        A.cut(hatch, A.rbox_y(hx0 - 6, hx0 + 2, deck_y - 1, deck_y + ht + 1, zc - 7, zc + 7, 2.0))
-    A.add_body(c, 'DECK_HATCH', hatch, 'asa', 'ASA 3 walls, print top face down; 4 x M3x8 countersunk')
+    # (PRT_DECK_HATCH removed in v1.9: no deck opening)
 
     # ---- corner brackets (4) ------------------------------------------------------------------------------
     _, c = A.fresh_component(asm, 'PRT_CORNER_BRKT')
@@ -105,11 +96,7 @@ def run(_context: str):
     _, c = A.fresh_component(asm, 'BUY_TUB')
     cw, ct, cfy = P('chg_w'), P('chg_t'), P('chg_face_y')
     cl = 0.3
-    floor = A.box(-tl, tl, ty0, fl_top, -(tz + tt), tz + tt)
-    A.cut(floor, A.rbox_y(-cw / 2 - cl, cw / 2 + cl, ty0 - 1, fl_top + 1, -cw / 2 - cl, cw / 2 + cl, 6.0))   # receiver pocket
-    for (x, z) in A.floor_bolts() + [(0.0, 75.0), (0.0, -75.0)]:
-        A.cut(floor, A.hole((x, fl_top, z), (0, -1, 0), m3, tt))
-    A.add_body(c, 'TUB_FLOOR', floor, 'alu', '4 mm sheet; receiver pocket %.1f mm square' % (cw + 2 * cl))
+    # v1.9 belly carry: the tub floor is gone, the space between the two walls is the open tunnel the module is lifted into
     px, py = P('rb_P_x'), P('rb_P_y')
     for nm, s in (('TUB_WALL_STBD', 1), ('TUB_WALL_PORT', -1)):
         w = A.box(-tl, tl, fl_top, y1, s * tz, s * (tz + tt))
@@ -139,17 +126,7 @@ def run(_context: str):
                 A.cut(b, A.insert_hole((bx + dx, y1, s * (tz - 15)), (0, -1, 0), 'm3'))
             A.add_body(c, 'TUB_ANGLE_%s_%d' % (sn, int(round(bx))), b, 'petg', 'PETG, 4 walls, flat')
 
-    # ---- charging receiver -----------------------------------------------------------------------------------
-    _, c = A.fresh_component(asm, 'PRT_CHG_RECEIVER')
-    rx = A.rbox_y(-cw / 2, cw / 2, cfy, cfy + ct, -cw / 2, cw / 2, 6.0)
-    for s in (1, -1):                                     # side tabs on the floor top, nylon M3 from below into inserts
-        tab = A.rbox_y(-16.0, 16.0, fl_top, fl_top + 8.0, s * (cw / 2 - 6.0), s * 85.0, 6.0)
-        A.cut(tab, A.insert_hole((0.0, fl_top, s * 75.0), (0, 1, 0), 'm3'))
-        A.union(rx, tab)
-    A.cut(rx, A.rbox_y(-cw / 2 + 8, cw / 2 - 8, cfy + 2.0, cfy + ct - 2.0, -cw / 2 + 8, cw / 2 - 8, 4.0))     # coil cavity
-    A.cut(rx, A.cyly(cfy + ct - 2.5, cfy + ct + 1, 0.0, 0.0, 6.0))                                      # lead exit
-    A.add_body(c, 'CHG_RECEIVER', rx, 'white', 'PETG; receiver (VA) stand-in %.0f x %.0f x %.1f mm, face %.1f mm proud of the '
-               'belly; nylon M3 only within chg_nometal of the edge' % (cw, cw, ct, ty0 - cfy))
+    # (PRT_CHG_RECEIVER removed in v1.9: the belly is now the cargo tunnel; the dock receiver moves to the nose, see docs/changes/BELLY_CARRY.md)
 
     # ---- radiators (sim RADIATOR + FENDER.deflector) ---------------------------------------------------------
     _, c = A.fresh_component(asm, 'PRT_RADIATOR')

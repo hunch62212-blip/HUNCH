@@ -1,0 +1,78 @@
+group,part,material,infill,x,y,z,orientation,volume_cm3,grams,hours,supports,fits,status,note
+01_coupon,PRT_FIT_COUPON__PRT_FIT_COUPON_PEGS,PLA,20,198.0,18.0,11.0,as exported,13.3,8.0,0.7,check in slicer,yes,OK,PRINT FIRST. Check pegs fit the holes with clr_slip; retune it in params.csv if loose or tight.
+01_coupon,PRT_FIT_COUPON__PRT_FIT_COUPON_PLATE,PLA,20,210.0,56.0,9.0,as exported,100.2,60.0,5.0,check in slicer,yes,OK,PRINT FIRST. Check pegs fit the holes with clr_slip; retune it in params.csv if loose or tight.
+02_motor_mounts,PRT_MOTOR_MOUNT__MOTOR_MOUNT,PETG/ASA,60,96.5,73.5,54.4,as exported,35.5,33.0,2.7,likely none,yes,OK,Sits against a warm motor. PLA will creep.
+03_rocker_bogie,PRT_BOGIE_SPACER__BOGIE_SPACER_ML,PLA,50,81.5,16.0,49.8,height = Y axis,24.0,20.0,1.7,check in slicer,yes,OK,Structural.
+03_rocker_bogie,PRT_BOGIE_SPACER__BOGIE_SPACER_MR,PLA,50,81.5,16.0,49.8,height = Y axis,24.0,20.0,1.7,check in slicer,yes,OK,Structural.
+03_rocker_bogie,PRT_BOGIE_SPACER__BOGIE_SPACER_RL,PLA,50,81.5,16.0,49.8,height = Y axis,24.0,20.0,1.7,check in slicer,yes,OK,Structural.
+03_rocker_bogie,PRT_BOGIE_SPACER__BOGIE_SPACER_RR,PLA,50,81.5,16.0,49.8,height = Y axis,24.0,20.0,1.7,check in slicer,yes,OK,Structural.
+03_rocker_bogie,PRT_BUSH_ROUND__BUSH_ROUND,PETG/ASA,60,28.0,28.0,17.0,as exported,3.9,4.0,0.3,likely none,yes,OK,"Pivot bushing; wear part, print spares."
+03_rocker_bogie,PRT_BUSH_SLOT__BUSH_SLOT,PETG/ASA,60,28.0,22.0,17.0,as exported,5.5,5.0,0.4,likely none,yes,OK,"Pivot bushing; wear part, print spares."
+03_rocker_bogie,PRT_CORNER_BRKT__CORNER_FP,PLA,50,53.0,53.0,4.0,as exported,5.6,5.0,0.4,check in slicer,yes,OK,Structural joint bracket.
+03_rocker_bogie,PRT_CORNER_BRKT__CORNER_FS,PLA,50,53.0,53.0,4.0,as exported,5.6,5.0,0.4,check in slicer,yes,OK,Structural joint bracket.
+03_rocker_bogie,PRT_CORNER_BRKT__CORNER_RP,PLA,50,53.0,53.0,4.0,as exported,5.6,5.0,0.4,check in slicer,yes,OK,Structural joint bracket.
+03_rocker_bogie,PRT_CORNER_BRKT__CORNER_RS,PLA,50,53.0,53.0,4.0,as exported,5.6,5.0,0.4,check in slicer,yes,OK,Structural joint bracket.
+03_rocker_bogie,PRT_CORNER_BRKT__MIDJOINT_FP,PLA,50,53.0,53.0,4.0,as exported,5.6,5.0,0.4,check in slicer,yes,OK,Structural joint bracket.
+03_rocker_bogie,PRT_CORNER_BRKT__MIDJOINT_FS,PLA,50,53.0,53.0,4.0,as exported,5.6,5.0,0.4,check in slicer,yes,OK,Structural joint bracket.
+03_rocker_bogie,PRT_CORNER_BRKT__MIDJOINT_RP,PLA,50,53.0,53.0,4.0,as exported,5.6,5.0,0.4,check in slicer,yes,OK,Structural joint bracket.
+03_rocker_bogie,PRT_CORNER_BRKT__MIDJOINT_RS,PLA,50,53.0,53.0,4.0,as exported,5.6,5.0,0.4,check in slicer,yes,OK,Structural joint bracket.
+03_rocker_bogie,PRT_FOOT__FOOT_1,PLA,30,30.0,30.0,5.0,as exported,3.5,2.0,0.2,check in slicer,yes,OK,
+03_rocker_bogie,PRT_FOOT__FOOT_2,PLA,30,30.0,30.0,5.0,as exported,3.5,2.0,0.2,check in slicer,yes,OK,
+03_rocker_bogie,PRT_FOOT__FOOT_3,PLA,30,30.0,30.0,5.0,as exported,3.5,2.0,0.2,check in slicer,yes,OK,
+03_rocker_bogie,PRT_FOOT__FOOT_4,PLA,30,30.0,30.0,5.0,as exported,3.5,2.0,0.2,check in slicer,yes,OK,
+03_rocker_bogie,PRT_IDLER_BOSS__IDLER_BOSS,PETG/ASA,50,88.0,18.0,34.0,height = Y axis,22.4,19.0,1.6,likely none,yes,OK,Bearing hub; takes wheel loads.
+03_rocker_bogie,PRT_IDLER_HUB__IDLER_HUB,PETG/ASA,50,48.0,67.5,48.0,height = X axis,44.6,38.0,3.1,likely none,yes,OK,Bearing hub; takes wheel loads.
+03_rocker_bogie,PRT_JOINT_BLOCK__JOINT_BLOCK_B_PORT,PLA,50,108.2,18.0,56.2,height = Y axis,33.0,28.0,2.3,check in slicer,yes,OK,Structural.
+03_rocker_bogie,PRT_JOINT_BLOCK__JOINT_BLOCK_B_STBD,PLA,50,108.2,18.0,56.2,height = Y axis,33.0,28.0,2.3,check in slicer,yes,OK,Structural.
+03_rocker_bogie,PRT_JOINT_BLOCK__JOINT_BLOCK_P_PORT,PLA,50,40.0,18.0,40.0,height = Y axis,22.0,18.0,1.5,likely none,yes,OK,Structural.
+03_rocker_bogie,PRT_JOINT_BLOCK__JOINT_BLOCK_P_STBD,PLA,50,40.0,18.0,40.0,height = Y axis,22.0,18.0,1.5,likely none,yes,OK,Structural.
+04_chassis,PRT_BALLAST_TRAY__BALLAST_TRAY,PLA,30,104.0,176.0,18.0,as exported,96.1,65.0,5.4,check in slicer,yes,OK,
+04_chassis,PRT_BATTERY_LID__BATTERY_LID,PLA,30,169.4,114.4,3.0,as exported,47.2,32.0,2.7,check in slicer,yes,OK,Keep away from the battery terminals when hot.
+04_chassis,PRT_BATTERY_TRAY__BATTERY_TRAY,PLA,30,183.0,122.4,105.2,as exported,190.0,128.0,10.7,likely none,yes,OK,Keep away from the battery terminals when hot.
+04_chassis,PRT_ELEC_TRAY__ELEC_TRAY_PORT,PLA,30,98.0,157.0,31.0,as exported,80.2,54.0,4.5,check in slicer,yes,OK,
+04_chassis,PRT_ELEC_TRAY__ELEC_TRAY_STBD,PLA,30,98.0,143.0,31.0,as exported,76.7,52.0,4.3,likely none,yes,OK,
+04_chassis,PRT_ELEC_UPPER__ELEC_UPPER_PORT,PLA,30,96.0,157.0,14.0,as exported,77.1,52.0,4.3,check in slicer,yes,OK,
+04_chassis,PRT_ELEC_UPPER__ELEC_UPPER_STBD,PLA,30,96.0,143.0,14.0,as exported,71.1,48.0,4.0,check in slicer,yes,OK,
+04_chassis,PRT_TUB_ANGLE__TUB_ANGLE_P_-150,PLA,40,30.0,30.0,41.0,height = Y axis,16.4,12.0,1.0,likely none,yes,OK,
+04_chassis,PRT_TUB_ANGLE__TUB_ANGLE_P_160,PLA,40,30.0,30.0,41.0,height = Y axis,16.4,12.0,1.0,likely none,yes,OK,
+04_chassis,PRT_TUB_ANGLE__TUB_ANGLE_P_80,PLA,40,30.0,30.0,41.0,height = Y axis,16.4,12.0,1.0,likely none,yes,OK,
+04_chassis,PRT_TUB_ANGLE__TUB_ANGLE_S_-150,PLA,40,30.0,30.0,41.0,height = Y axis,16.4,12.0,1.0,likely none,yes,OK,
+04_chassis,PRT_TUB_ANGLE__TUB_ANGLE_S_160,PLA,40,30.0,30.0,41.0,height = Y axis,16.4,12.0,1.0,likely none,yes,OK,
+04_chassis,PRT_TUB_ANGLE__TUB_ANGLE_S_80,PLA,40,30.0,30.0,41.0,height = Y axis,16.4,12.0,1.0,likely none,yes,OK,
+05_sensors,PRT_FIDUCIAL__FIDUCIAL_PLATE,PLA,100,3.0,66.0,66.0,height = X axis,13.1,16.0,1.4,check in slicer,yes,OK,Flat marker plate.
+05_sensors,PRT_FORE_ARM_L__TOF_MOUNT_L,PLA,40,23.0,8.0,9.0,height = Y axis,1.6,1.0,0.1,likely none,yes,OK,
+05_sensors,PRT_FORE_ARM_R__TOF_MOUNT_R,PLA,40,23.0,8.0,9.0,height = Y axis,1.6,1.0,0.1,likely none,yes,OK,
+05_sensors,PRT_LIDAR_MAST_REAR__LIDAR_MAST_REAR,PLA,40,70.0,70.0,110.0,height = Y axis,135.9,103.0,8.6,likely none,yes,OK,Mount must be rigid; check LiDAR is level after assembly.
+05_sensors,PRT_SENSOR_NOSE__SENSOR_NOSE,PLA,40,83.0,126.0,84.0,height = X axis,134.7,102.0,8.5,likely none,yes,OK,
+06_arm_cargo,PRT_ACM_SHELL_A__ACM_SHELL_A,PLA,40,180.0,240.0,120.0,as exported,476.4,360.0,30.0,likely none,yes,OK,Optional arm / cargo part.
+06_arm_cargo,PRT_ACM_SHELL_B__ACM_SHELL_B,PLA,40,180.0,240.0,25.0,as exported,167.9,127.0,10.6,check in slicer,yes,OK,Optional arm / cargo part.
+06_arm_cargo,PRT_DECK_LATCH_ARM__DECK_LATCH_ARM,PLA,40,45.0,18.0,9.0,as exported,2.9,2.0,0.2,likely none,yes,OK,Optional arm / cargo part.
+06_arm_cargo,PRT_DECK_LATCH__DECK_LATCH_BASE,PLA,40,38.0,84.0,33.3,as exported,41.3,31.0,2.6,likely none,yes,OK,Optional arm / cargo part.
+06_arm_cargo,PRT_FORE_ARM_L__FORE_PLATE_IN_L,PLA,40,228.0,5.0,28.0,height = Y axis,29.9,23.0,1.9,check in slicer,yes,OK,Optional arm / cargo part.
+06_arm_cargo,PRT_FORE_ARM_L__FORE_PLATE_OUT_L,PLA,40,228.0,5.0,28.0,height = Y axis,30.6,23.0,1.9,check in slicer,yes,OK,Optional arm / cargo part.
+06_arm_cargo,PRT_FORE_ARM_L__WRIST_BRKT_L,PLA,40,60.0,71.2,28.0,as exported,78.6,59.0,5.0,likely none,yes,OK,Optional arm / cargo part.
+06_arm_cargo,PRT_FORE_ARM_R__FORE_PLATE_IN_R,PLA,40,228.0,5.0,28.0,height = Y axis,29.9,23.0,1.9,check in slicer,yes,OK,Optional arm / cargo part.
+06_arm_cargo,PRT_FORE_ARM_R__FORE_PLATE_OUT_R,PLA,40,228.0,5.0,28.0,height = Y axis,30.6,23.0,1.9,check in slicer,yes,OK,Optional arm / cargo part.
+06_arm_cargo,PRT_FORE_ARM_R__WRIST_BRKT_R,PLA,40,60.0,71.2,28.0,as exported,78.6,59.0,5.0,likely none,yes,OK,Optional arm / cargo part.
+06_arm_cargo,PRT_HOOK_L__HOOK_L,PETG/ASA,60,108.8,49.0,48.0,as exported,37.7,35.0,2.9,check in slicer,yes,OK,Cargo hook.
+06_arm_cargo,PRT_HOOK_R__HOOK_R,PETG/ASA,60,108.8,49.0,48.0,as exported,37.7,35.0,2.9,check in slicer,yes,OK,Cargo hook.
+06_arm_cargo,PRT_LATCH_GATE_L__LATCH_GATE_L,PLA,40,63.0,10.4,16.0,height = Y axis,2.0,2.0,0.1,check in slicer,yes,OK,Optional arm / cargo part.
+06_arm_cargo,PRT_LATCH_GATE_R__LATCH_GATE_R,PLA,40,63.0,10.4,16.0,height = Y axis,2.0,2.0,0.1,check in slicer,yes,OK,Optional arm / cargo part.
+06_arm_cargo,PRT_PIN_DIAMOND__PIN_DIAMOND,PETG/ASA,80,30.0,30.0,20.0,as exported,4.2,5.0,0.4,likely none,yes,OK,Load-bearing pin.
+06_arm_cargo,PRT_PIN_ROUND__PIN_ROUND,PETG/ASA,80,30.0,30.0,20.0,as exported,4.7,5.0,0.4,likely none,yes,OK,Load-bearing pin.
+06_arm_cargo,PRT_STOW_CRADLE_L__STOW_PAD_L,PLA,40,12.0,8.5,12.0,height = Y axis,0.5,0.0,0.0,likely none,yes,OK,Optional arm / cargo part.
+06_arm_cargo,PRT_STOW_CRADLE_L__STOW_POST_L,PLA,40,36.0,28.5,84.5,height = Y axis,23.4,18.0,1.5,likely none,yes,OK,Optional arm / cargo part.
+06_arm_cargo,PRT_STOW_CRADLE_R__STOW_PAD_R,PLA,40,12.0,8.5,12.0,height = Y axis,0.4,0.0,0.0,likely none,yes,OK,Optional arm / cargo part.
+06_arm_cargo,PRT_STOW_CRADLE_R__STOW_POST_R,PLA,40,36.0,28.5,84.5,height = Y axis,23.4,18.0,1.5,likely none,yes,OK,Optional arm / cargo part.
+06_arm_cargo,PRT_TOWER_L__TOWER_L,PLA,40,97.0,67.1,69.0,height = Y axis,198.3,150.0,12.5,likely none,yes,OK,Optional arm / cargo part.
+06_arm_cargo,PRT_TOWER_R__TOWER_R,PLA,40,97.0,67.1,69.0,height = Y axis,198.3,150.0,12.5,likely none,yes,OK,Optional arm / cargo part.
+06_arm_cargo,PRT_UPPER_ARM_L__ARM_SPACER_1_L,PLA,40,10.0,57.0,10.0,as exported,4.3,3.0,0.3,check in slicer,yes,OK,Optional arm / cargo part.
+06_arm_cargo,PRT_UPPER_ARM_L__ARM_SPACER_2_L,PLA,40,10.0,57.0,10.0,as exported,4.3,3.0,0.3,check in slicer,yes,OK,Optional arm / cargo part.
+06_arm_cargo,PRT_UPPER_ARM_L__ELBOW_CRADLE_L,PLA,40,88.0,48.1,38.0,as exported,71.2,54.0,4.5,likely none,yes,OK,Optional arm / cargo part.
+06_arm_cargo,PRT_UPPER_ARM_L__UPPER_PLATE_IN_L,PLA,40,242.0,5.0,28.0,height = Y axis,32.6,25.0,2.1,check in slicer,yes,OK,Optional arm / cargo part.
+06_arm_cargo,PRT_UPPER_ARM_L__UPPER_PLATE_OUT_L,PLA,40,242.0,5.0,28.0,height = Y axis,32.2,24.0,2.0,check in slicer,yes,OK,Optional arm / cargo part.
+06_arm_cargo,PRT_UPPER_ARM_R__ARM_SPACER_1_R,PLA,40,10.0,57.0,10.0,as exported,4.3,3.0,0.3,check in slicer,yes,OK,Optional arm / cargo part.
+06_arm_cargo,PRT_UPPER_ARM_R__ARM_SPACER_2_R,PLA,40,10.0,57.0,10.0,as exported,4.3,3.0,0.3,check in slicer,yes,OK,Optional arm / cargo part.
+06_arm_cargo,PRT_UPPER_ARM_R__ELBOW_CRADLE_R,PLA,40,88.0,48.1,38.0,as exported,71.2,54.0,4.5,likely none,yes,OK,Optional arm / cargo part.
+06_arm_cargo,PRT_UPPER_ARM_R__UPPER_PLATE_IN_R,PLA,40,242.0,5.0,28.0,height = Y axis,32.6,25.0,2.1,check in slicer,yes,OK,Optional arm / cargo part.
+06_arm_cargo,PRT_UPPER_ARM_R__UPPER_PLATE_OUT_R,PLA,40,242.0,5.0,28.0,height = Y axis,32.2,24.0,2.0,check in slicer,yes,OK,Optional arm / cargo part.

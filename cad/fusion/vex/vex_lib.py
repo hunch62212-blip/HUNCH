@@ -1,0 +1,247 @@
+"""vex_lib.py - Helpers for the 1:1 VEX + PLA rover CAD (AEGIS_VEX_1_1).
+
+Uses SIM coordinates in mm (+X forward, +Y up, +Z starboard, y = 0 ground).
+Imports real VEX CAD (.f3d) models from /tmp/vex_cad and builds 3D-printed PLA parts
+and custom mounts as B-Rep solids on exact 12.7 mm (0.5 in) VEX pitch alignment.
+"""
+import math
+import os
+import adsk.core
+import adsk.fusion
+import aegis_cad as A
+
+DOC_NAME = 'AEGIS_VEX_1_1'
+VEX_CAD_DIR = '/tmp/vex_cad'
+PITCH = 12.7  # 0.5 in VEX structural grid (mm)
+
+# Core 1:1 IRL dimensions (SIM frame mm)
+CFG = dict(
+    # Wheels (4" VEX Anti-Static Traction Wheel: 101.64 mm OD x 25.04 mm wide)
+    wh_r=50.82,
+    wh_w=25.04,
+    wb_x=18 * PITCH,          # 228.6 mm (wheel-to-wheel length = 558.8 mm)
+    tr_z=277.0,               # wheel center |z| (shaft tips at +-300.5 mm -> total width 601 mm <= 610 mm)
+
+    # Chassis (VEX 2x C-Channel 25.4 x 14.0 mm, 45 holes = 571.5 mm long)
+    rail_len_holes=45,        # 35 + 10 coupled end-to-end
+    rail_outer_z=133.35,      # outer web face |z| (flange holes at |z| = 127.0 mm = 10 * PITCH)
+    rail_hole_z=127.0,        # 10 * PITCH (cross rail outer holes align here)
+    rail_y0=203.2,            # bottom of side rail (8.0 in)
+    rail_y1=228.6,            # top of side rail (9.0 in) = cross rail bottom
+    deck_y=242.59,            # top of cross rail flanges (228.6 + 14.0)
+
+    # Rocker-bogie (PLA 3D-printed)
+    rb_P_x=0.0,
+    rb_P_y=177.8,             # 25.4 mm below rail_y0
+    rb_B_x=-9 * PITCH,        # -114.3 mm (midpoint between M=0 and R=-228.6)
+    rb_B_y=120.0,
+    rb_bogie_z=152.5,         # bogie link center |z| (spans 147.0..158.0)
+    rb_rocker_z=167.5,        # rocker link center |z| (spans 162.0..173.0, clears motor back 173.4)
+    rb_link_t=11.0,
+    rb_link_h=20.0,
+
+    # Print / hardware tolerances
+    bed_max=250.0,
+    bed_z=250.0,
+    clr_slip=0.2,
+    clr_snug=0.1,
+    clr_press=0.0,
+    ins_m3_d=4.0,
+    ins_m3_depth=6.7,
+    ins_m25_d=3.6,
+    ins_m25_depth=5.0,
+    ins_m4_d=5.6,
+    ins_m4_depth=9.1,
+    bolt_m3_clr=3.4,
+    bolt_m4_clr=4.5,
+    bolt_832_clr=4.5,         # #8-32 VEX screw clearance (4.17 mm OD -> 4.5 mm hole)
+    brg_od=22.0,              # 608-2RS bearing
+    brg_id=8.0,
+    brg_w=7.0,
+
+    # Belly lift + cargo (same 1:21.77 cargo modules)
+    lf_col_x=4 * PITCH,       # 50.8 mm
+    lf_col_z=6 * PITCH,       # 76.2 mm
+    lf_plate_L=300.0,
+    lf_plate_W=170.0,
+    lf_plate_t=5.0,
+    lf_screw_d=8.0,
+    cg_L=560.0,
+    cg_D=137.795,
+    cg_scale=21.771,
+    cg_pad_L=240.0,
+    cg_pad_W=64.0,
+    cg_pad_h=10.0,
+    cg_sock_pitch=200.0,
+    cg_sock_d=8.4,
+    pn_stem_d=8.0,
+    pn_len=22.0,
+)
+CFG['lf_low_y'] = CFG['cg_D'] + 4.0 + CFG['cg_pad_h']          # 151.795 mm
+CFG['lf_stroke'] = (CFG['rail_y0'] - CFG['lf_plate_t'] - 5.0) - CFG['lf_low_y']  # 41.4 mm -> plate underside 193.2 (clears rail_y0 203.2)
+
+
+def doc_ok():
+    d = A.app.activeDocument
+    if d is None or not d.name.startswith(DOC_NAME) or A.design() is None:
+        print('ERROR: active document is not %s; run 00_new_design.py first' % DOC_NAME)
+        return False
+    return True
+
+
+def pla_material():
+    """PLA material (effective 55% infill density = 1.24 * 0.55 = 682 kg/m3)."""
+    d = A.design()
+    nm = 'PLA_55pct_infill'
+    m = d.materials.itemByName(nm)
+    if m is None:
+        src = A.app.materialLibraries.itemByName('Fusion Material Library').materials.itemByName('ABS Plastic')
+        m = d.materials.addByCopy(src, nm)
+        m.materialProperties.itemById('structural_Density').value = 1240.0 * 0.55
+    return m
+
+
+def add_pla_body(comp, name, tb, appear='petg', note='PLA 3D printed'):
+    b = A.add_body(comp, name, tb, appear, note)
+    b.material = pla_material()
+    return b
+
+
+def add_metal_body(comp, name, tb, appear='alu', note='Aluminum / Steel'):
+    b = A.add_body(comp, name, tb, appear, note)
+    return b
+
+
+_CACHE = {}
+
+
+def clear_cache():
+    _CACHE.clear()
+
+
+def import_part(asm_comp, filename, occ_name, m):
+    """Import a VEX .f3d model into asm_comp (via root -> addExistingComponent) at Matrix3D m."""
+    path = os.path.join(VEX_CAD_DIR, filename)
+    if not os.path.exists(path):
+        raise FileNotFoundError('Missing VEX CAD file: ' + path)
+    key = filename
+    comp = _CACHE.get(key)
+    if comp is not None and comp.isValid:
+        occ = asm_comp.occurrences.addExistingComponent(comp, m)
+    else:
+        im = A.app.importManager
+        opts = im.createFusionArchiveImportOptions(path)
+        root = A.root()
+        res_occs = im.importToTarget2(opts, root)
+        if res_occs is None or res_occs.count == 0:
+            raise RuntimeError('importToTarget2 produced no occurrence for ' + filename)
+        tmp_occ = res_occs.item(0)
+        comp = tmp_occ.component
+        for i in range(comp.bRepBodies.count):
+            b = comp.bRepBodies.item(i)
+            if not b.isVisible:
+                try:
+                    b.isLightBulbOn = False
+                except Exception:
+                    pass
+        occ = asm_comp.occurrences.addExistingComponent(comp, m)
+        tmp_occ.deleteMe()
+        _CACHE[key] = comp
+    try:
+        occ.name = occ_name
+    except Exception:
+        pass
+    return occ
+
+
+def sim_bbox_visible(occ):
+    """World SIM-frame bounding box (x0,x1,y0,y1,z0,z1) in mm over visible BRepBodies inside occ."""
+    xs, ys, zs = [], [], []
+    def walk(cur):
+        tf = cur.transform2 if cur.assemblyContext else cur.transform
+        for b in cur.component.bRepBodies:
+            if not b.isVisible or not b.isLightBulbOn:
+                continue
+            bb = b.boundingBox
+            for x in (bb.minPoint.x, bb.maxPoint.x):
+                for y in (bb.minPoint.y, bb.maxPoint.y):
+                    for z in (bb.minPoint.z, bb.maxPoint.z):
+                        p = adsk.core.Point3D.create(x, y, z)
+                        p.transformBy(tf)
+                        xs.append(p.x * 10.0)
+                        ys.append(p.z * 10.0)
+                        zs.append(-p.y * 10.0)
+        for ch in cur.childOccurrences:
+            if ch.isLightBulbOn:
+                walk(ch)
+    walk(occ)
+    if not xs:
+        return None
+    return (min(xs), max(xs), min(ys), max(ys), min(zs), max(zs))
+
+
+def clear_asm_occurrences(asm_comp):
+    for o in list(asm_comp.occurrences):
+        o.deleteMe()
+
+
+def hole_cut(body, p, d, dia, depth, over=0.8):
+    return A.cut(body, A.hole(p, d, dia, depth, over=over))
+
+
+def insert_hole(p, d, size='m3', extra=0.0):
+    dia = CFG['ins_%s_d' % size]
+    dep = CFG['ins_%s_depth' % size] + extra
+    A.INS[size] += 1
+    return A.hole(p, d, dia, dep)
+
+
+def bearing_seat_cut(body, p, d, depth=None, ribs=6, thru_dia=None, thru_depth=16.0):
+    """608 bearing press seat with axial crush ribs (no userParameter dependency)."""
+    depth = depth if depth is not None else CFG['brg_w']
+    rr = CFG['brg_od'] / 2.0
+    crush = 0.3
+    rib_r = 0.8
+    ax = [i for i in range(3) if abs(d[i]) > 0.5][0]
+    oth = [i for i in range(3) if i != ax]
+    sgn = 1 if d[ax] > 0 else -1
+    A.cut(body, A.hole(p, d, 2 * (rr + crush), depth))
+    for k in range(ribs):
+        a = 2 * math.pi * k / ribs
+        c = [p[0], p[1], p[2]]
+        c[oth[0]] += (rr + rib_r) * math.cos(a)
+        c[oth[1]] += (rr + rib_r) * math.sin(a)
+        q1 = list(c)
+        q1[ax] += sgn * depth
+        A.union(body, A.cyl(tuple(c), tuple(q1), rib_r))
+    th = [p[0], p[1], p[2]]
+    th[ax] += sgn * (depth - 0.01)
+    A.cut(body, A.hole(tuple(th), d, thru_dia or (CFG['brg_id'] + 2.0), thru_depth, over=0))
+    A.INS['brg'] += 1
+    return body
+
+
+def wheels():
+    wb, r, tz = CFG['wb_x'], CFG['wh_r'], CFG['tr_z']
+    Pp = (CFG['rb_P_x'], CFG['rb_P_y'])
+    Bp = (CFG['rb_B_x'], CFG['rb_B_y'])
+    out = {}
+    for tag, x, piv, kind, link in (
+        ('F', wb, Pp, 'drive', 'rocker'),
+        ('M', 0.0, Bp, 'idler', 'bogie'),
+        ('R', -wb, Bp, 'drive', 'bogie'),
+    ):
+        for sn, side in (('L', -1), ('R', 1)):
+            out[tag + sn] = dict(
+                x=x, y=r, z=side * tz, side=side, kind=kind, pivot=piv, link=link,
+                arm_ang=math.degrees(math.atan2(piv[1] - r, piv[0] - x)),
+            )
+    return out
+
+
+def pod_mat(w):
+    if w['side'] > 0:
+        rots = [('z', w['arm_ang'])]
+    else:
+        rots = [('z', 180.0 - w['arm_ang']), ('y', 180.0)]
+    return A.mat(w['x'], w['y'], w['z'], rots=rots)

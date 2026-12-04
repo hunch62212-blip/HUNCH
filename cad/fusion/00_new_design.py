@@ -4,7 +4,7 @@ import adsk.core, adsk.fusion
 import aegis_cad as A
 
 SKELETON = ['ASM_CHASSIS', 'ASM_SUSPENSION', 'ASM_DRIVE', 'ASM_WHEELS', 'ASM_POWER',
-            'ASM_SENSORS', 'ASM_ARM_L', 'ASM_ARM_R', 'ASM_DECK_ACM']
+            'ASM_SENSORS', 'ASM_LIFT', 'ASM_CARGO40', 'ASM_CARGO20']
 
 def run(_context: str):
     app = adsk.core.Application.get()

@@ -107,15 +107,15 @@ bat_H,mm,100 mm,100,Battery height y (15 Ah LiFePO4) [VERIFY],FALSE
 bat_x,mm,-130 mm,-130,"Battery centre x (FUSION2: pack turned 90 deg, long side across, behind the receiver keep-out)",FALSE
 bat_tray_wall,mm,3 mm,3,Tray wall,FALSE
 bat_tray_floor,mm,5 mm,5,Tray floor,FALSE
-bat_y,mm,ch_tubY0 + ch_tub_t + bat_tray_floor,72.903614458,Battery bottom y (tray floor on the floor sheet),FALSE
+bat_y,mm,ch_deckY + bat_tray_floor,226.204819277,"Battery bottom y (v1.9: tray floor stands on the deck top; the belly is the cargo tunnel)",FALSE
 bat_tray_wallH,mm,40 mm,40,Tray wall height above floor,FALSE
 bat_lid_t,mm,3 mm,3,Battery lid thickness,FALSE
-ele_x,mm,112 mm,112,"Electronics bay centre x (FUSION2: ahead of the receiver keep-out, under the deck hatch)",FALSE
+ele_x,mm,122 mm,122,"Electronics bay centre x (FUSION2: ahead of the receiver keep-out, under the deck hatch)",FALSE
 ele_L,mm,96 mm,96,Electronics tray length x,FALSE
 ele_plate_t,mm,4 mm,4,Electronics plate thickness,FALSE
 ele_standoff_h,mm,8 mm,8,Board standoff height,FALSE
 ele_hole_inset,mm,3.5 mm,3.5,Generic board hole inset from edges,FALSE
-ele_upper_y,mm,ch_tubY0 + ch_tub_t + 31 mm,98.903614458,Upper electronics plate y (31 mm above the floor sheet),FALSE
+ele_upper_y,mm,ch_deckY + 31 mm,252.204819277,"Upper electronics plate y (v1.9: 31 mm above the deck top)",FALSE
 hatch_x0,mm,ele_x - 52 mm,60,Deck access hatch over the electronics bay: x start,FALSE
 hatch_x1,mm,ele_x + 44 mm,156,Deck hatch x end,FALSE
 hatch_hz,mm,85 mm,85,"Deck hatch half-width |z| (panel flange ends at 95, clear of the stow-cradle bases at |z| 103)",FALSE
@@ -160,7 +160,7 @@ cam_W,mm,24 mm,24,OV5647 board width,FALSE
 cam_H,mm,9 mm,9,OV5647 height incl. lens,FALSE
 cam_hx,mm,21 mm,21,OV5647 hole pitch,FALSE
 cam_hy,mm,12.5 mm,12.5,OV5647 hole pitch,FALSE
-cam_x,mm,275 mm * print_s,270.361445783,Stereo pair centre x (sim camera.mountLocal 0.275),FALSE
+cam_x,mm,266 mm,266,Stereo pair centre x: moved 4.4 mm aft of sim 0.275 so the camera lenses stay inside the 610 mm cube [ASSUMED],FALSE
 cam_y,mm,290 mm * print_s,285.108433735,Stereo pair centre y (sim 0.29),FALSE
 cam_base,mm,180 mm / print_K,21.686746988,Stereo baseline (sim camera.baselineM 0.18 m full scale / print_K),FALSE
 cam_pitch,deg,-12 deg,-12,Camera pitch (sim camera.pitchDeg),FALSE
@@ -252,3 +252,24 @@ stow_x,mm,161.56 mm * print_s,158.834891566,Stow wrist-axis x (sim fk(stow q).ti
 stow_y,mm,342 mm * print_s,336.231325301,Stow wrist-axis y (psi 1.2 rad; elbow (-38.4 342)) [K=8.16 value 342 mm x print_s],FALSE
 pick_x,mm,420 mm * print_s,412.915662651,ACM centre x at the ground pick pose [K=8.16 value 420 mm x print_s],FALSE
 dk_latch_x,mm,dk_place_x - acm_L/2 - 16 mm,-146.333879518,Deck latch servo axis x,FALSE
+cg_L,mm,560 mm,560,"40-ft cargo module length (v1.9 belly carry): 12.192 m / 21.77; fits the 610 mm cube with the rover",FALSE
+cg_D,mm,cg_L * 3 / 12.192,137.795,"Module diameter = 3.0 m on the same scale as cg_L",FALSE
+cg_scale,,12192 mm / cg_L,21.771,"Module scale 1:cg_scale (full scale / prototype)",FALSE
+cg_pad_L,mm,240 mm,240,"Female spine pad length (x) on top of the module",FALSE
+cg_pad_W,mm,64 mm,64,"Female spine pad width (z)",FALSE
+cg_pad_h,mm,10 mm,10,"Spine pad height above the cylinder top",FALSE
+cg_sock_pitch,mm,200 mm,200,"Female socket spacing along x (two sockets: yaw and fore-aft lock)",FALSE
+cg_sock_d,mm,8.4 mm,8.4,"Female socket bore (pin stem 8 mm + 0.4 mm clearance); 3 radial M4 spring plungers hold the pin groove",FALSE
+cg_skid_w,mm,30 mm,30,"Anti-roll sill width on the module underside (the module lies on the ground with no legs)",FALSE
+pn_stem_d,mm,8 mm,8,"Male pin stem diameter (stainless 8 mm dowel)",FALSE
+pn_head_d,mm,13 mm,13,"Male pin collar diameter (seats on the pad top)",FALSE
+pn_head_h,mm,5 mm,5,"Male pin mushroom head height",FALSE
+pn_len,mm,22 mm,22,"Male pin length below the carriage plate",FALSE
+lf_stroke,mm,(ch_deckY - ch_deck_t - 20 mm - lf_plate_t) - (cg_D + 4 mm + cg_pad_h),40.4048192771,"Belly lift stroke: plate underside lifted minus lowered; the module bottom ends about 40 mm above the ground",FALSE
+lf_plate_L,mm,300 mm,300,"Lift carriage plate length (x)",FALSE
+lf_plate_W,mm,170 mm,170,"Lift carriage plate width (z)",FALSE
+lf_plate_t,mm,5 mm,5,"Lift carriage plate thickness",FALSE
+lf_col_x,mm,55 mm,55,"Lead-screw column |x| (clear of the battery at bat_x and the electronics at ele_x)",FALSE
+lf_col_z,mm,78 mm,78,"Lead-screw column |z| (outside the module radius)",FALSE
+lf_screw_d,mm,8 mm,8,"Lead screw diameter (T8 x 2 mm lead, single start: self-locking so a power loss cannot drop the module)",FALSE
+lf_low_y,mm,cg_D + 4 mm + cg_pad_h,151.795,"Carriage plate underside when fully LOWERED (module on the ground: shell top + 10 mm pad)",FALSE"Carriage plate underside when fully LOWERED (module on the ground)",FALSE

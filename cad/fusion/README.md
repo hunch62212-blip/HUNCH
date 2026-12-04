@@ -1,3 +1,15 @@
+# v1.9 belly-carry update (current)
+
+Arms, ACM, deck pins and the tub floor were removed. The rover is a tunnel chassis (open belly). Pipeline now:
+`01_params` > `10_chassis` > `20_drive_pods` > `25_wheels` > `30_rocker_bogie` > `40_power_electronics` > `45_sensors` > `55_lift` > `85_cargo40` > `86_cargo20` > `87_charge_contacts` > `99_verify`.
+
+* 55_lift: carriage plate + 2 male mushroom pins (x = +-100) + 4 T8x2 self-locking lead screws (x +-55, z +-78) on a GT2 belt, N20 motor; stroke 40.4 mm.
+* 85_cargo40 / 86_cargo20: same pad + female sockets (spring-jaw ring), so one carriage lifts both; 1:21.77 scale (560 mm cylinder, 280 x 112 x 119 mm box).
+* 87_charge_contacts: charging receiver now on the rear deck edge.
+* 99_verify: 610 mm cube fit, tunnel clearance, pad/plate seating (all PASS at v1.9).
+* Old arm scripts (50, 60, 70, 80, 90, 95, 99 old) are in `legacy_arm/` (not maintained; they need the removed arm params).
+* cam_x moved to 266 mm so the camera lenses stay inside the 610 mm cube [ASSUMED].
+
 # AEGIS prototype CAD (Autodesk Fusion 360, Python scripts)
 
 Parametric model of the 1:8.16 prototype (K = 8.16, `src/sim/config.js`) from `docs/ARM_CARGO_BUILD_PLAN.md`: chassis, drive pods, wheels, rocker-bogie,
