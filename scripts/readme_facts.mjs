@@ -1,6 +1,6 @@
 // Prints every README spec number that is derived from config or data files, so the README can be checked:
 //   node scripts/readme_facts.mjs
-// No physics is run. Values are full scale (team 1:16.3 prototype x K).
+// No physics is run. Values are full scale (team 1:8.16 prototype x K).
 import { readFileSync } from 'node:fs';
 import { ROVER, CARGO_TYPES, DOCK, MOON, REGOLITH, WORLD, K } from '../src/sim/config.js';
 

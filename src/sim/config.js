@@ -80,7 +80,7 @@ const TRACTION_MU = 0.79;
 const BRAKE_MAX = +(TRACTION_MU * DRIVEN.length / 6 * 1.62).toFixed(3); // 0.853 m/s^2, E-STOP ceiling
 export const ROVER = {
   name: 'AEGIS-V1',
-  longName: 'AEGIS-V1 rocker-bogie cargo rover (team design, 1:1 of the 1:16.3 prototype)',
+  longName: 'AEGIS-V1 rocker-bogie cargo rover (team design, 1:1 of the 1:8.16 prototype)',
   scale: K,
   // body origin at the ground plane at ride 0 (the team model's root frame), +x forward, +y up
   sprungMass: SPRUNG_KG,   // kg (structure, struts, 4 x hub motors, pack, avionics, ring clamps) [ASSUMED]
@@ -282,6 +282,24 @@ export const ARM = {
   hook: { mouth: k(0.030), seatHalf: 0.785, mu: 0.3, fh: 3, zeta: 0.5, latchMaxN: 2.5e4 }, // s5.4: V-seat 45 deg, f_h 3 Hz; mu, zeta, latchMaxN [ASSUMED]
   ctrl: { kp: 1 / 0.087, ki: 0.2, kd: 0.05, deadband: 0.0017, gravityFF: true }, // s5.2: kp = 1/theta_sat (5 deg) [ASSUMED]; ki, kd [ASSUMED]
   tipRatioMax: 0.75, minMarginDeg: 8, ratedKg: 3000, peakW: 6000, hotelW: 120,   // s0 / s4.3 (ASME B30.5-style 75 %); peakW, hotelW [ASSUMED]
+};
+
+// v1.9 PROTOTYPE belly carry (Fusion AEGIS_PROTO_v1_9, cad/fusion/55_lift.py, 85_cargo40.py, 86_cargo20.py).
+// Lift = carriage plate on 4 self-locking T8x2 lead screws; connector = 2 male 8 mm pins (V-groove) that click into 2 female sockets
+// (8.4 mm bore, lead-in cone, 3 spring plungers each) in a spine pad on the module. The pins hold the module by a ball detent, so the
+// release is passive: set the module on the ground, keep lifting, the pins pull out. Prototype millimetres, module scale 1:21.77.
+// protoMm values come from the CAD; every strength / force number is [ASSUMED] (calculation in docs/changes/BELLY_CARRY.md, not tested).
+// The sim reads `capture` below (grappleCheck): the pins can only enter the sockets if the pad is inside the lead-in cone.
+const BC_SCALE = 12192 / 560;                       // 40-ft full scale / prototype length (21.77)
+const BC_PROTO = { strokeMm: 40.4, pinPitch: 200, pinStem: 8, socketBore: 8.4, leadInRadius: 7.7, padL: 240, padW: 64, padH: 10,
+                   screwPitch: [110, 156], plateL: 300, plateW: 170, groundClear: 4, cubeMm: 610, plungers: 3, plungerN: 15, detentN: 60 };
+export const BELLY_CARRY = {
+  protoMm: BC_PROTO,
+  moduleScale: +BC_SCALE.toFixed(2),
+  tunnelWallGap: 143.5, // half-width between the tub walls, prototype mm
+  // full-scale capture window of the pin lead-in (radial slack = cone radius - stem radius)
+  capture: (() => { const r = (BC_PROTO.leadInRadius - BC_PROTO.pinStem / 2) / 1000 * BC_SCALE;
+    return { lateral: +r.toFixed(3), axial: +r.toFixed(3), yaw: +(r / (BC_PROTO.pinPitch / 2 / 1000 * BC_SCALE)).toFixed(4) }; })(),
 };
 
 // Plan s6.4: acquireArm thresholds (full scale). [ASSUMED] unless noted.

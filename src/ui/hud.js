@@ -60,7 +60,9 @@ export class HUD {
   initAI() {
     const q = new URLSearchParams(location.search);
     if (q.has('noai')) return;
+    const hosted = !['localhost', '127.0.0.1', '[::1]'].includes(location.hostname) && !q.get('ai');
     this.ai = new Copilot(this.sim, {
+      ...(hosted ? { provider: 'claude', url: '/api', model: 'claude-haiku-5-5' } : {}),
       ...(q.get('ai') ? { url: q.get('ai') } : {}), ...(q.get('aimodel') ? { model: q.get('aimodel') } : {}),
       exec: (c) => runCommand(this.sim, this.ui, c),
     });
@@ -137,7 +139,7 @@ export class HUD {
       <div class="kv">
         <span class="k" title="Dock charge power / vehicle electrical load">Charge / load</span><span class="v" id="vPow">0</span>
         <span class="k">Power dock</span><span class="v" id="vDock">-</span>
-        <span class="k" title="Prototype (1:16.3) inductive charge into the 12.8 V 10 Ah pack; x3281 = full-scale">Dock → rover</span><span class="v" id="vDockChg">-</span>
+        <span class="k" title="Prototype (1:8.16) inductive charge into the 12.8 V 10 Ah pack; x1172 = full-scale 150 kWh">Dock → rover</span><span class="v" id="vDockChg">-</span>
         <span class="k">Drive power</span><span class="v" id="vDrive">0</span>
         <span class="k">Odometer / energy</span><span class="v" id="vOdo">0</span>
         <span class="k">Payload</span><span class="v" id="vLoad">none</span>
@@ -146,7 +148,7 @@ export class HUD {
         <span class="k" title="Smart rpm limit and the reason for it">Smart rpm</span><span class="v" id="vLim">0</span>
       </div>
       <table class="wheels"><thead><tr><th>whl</th><th>mtr rpm</th><th>T Nm</th><th>slip</th><th>sink mm</th><th>load kN</th><th>°C</th></tr></thead><tbody id="wheelRows"></tbody></table>
-      <div class="sect" id="armSect"><div class="t">Arms · ACM handling</div>
+      <div class="sect" id="armSect" style="display:none" title="Arm / ACM handling is disabled in the v1.9 belly-carry build (code kept; see docs/changes/BELLY_CARRY.md)"><div class="t">Arms · ACM handling (disabled)</div>
         <div class="kv small">
           <span class="k">Mode</span><span class="v" id="aMode">—</span>
           <span class="k">Deck latch</span><span class="v" id="aDeck">—</span>

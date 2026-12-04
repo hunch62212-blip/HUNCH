@@ -16,7 +16,7 @@ const proxy = {
 export default defineConfig({
   // rover memory store: SLAM map + route memory on disk (~/.hunch22-data/memory), shared by every launched version
   plugins: [memoryPlugin()],
-  build: { chunkSizeWarningLimit: 4000, target: 'es2022' },
+  build: { chunkSizeWarningLimit: 4000, target: 'es2022', rollupOptions: { input: { main: 'index.html', prototype: 'prototype.html' } } },
   optimizeDeps: { exclude: ['@dimforge/rapier3d-compat'] },
   server: { host: '127.0.0.1', port: 5173, proxy },
   preview: { proxy },

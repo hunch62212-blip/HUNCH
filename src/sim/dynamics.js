@@ -14,7 +14,7 @@
 //   mechanical drive power            sum(T * omega)
 //   specific energy                   P_elec / v             (Wh/km)
 //   cost of transport                 P_elec / (m g v)       (dimensionless; lunar g)
-//   Froude number                     v^2 / (g L)            (dynamic similarity with the 1:16.3 prototype)
+//   Froude number                     v^2 / (g L)            (dynamic similarity with the 1:8.16 prototype)
 //   kinetic energy                    m v^2 / 2
 //   grade force                       m g sin(pitch)
 import * as THREE from 'three';

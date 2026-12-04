@@ -225,8 +225,12 @@
     // =========================================================================
     var RB = global.NASA_RockerBogie, RG_ = RB.GEO, P = RG_.P, BP0 = RG_.B, LT = RG_.linkT, LH = RG_.linkH;
     var mPetg = new THREE.MeshStandardMaterial({ color: 0x3a414d, roughness: 0.42, metalness: 0.72 });   // hard-anodized 7075-T6 Al (replaces brittle PETG)
-    function arm(x0, y0, x1, y1, z, parent) {                                // straight link segment between two points
-      var L = Math.hypot(x1 - x0, y1 - y0), m = rbox(L + LH, LH, LT, 0.006, mPetg, (x0 + x1) / 2, (y0 + y1) / 2, z, parent, true);
+    // v1.9 readability: rockers anodized blue, bogies anodized orange, pivots gold, so the linkage reads clearly as it articulates
+    var mRockerLink = new THREE.MeshStandardMaterial({ color: 0x2f6fd6, roughness: 0.4, metalness: 0.7 });
+    var mBogieLink = new THREE.MeshStandardMaterial({ color: 0xe8791a, roughness: 0.4, metalness: 0.7 });
+    var mPivotGold = new THREE.MeshStandardMaterial({ color: 0xd4af37, roughness: 0.28, metalness: 0.9 });
+    function arm(x0, y0, x1, y1, z, parent, mat) {                           // straight link segment between two points
+      var L = Math.hypot(x1 - x0, y1 - y0), m = rbox(L + LH, LH, LT, 0.006, mat || mPetg, (x0 + x1) / 2, (y0 + y1) / 2, z, parent, true);
       m.rotation.z = Math.atan2(y1 - y0, x1 - x0); return m;
     }
     // differential: housing on the centreline above the battery sled, shaft across the tub to both rockers
@@ -238,18 +242,18 @@
       var zr = s * RG_.zRocker, zb = s * RG_.zBogie;
       cyl(0.011, 0.011, 0.010, mAlu, P.x, P.y, s * (TUB_W / 2 + 0.004), root, 'z', 20);              // flanged bearing in the tub wall
       var rk = new THREE.Group(); rk.name = 'rocker-' + (s > 0 ? 'L' : 'R'); rk.position.set(P.x, P.y, zr); root.add(rk);
-      arm(0, 0, RG_.xF - P.x, RG_.axleY - P.y, 0, rk);                                                  // front arm (to the front wheel)
-      arm(0, 0, BP0.x - P.x, BP0.y - P.y, 0, rk);                                                       // rear arm (to the bogie pivot)
-      cyl(0.013, 0.013, LT + 0.004, mPetg, 0, 0, 0, rk, 'z', 24, true);                                // pivot boss
+      arm(0, 0, RG_.xF - P.x, RG_.axleY - P.y, 0, rk, mRockerLink);                                                  // front arm (to the front wheel)
+      arm(0, 0, BP0.x - P.x, BP0.y - P.y, 0, rk, mRockerLink);                                                       // rear arm (to the bogie pivot)
+      cyl(0.013, 0.013, LT + 0.004, mPivotGold, 0, 0, 0, rk, 'z', 24, true);                                // pivot boss
       cyl(0.006, 0.006, LT + 0.008, mSteel, 0, 0, 0, rk, 'z', 12);                                      // pivot pin
-      cyl(0.011, 0.011, LT + 0.002, mPetg, RG_.xF - P.x, RG_.axleY - P.y, 0, rk, 'z', 20);              // front axle boss
-      cyl(0.010, 0.010, LT + 0.002, mPetg, BP0.x - P.x, BP0.y - P.y, 0, rk, 'z', 20);                    // bogie-pivot boss
+      cyl(0.011, 0.011, LT + 0.002, mPivotGold, RG_.xF - P.x, RG_.axleY - P.y, 0, rk, 'z', 20);              // front axle boss
+      cyl(0.010, 0.010, LT + 0.002, mPivotGold, BP0.x - P.x, BP0.y - P.y, 0, rk, 'z', 20);                    // bogie-pivot boss
       var bg = new THREE.Group(); bg.name = 'bogie-' + (s > 0 ? 'L' : 'R'); bg.position.set(BP0.x, BP0.y, zb); root.add(bg);
-      arm(0, 0, RG_.xM - BP0.x, RG_.axleY - BP0.y, 0, bg);
-      arm(0, 0, RG_.xR - BP0.x, RG_.axleY - BP0.y, 0, bg);
-      cyl(0.010, 0.010, LT + 0.004, mPetg, 0, 0, 0, bg, 'z', 20, true);
+      arm(0, 0, RG_.xM - BP0.x, RG_.axleY - BP0.y, 0, bg, mBogieLink);
+      arm(0, 0, RG_.xR - BP0.x, RG_.axleY - BP0.y, 0, bg, mBogieLink);
+      cyl(0.010, 0.010, LT + 0.004, mPivotGold, 0, 0, 0, bg, 'z', 20, true);
       cyl(0.005, 0.005, RG_.zRocker - RG_.zBogie + LT, mSteel, 0, 0, s * (RG_.zRocker - RG_.zBogie) / 2, bg, 'z', 12);   // pin into the rocker
-      [RG_.xM, RG_.xR].forEach(function (x) { cyl(0.010, 0.010, LT + 0.002, mPetg, x - BP0.x, RG_.axleY - BP0.y, 0, bg, 'z', 20); });
+      [RG_.xM, RG_.xR].forEach(function (x) { cyl(0.010, 0.010, LT + 0.002, mPivotGold, x - BP0.x, RG_.axleY - BP0.y, 0, bg, 'z', 20); });
       rockers.push(rk); bogies.push(bg);
     });
 

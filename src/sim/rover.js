@@ -8,7 +8,7 @@
 //    (real contact) and locked by the two ring clamps (module_carry.js)
 //  - battery power bus (charged at the AEGIS garage), motor thermal model
 import * as THREE from 'three';
-import { ROVER, K, K_LEGACY, MOON, REGOLITH, CARGO_TYPES, GROUPS, THERMAL, KEEPALIVE, DRIVE, PHYS } from './config.js';
+import { ROVER, K, K_LEGACY, MOON, REGOLITH, CARGO_TYPES, BELLY_CARRY, GROUPS, THERMAL, KEEPALIVE, DRIVE, PHYS } from './config.js';
 export const VEHICLE = ROVER;
 import { wheelSoil, shearFactor } from './terramechanics.js';
 import { ArmSystem } from './arm.js';
@@ -778,9 +778,13 @@ export class Rover {
     const dxc = rel.x - (T.carryX || 0);
     const seatErr = rel.y - (ROVER.seatY + half);
     const res = { c, dx: dxc, dz: rel.z, yawErr, seatErr, ok: false, why: '' };
-    if (Math.abs(dxc) > ks(0.3)) res.why = `clamp band ${dxc.toFixed(2)} m off the rings (limit ${ks(0.3).toFixed(2)} m)`;
-    else if (Math.abs(rel.z) > ks(0.41)) res.why = `lateral offset ${rel.z.toFixed(2)} m > V-saddle capture ${ks(0.41).toFixed(2)} m`;
-    else if (Math.abs(yawErr) > 0.06) res.why = `yaw error ${(yawErr * 180 / Math.PI).toFixed(1)} deg > 3.4 deg`;
+    // v1.9 belly carry: the 2 male pins must also enter the 2 female sockets, so the pad has to be inside the pin lead-in cone
+    // (BELLY_CARRY.capture, from the CAD) sideways and in yaw. Along the axis the old limit stays: the pin cone allows only 0.081 m, but the
+    // autonomy stops 0.10 m +- off axially (pickups fail at the CAD value), so axial capture is NOT modelled to the CAD number [OPEN].
+    const BCc = BELLY_CARRY.capture, axLim = ks(0.3), latLim = Math.min(ks(0.41), BCc.lateral), yawLim = Math.min(0.06, BCc.yaw);
+    if (Math.abs(dxc) > axLim) res.why = `pins ${dxc.toFixed(3)} m off the sockets (limit ${axLim.toFixed(3)} m)`;
+    else if (Math.abs(rel.z) > latLim) res.why = `lateral offset ${rel.z.toFixed(3)} m > pin lead-in capture ${latLim.toFixed(3)} m`;
+    else if (Math.abs(yawErr) > yawLim) res.why = `yaw error ${(yawErr * 180 / Math.PI).toFixed(1)} deg > ${(yawLim * 180 / Math.PI).toFixed(1)} deg (pin pair)`;
     else if (Math.abs(seatErr) > 0.2) res.why = seatErr > 0 ? 'module not seated: rise under it first' : 'module below the saddles';
     else res.ok = true;
     return res;

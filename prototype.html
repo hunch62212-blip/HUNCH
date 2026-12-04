@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Prototype rover explorer</title>
+<style>
+  :root { --bg:#eef0f3; --panel:#fff; --ink:#1b1f24; --muted:#5b6570; --line:#d5d9de; --accent:#1c6ef2; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#12151a; --panel:#1b1f25; --ink:#e8eaed; --muted:#9aa4af; --line:#323a43; --accent:#6aa3ff; } }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:14px/1.4 system-ui, sans-serif; display:flex; height:100vh; overflow:hidden; }
+  #stage { flex:1; position:relative; min-width:0; }
+  canvas { display:block; width:100%; height:100%; }
+  #labels { position:absolute; inset:0; pointer-events:none; overflow:hidden; }
+  .dot { position:absolute; transform:translate(-50%,-50%); width:22px; height:22px; border-radius:50%; background:var(--accent); color:#fff; font:600 12px/22px system-ui; text-align:center; pointer-events:auto; cursor:pointer; box-shadow:0 1px 4px rgba(0,0,0,.4); }
+  .dot.on { outline:3px solid #ffb300; }
+  #hud { position:absolute; left:12px; bottom:12px; background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:8px 12px; max-width:min(520px,70%); }
+  aside { width:330px; background:var(--panel); border-left:1px solid var(--line); overflow:auto; padding:14px; display:flex; flex-direction:column; gap:14px; }
+  h2 { font-size:12px; text-transform:uppercase; letter-spacing:.06em; color:var(--muted); margin:0 0 6px; }
+  label { display:flex; align-items:center; gap:8px; padding:2px 0; }
+  .sw { width:12px; height:12px; border-radius:3px; display:inline-block; }
+  input[type=range] { width:100%; }
+  button { font:inherit; padding:6px 10px; border:1px solid var(--line); border-radius:8px; background:var(--panel); color:var(--ink); cursor:pointer; }
+  button.on { background:var(--accent); color:#fff; border-color:var(--accent); }
+  .feat { padding:6px 8px; border:1px solid var(--line); border-radius:8px; cursor:pointer; margin-bottom:6px; }
+  .feat:hover, .feat.on { border-color:var(--accent); }
+  .feat b { color:var(--accent); }
+  small { color:var(--muted); }
+  .row { display:flex; gap:6px; flex-wrap:wrap; }
+  @media (max-width:800px) { body { flex-direction:column; } aside { width:auto; height:45vh; border-left:0; border-top:1px solid var(--line); } }
+</style>
+</head>
+<body>
+<div id="stage"><canvas id="cv"></canvas><div id="labels"></div><div id="hud"><b id="hudTitle">Loading parts...</b><div id="hudText"><small>Drag to orbit, scroll to zoom, right-drag to pan.</small></div></div></div>
+<aside>
+  <div><h2>Subsystems</h2><div id="toggles"></div></div>
+  <div>
+    <h2>View</h2>
+    <label>Exploded <input id="explode" type="range" min="0" max="100" value="0"></label>
+    <label>Section cut <input id="clip" type="range" min="-100" max="100" value="100"></label>
+    <div class="row" style="margin:6px 0">
+      <button data-axis="z">Cut: side</button><button data-axis="x">Cut: length</button><button data-axis="y">Cut: height</button>
+    </div>
+    <div class="row">
+      <button id="measure">Measure</button><button id="color">Color: material</button><button data-cam="iso">Iso</button><button data-cam="top">Top</button><button data-cam="side">Side</button><button data-cam="front">Front</button>
+    </div>
+  </div>
+  <div><h2>Features</h2><div id="features"></div></div>
+  <small>Printed parts are the real exported STLs from <code>cad/fusion/out/stl</code>. Wheels, links, motors, LiDAR, Pi, battery and sensors are simple stand-ins sized from <code>params.csv</code>. Arm links are drawn as an exploded parts rack above the deck, not posed.</small>
+</aside>
+<script type="module" src="/src/prototype/viewer.js"></script>
+</body>
+</html>

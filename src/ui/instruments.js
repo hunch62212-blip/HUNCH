@@ -23,7 +23,7 @@ export const INSTRUMENT_ROWS = [
   ['iSlip', 'Slip (load weighted)', 's = (r omega - v) / max(r omega, v), weighted by wheel load.'],
   ['iPow', 'Drive power mech / elec', 'P_mech = sum(T omega) at the wheels; P_elec from the motor model; efficiency = ratio.'],
   ['iCOT', 'Energy per km / COT', 'E/d = P_elec / v; cost of transport = P_elec / (m g v).'],
-  ['iFr', 'Froude number', 'Fr = v^2 / (g L), L = wheelbase: equal Fr = dynamically similar to the 1:16.3 prototype.'],
+  ['iFr', 'Froude number', 'Fr = v^2 / (g L), L = wheelbase: equal Fr = dynamically similar to the 1:8.16 prototype.'],
   ['iKE', 'Kinetic energy / grade force', 'KE = m v^2 / 2; grade force = m g sin(pitch).'],
 ];
 

@@ -37,7 +37,7 @@ export const LIGHT = { lampRangeM: 35, glareDeg: 12, shadowRayM: 120 };
 // command and its telemetry reply take >= 5 s. Earth from the south pole sits near the horizon at a fixed azimuth
 // (librations move it a few degrees; ignored). The habitat relay antenna is on a mast at the habitat.
 export const COMMS = {
-  earthDelayS: 2.6,
+  earthDelayS: 2.6,                    // s one way: 1.3 s Earth-Moon light time + relay / ground-segment latency [ASSUMED]
   earthAzDeg: 0, earthElDeg: 10,       // sim azimuth convention (sim.setSun): from +X toward -Z
   mastH: 5.0,                          // m, rover antenna above the body origin (sensor bar / avionics pod)
   habitatAntennaH: 10,                 // m above the terrain at the habitat
