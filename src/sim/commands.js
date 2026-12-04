@@ -82,7 +82,9 @@ export function runCommand(sim, ui, line, _uplinked = false) {
   }
   // comms loss: only the hard-wired E-stop link, fault clearing and local UI commands get through; the rest is
   // queued at the ground station and sent, in order, when the link is restored ("clear faults" / "clear comms")
-  if (A.faults.comms && !['estop', 'e-stop', 'clear', 'help', '?', 'status', 'view', 'timescale', 'ts', 'pause', 'ff', 'fastforward', 'warp', 'newmap', 'health', 'fdir', 'procedure', 'proc', 'repair', 'failures', 'random', 'fault'].includes(cmd)) { // repair = local crew / service robot
+  // A terrain line-of-sight shadow (not an injected fault) does not stop the crew starting an onboard mission: the mission runs on the rover.
+  const losPass = sim.comms.losNatural && ['mission', 'abort', 'resume', 'goto'].includes(cmd);
+  if (A.faults.comms && !losPass && !['estop', 'e-stop', 'clear', 'help', '?', 'status', 'view', 'timescale', 'ts', 'pause', 'ff', 'fastforward', 'warp', 'newmap', 'health', 'fdir', 'procedure', 'proc', 'repair', 'failures', 'random', 'fault'].includes(cmd)) { // repair = local crew / service robot
     (A.queuedCommands = A.queuedCommands || []).push(raw);
     say(`COMMS LOSS: "${raw}" queued (${A.queuedCommands.length} waiting; rover continuing autonomously). Use "clear comms" to restore the link.`, 'err');
     for (const o of out) sim.log(o.msg, o.level);

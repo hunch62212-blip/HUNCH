@@ -171,20 +171,21 @@ export function createScene(canvas) {
   let baseQ = 'high', renderScale = 1;
   function setQuality(q, scale = 1) {
     baseQ = q; renderScale = scale;
-    const pr = ({ low: 0.75, medium: 1.0, high: Math.min(window.devicePixelRatio, 1.5), ultra: Math.min(window.devicePixelRatio, 2) }[q] ?? 1) * scale;
-    // cap the drawn pixel count (4K / fractional-scaling monitors): ~4.2 MP at full scale, invisible on a laptop screen
-    const cssPx = Math.max(1, innerWidth * innerHeight), maxPr = Math.sqrt(4.2e6 / cssPx);
-    renderer.setPixelRatio(Math.max(0.5, Math.min(pr, Math.max(maxPr, 0.75 * scale))));
+    // Pixel density is NOT the lever: tiers keep a sharp image (ultra 1.5 x, high 1.25 x, medium 1 x, low 0.85 x) and cut features instead
+    // (shadow resolution and refresh, bloom, SMAA, texture filtering, onboard feed rate, LiDAR cloud); see LADDER in main.js.
+    const pr = ({ low: 0.85, medium: 1.0, high: Math.min(window.devicePixelRatio, 1.25), ultra: Math.min(window.devicePixelRatio, 1.5) }[q] ?? 1) * scale;
+    const cssPx = Math.max(1, innerWidth * innerHeight), maxPr = Math.sqrt(2.6e6 / cssPx);   // ~2.6 MP drawn at full scale
+    renderer.setPixelRatio(Math.max(0.6, Math.min(pr, Math.max(maxPr, 0.85 * scale))));
     // never ask for a shadow map bigger than the GPU supports (some browsers/GPUs silently render black)
     // ultra: 4096 on the two near cascades (rover / contact shadows, where texels show), 2048 on the far ones (their texels are
     // metres wide anyway): ~2x the shadow memory of high, not 4x
     const smMax = renderer.capabilities.maxTextureSize || 2048;
-    const smFor = (i) => Math.min(q === 'ultra' ? (i < 2 ? 4096 : 2048) : ({ low: 1024, medium: 1024, high: i < 2 ? 2048 : 1024 }[q] ?? 2048), smMax);
+    const smFor = (i) => Math.min(({ low: 1024, medium: 1024, high: i < 2 ? 2048 : 1024, ultra: i < 2 ? 2048 : 1024 }[q] ?? 2048), smMax);
     for (const [i, l] of csm.lights.entries()) { const sm = smFor(i); if (l.shadow.mapSize.x !== sm) { l.shadow.mapSize.set(sm, sm); if (l.shadow.map) { l.shadow.map.dispose(); l.shadow.map = null; } } }
     // the cascades only refresh every few frames; force them all to redraw now so a resized/disposed map is never shown empty (black boxes)
     for (const l of csm.lights) l.shadow.needsUpdate = true;
-    bloom.enabled = q !== 'low'; smaa.enabled = q === 'ultra' || (q !== 'low' && scale >= 0.7); flare.visible = q !== 'low';
-    setAnisotropy(q === 'ultra' ? renderer.capabilities.getMaxAnisotropy() : 0);
+    bloom.enabled = q === 'ultra' || q === 'high'; smaa.enabled = q === 'ultra' || q === 'high'; flare.visible = q !== 'low';
+    setAnisotropy(q === 'ultra' ? Math.min(8, renderer.capabilities.getMaxAnisotropy()) : 0);
     resize();
   }
   // Texture filtering: ultra raises every texture to the GPU's maximum anisotropy (cheap, sharper ground at grazing angles);
@@ -205,7 +206,7 @@ export function createScene(canvas) {
   // Shadow cascades: the near cascade (rover contact shadows) updates every frame, the far ones less often
   // (their texels are metres wide, so a 2-6 frame lag is invisible). Cuts the shadow pass 2-3x.
   for (const l of csm.lights) l.shadow.autoUpdate = false;
-  const CASCADE_EVERY = { ultra: [1, 1, 2, 2], high: [1, 2, 4, 8], medium: [1, 2, 4, 8], low: [2, 4, 8, 16] };
+  const CASCADE_EVERY = { ultra: [1, 2, 4, 6], high: [1, 3, 6, 10], medium: [2, 4, 8, 12], low: [3, 6, 12, 24] };
   function shadowSchedule(frame) {
     const ev = CASCADE_EVERY[baseQ] || CASCADE_EVERY.high;
     csm.lights.forEach((l, i) => { if (frame % (ev[i] ?? 8) === 0) l.shadow.needsUpdate = true; });

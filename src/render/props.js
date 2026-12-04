@@ -113,7 +113,7 @@ export class RockField {
     const rand = mulberry32(5);
     by.forEach((list, k) => {
       const im = new THREE.InstancedMesh(this.geoms[k], this.mat, list.length + 64);
-      im.castShadow = true; im.receiveShadow = true;
+      im.castShadow = false; im.receiveShadow = true;   // the shadow is cast by a 20-triangle proxy below (rocks were ~1.6 M shadow triangles per cascade)
       list.forEach((r, i) => {
         const tr = rockTransform(r);
         q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), tr.yaw); qt.setFromAxisAngle(new THREE.Vector3(1, 0, 0), tr.tilt); q.multiply(qt);
@@ -126,6 +126,13 @@ export class RockField {
       im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true;
       im.computeBoundingSphere();
       this.scene.add(im); this.meshes.push(im);
+      // shadow proxy: shares the instance matrices, draws a coarse icosahedron into the shadow maps only (colour and depth writes off in the main pass)
+      if (list.length) {
+        const sh = new THREE.InstancedMesh(RockField.proxyGeo, RockField.proxyMat, im.count);
+        sh.instanceMatrix = im.instanceMatrix; sh.castShadow = true; sh.receiveShadow = false; sh.frustumCulled = true; sh.renderOrder = -10;
+        sh.computeBoundingSphere(); sh.userData.shadowProxy = true;
+        this.scene.add(sh); this.meshes.push(sh);
+      }
     });
   }
 }
@@ -550,3 +557,6 @@ export function buildGeofences(terrain) {
   mk(WORLD.pad.x, WORLD.pad.z, WORLD.plumeHazardRadius, 0xffb020, 'LANDING PLUME HAZARD ZONE');
   return g;
 }
+
+RockField.proxyGeo = new THREE.IcosahedronGeometry(0.58, 0);
+RockField.proxyMat = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });

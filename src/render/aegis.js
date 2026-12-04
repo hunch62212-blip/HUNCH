@@ -193,15 +193,30 @@ export class AegisModel {
     if (sel) { const p = partPos(MODE[sel.id], sel.n); this.locator.position.set(p[0], p[1], p[2]); this.locator.children[0].scale.setScalar(1 + 0.25 * Math.sin(time * 5)); }
   }
 
-  update(rover, time) {
+  update(rover, time, prev = null, alpha = 1, dt = 1 / 60) {
     const p = rover.body.translation(), q = rover.body.rotation();
     this.root.position.set(p.x, p.y, p.z);
     this.root.quaternion.set(q.x, q.y, q.z, q.w);
+    // interpolate between the last two physics steps (no step judder at 60-240 Hz); skipped on a teleport (> 2 m jump)
+    if (prev && alpha < 1) {
+      const dx = p.x - prev.x, dy = p.y - prev.y, dz = p.z - prev.z;
+      if (dx * dx + dy * dy + dz * dz < 4) {
+        this.root.position.set(prev.x + dx * alpha, prev.y + dy * alpha, prev.z + dz * alpha);
+        const pq = this._pq || (this._pq = new THREE.Quaternion()); pq.set(prev.qx, prev.qy, prev.qz, prev.qw);
+        this.root.quaternion.copy(pq.slerp(this.root.quaternion, alpha));
+      }
+    }
     if (!this.ready) return;
     const RB = window.NASA_RockerBogie.GEO;
     // wheel height change in model metres, relative to the nominal stance (ride height removed)
     const bogies = rover.bogies;
-    for (let _i = 0; _i < bogies.length; _i++) this._bogieD[_i] = (ROVER.bogie.Lnom + rover.rideOffset - bogies[_i].L) / K;
+    // suspension drawn through a critically damped filter (~35 ms): strut and bogie motion flows instead of flickering with
+    // per-step contact noise; large moves still track within a few frames (drawing only, physics untouched)
+    const kS = 1 - Math.exp(-Math.min(dt, 0.1) / 0.035), first = !this._bogieInit; this._bogieInit = true;
+    for (let _i = 0; _i < bogies.length; _i++) {
+      const tgt = (ROVER.bogie.Lnom + rover.rideOffset - bogies[_i].L) / K;
+      this._bogieD[_i] = first ? tgt : this._bogieD[_i] + (tgt - this._bogieD[_i]) * kS;
+    }
     const d = this._bogieD;
     const side = (i0) => { // sim indices of a side in F, M, R order
       const [f, m, r] = i0; const dyF = d[f], dyM = d[m], dyR = d[r];

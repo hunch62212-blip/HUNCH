@@ -933,3 +933,9 @@ Added `docs/VEX_HARDWARE_PLAN.md` (Pi 4 + V5 Brain + EXP Brain role split, VEX p
 - `main.js`: the governor saves its rung to localStorage per screen size and pixel ratio; next start begins there instead of the hardware guess.
 - `scene.js`: drawn pixels capped at ~4.2 MP (affects only 4K / fractional-scaling monitors; laptop screens unchanged).
 - Not measured on a real device yet.
+
+## 2026-12-03 M1-M6 buttons under terrain LOS, render cost cuts, FPS counter
+- commands.js / commsLink.js: a natural terrain line-of-sight shadow (`sim.comms.losNatural`) no longer queues mission/abort/resume/goto; an injected `fault comms` still queues. Fixes M1-M6 buttons doing nothing. Test: `los_mission`.
+- Render (props.js, scene.js, main.js): rock shadows use a cheap colorWrite-off proxy mesh; pebbles out of shadow maps; smaller shadow maps and slower cascade refresh by tier; pixel-ratio caps by tier; bloom/SMAA only on high/ultra; governor always on, cuts features before pixels; small FPS counter (#fpsBox). No sim behaviour change.
+- Smooth motion (drawing only, physics untouched): `Sim.advance` records the pose at the start of each fixed step (`prevPose`) and a `renderAlpha`; `AegisModel.update` interpolates the rover between the last two 120 Hz steps (off in time warp and on a > 2 m teleport), so the rover no longer judders on 60-240 Hz displays. Chase/orbit camera follows the interpolated pose. Rocker-bogie and strut drawing pass through a ~35 ms damping filter `[ASSUMED]` so suspension flows instead of flickering with contact noise.
+- Fix: an injected comms fault (`fault comms`, or the redundant-comms failure in health.js) clears `losNatural`, so it always queues missions even during a terrain shadow.

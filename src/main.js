@@ -315,18 +315,21 @@ async function main() {
   window.addEventListener('beforeunload', () => { if (ui.noSave) return; try { const d = sim.slam.serialize(); DB.put('map', d); DiskMemory.saveBeacon(d); } catch (e) { /* ignore */ } });
 
   S.csmRegister(scene);
+  // tiny instanced casters (pebbles) never show a readable shadow: keep them out of every cascade
+  scene.traverse((o) => { if (o.isInstancedMesh && o.castShadow && o.count > 1000 && o.geometry.attributes.position.count < 200) o.castShadow = false; });
   // Adaptive quality: 'auto' walks down this ladder when the frame rate sags and back up when there is headroom
   // Resolution steps down first (SMAA hides it), the tier (shadows, bloom) only drops once resolution is spent.
-  const LADDER = [['high', 1], ['high', 0.92], ['high', 0.85], ['high', 0.78], ['high', 0.7], ['high', 0.62], ['medium', 0.7], ['medium', 0.6], ['low', 0.7], ['low', 0.55]];
+  const LADDER = [['ultra', 1], ['high', 1], ['high', 0.9], ['medium', 1], ['medium', 0.85], ['low', 0.9], ['low', 0.7]];   // features first (shadows, bloom, SMAA, feed rate); pixels only in the last rungs
+  const TIER_RUNG = { ultra: 0, high: 1, medium: 3, low: 5 };
   const FPS_FLOOR = 45;   // target: never average below this
-  let rung = 0, auto = false, slowT = 0, fastT = 0, ema = 1 / 60, simBudget = 12, camEvery = 1, upHold = 8, sinceUp = 99;
+  let rung = 0, rungFloor = 0, auto = false, slowT = 0, fastT = 0, ema = 1 / 60, simBudget = 12, camEvery = 1, upHold = 8, sinceUp = 99;
   const warpT = { phys: 0, over: 8, every: 1, drew: true }; // time-warp frame accounting (ms): physics per frame, non-physics per drawn frame
   function applyRung(r) {
     rung = Math.max(0, Math.min(LADDER.length - 1, r)); const [q, sc] = LADDER[rung];
     S.setQuality(q, sc);
-    sim.sensors.setLidarQuality(rung >= 8 ? 'low' : 'ouster');   // weak devices: cheaper LiDAR mode
-    simBudget = rung >= 8 ? 8 : rung >= 6 ? 10 : 12;   // ms of physics per frame (a 45 fps frame is 22 ms, drawing needs the rest)
-    camEvery = rung >= 8 ? 4 : rung >= 6 ? 3 : rung >= 2 ? 2 : 1; // onboard-camera refresh divisor
+    sim.sensors.setLidarQuality(rung >= 5 ? 'low' : 'ouster');   // weak devices: cheaper LiDAR mode
+    simBudget = rung >= 5 ? 8 : rung >= 3 ? 10 : 12;   // ms of physics per frame (a 45 fps frame is 22 ms, drawing needs the rest)
+    camEvery = rung >= 5 ? 4 : rung >= 3 ? 3 : 2; // onboard-camera refresh divisor: never 1 (a second full scene pass every frame was the biggest single cost)
     // High-DPR monitors (e.g. 4K) leave less CPU headroom for physics
     if (window.devicePixelRatio > 1.5 && simBudget > 10) simBudget = 10;
   }
@@ -335,8 +338,10 @@ async function main() {
   const saveRung = () => { try { localStorage.setItem(RUNG_KEY, String(rung)); } catch (e) { /* ignore */ } };
   const savedRung = () => { try { const v = parseInt(localStorage.getItem(RUNG_KEY), 10); return Number.isFinite(v) ? Math.max(0, Math.min(LADDER.length - 1, v)) : null; } catch (e) { return null; } };
   ui.setQuality = (q) => {
-    auto = q === 'auto'; ui.quality = q; slowT = fastT = 0;
-    if (auto) { if (rung === 0 || rung === undefined) applyRung(startRung()); else applyRung(rung); } else { S.setQuality(q, 1); simBudget = 12; camEvery = 1; rung = 0; }
+    // The governor now runs on EVERY tier: the chosen tier is the ceiling, and it sheds features to hold the 45 fps floor
+    // (a manual 'ultra' used to run ungoverned and sat at ~10 fps on busy scenes).
+    auto = true; ui.quality = q; slowT = fastT = 0; ema = 1 / 50; upHold = 8;
+    applyRung(q === 'auto' ? startRung() : (TIER_RUNG[q] ?? 0)); rungFloor = q === 'auto' ? 0 : rung;
     try { localStorage.setItem('aegis-quality', q); } catch (e) { /* ignore */ }
     sim.log(`Graphics quality: ${q}`);
   };
@@ -349,14 +354,30 @@ async function main() {
       if (/Intel|Mali|Adreno|PowerVR|SwiftShader|llvmpipe|Microsoft Basic/i.test(r) && !/Arc|Iris Xe/i.test(r)) weak += 2; } catch (e) { /* ignore */ }
     if (/Mobi|Android|iPhone|iPad/i.test(navigator.userAgent)) weak += 2;
     if (window.devicePixelRatio >= 2) weak++; // 4K display = more GPU work
-    const saved = savedRung(); if (saved !== null) return saved;
-    return weak >= 3 ? 6 : weak >= 2 ? 2 : 0;
+    const saved = savedRung(); if (saved !== null && saved < LADDER.length) return saved;
+    return weak >= 3 ? 3 : weak >= 2 ? 1 : 0;
   }
   // default = adaptive 'auto' (sizes itself to the device and steps down if the frame rate sags); a manual choice is remembered
   { let q = 'auto'; try { q = localStorage.getItem('aegis-quality') || 'auto'; } catch (e) { /* ignore */ } ui.setQuality(q); ui.quality = q; }
   sim.log('Type "help" for commands, H cycles the HUD layers, ? for controls. Try: mission cycle  |  W/A/S/D to drive  |  Esc = E-STOP', 'info');
   await step(100, 'Ready');
   document.getElementById('loading').style.display = 'none';
+
+  // ---------------- FPS counter (right edge, one text write twice a second) ----------------
+  const fpsBox = document.createElement('div');
+  fpsBox.id = 'fpsBox';
+  fpsBox.style.cssText = 'position:fixed;right:6px;top:50%;transform:translateY(-50%);z-index:50;font:600 10px/1.25 ui-monospace,Menlo,monospace;color:#9fe8b0;background:rgba(8,12,18,.55);padding:3px 5px;border-radius:4px;pointer-events:none;text-align:right;white-space:pre';
+  document.body.appendChild(fpsBox);
+  let fpsN = 0, fpsT0 = performance.now();
+  function fpsTick() {
+    fpsN++;
+    const now = performance.now();
+    if (now - fpsT0 < 500) return;
+    const f = fpsN * 1000 / (now - fpsT0);
+    fpsBox.textContent = `${f.toFixed(0)} fps\n${(1000 / Math.max(f, 1)).toFixed(0)} ms\n${LADDER[rung][0]}${LADDER[rung][1] < 1 ? ' ' + LADDER[rung][1] : ''}`;
+    fpsBox.style.color = f >= 55 ? '#9fe8b0' : f >= 40 ? '#f2d96b' : '#ff7a6b';
+    fpsN = 0; fpsT0 = now;
+  }
 
   // ---------------- frame loop ----------------
   const clock = new THREE.Clock();
@@ -366,6 +387,7 @@ async function main() {
   function loop() {
     requestAnimationFrame(loop);
     const rawDt = clock.getDelta();
+    fpsTick();
     const dt = Math.min(rawDt, 0.1);
     // (the governor is frozen above 1x: a frame stretched by time-warp physics is not a slow GPU, and stepping the quality and the
     // physics budget down for it starved the very warp that caused it)
@@ -376,7 +398,7 @@ async function main() {
       if (slowT > 1.0 && rung < LADDER.length - 1) {
         if (sinceUp < 25) upHold = Math.min(upHold * 2, 60);   // stepped up and had to step straight back down: wait longer next time
         applyRung(rung + 1); slowT = 0; ema = 1 / 50; saveRung();
-      } else if (fastT > upHold && rung > 0) { applyRung(rung - 1); fastT = 0; ema = 1 / 50; sinceUp = 0; saveRung(); }
+      } else if (fastT > upHold && rung > rungFloor) { applyRung(rung - 1); fastT = 0; ema = 1 / 50; sinceUp = 0; saveRung(); }
     }
     manualInput(dt);
     // What the previous frame spent outside the physics (drawing, presenting, waiting for the display): a running mean over drawn frames.
@@ -386,7 +408,7 @@ async function main() {
     sim.losMonitor.update();
     warpT.phys = performance.now() - tPhys;
     const R = sim.rover, p = R.pose();
-    roverModel.update(R, sim.time);
+    roverModel.update(R, sim.time, sim.prevPose, sim.renderAlpha ?? 1, dt);
     armVis.update(R);
     syncAcmVis(R);
     powerDockVis.update(dt);
@@ -422,7 +444,7 @@ async function main() {
     engOverlay.update(R, ui.overlays.eng && ui.view !== 'cam' && !(sim.warp.active && sim.timeScale >= sim.warp.minScale));
 
     // camera follow
-    const target = tmp.set(p.x, p.y - 1, p.z);
+    const rp = roverModel.root.position, target = tmp.set(rp.x, rp.y - 1, rp.z);   // the interpolated pose: camera and rover move as one
     if (ui.view === 'chase') {
       _cameraWant.set(p.x - p.fwd.x * 30, p.y + 11, p.z - p.fwd.z * 30);
       const d = target.clone().sub(lastTarget); camera.position.add(d);

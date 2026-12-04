@@ -330,7 +330,7 @@ export const MODES = [
     detect: 'radio BIT: forward power 0 / synthesiser unlocked for 1 s', persist: 1,
     response: 'switch to the other radio after 20 s (UHF backup: 64 kbps, telemetry + commands, no video). Both lost: continue autonomously, commands queued at the base; the E-STOP link is separate',
     operator: ['Swap the radio card (field 15 min)'],
-    apply: (h, x) => { if (h.redund.com === x || h.isFailed('com', other(x))) h.sim.autonomy.faults.comms = true; },
+    apply: (h, x) => { if (h.redund.com === x || h.isFailed('com', other(x))) { h.sim.autonomy.faults.comms = true; h.sim.comms.losNatural = false; } },
     clear: (h, x) => { if (!h.isFailed('com', other(x))) h.sim.autonomy.faults.comms = false; },
     sig: (h, x) => (h.isFailed('com', x) ? `radio-${x} forward power 0 W` : null),
     respond: (h, x) => { const y = other(x); if (h.redund.com === x && !h.isFailed('com', y)) h.after(20, () => { if (h.isFailed('com', y)) return; h.redund.com = y; h.sim.autonomy.faults.comms = false; h.sim.log(`FDIR: link restored on radio-${y}${y === 'B' ? ' (UHF backup, 64 kbps)' : ''}. Queued commands: "clear comms" sends them`, 'warn'); }); },

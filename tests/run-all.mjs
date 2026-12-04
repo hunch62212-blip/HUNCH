@@ -15,6 +15,7 @@ const outDir = join(here, 'out');
 mkdirSync(outDir, { recursive: true });
 
 // name, script, args, long (skipped by --quick), timeout (wall s)
+// acm_soil / arm / arm_pickup are marked long: arm / ACM handling is disabled in the v1.9 belly-carry build (code kept).
 const TESTS = [
   ['physics', 'headless.mjs', [], false, 600],
   ['rocks', 'rock_climb.mjs', [], false, 600],
@@ -30,10 +31,10 @@ const TESTS = [
   ['creep', 'creep.mjs', [], false, 600],
   ['odo', 'odo.mjs', [], false, 600],
   ['actuators', 'actuators.mjs', [], false, 300],
-  ['acm_soil', 'acm_soil.mjs', [], false, 300],
-  ['arm', 'arm.mjs', [], false, 600],
+  ['acm_soil', 'acm_soil.mjs', [], true, 300],
+  ['arm', 'arm.mjs', [], true, 600],
   ['drive4', 'drive4.mjs', [], false, 600],
-  ['arm_pickup', 'arm_pickup.mjs', [], false, 1200],
+  ['arm_pickup', 'arm_pickup.mjs', [], true, 1200],
   ['pickup_gt_cyl40', 'pickup_gt.mjs', ['0'], false, 900],
   ['pickup_gt_box20', 'pickup_gt.mjs', ['1'], false, 900],
   ['pickup_gt_pod4', 'pickup_gt.mjs', ['2'], false, 900],
@@ -45,6 +46,7 @@ const TESTS = [
   ['dock_pod4', 'dock.mjs', ['2'], false, 1200],
   ['dock_capture', 'unit_dock_capture.mjs', [], false, 1200],
   ['timestep', 'unit_timestep.mjs', [], false, 300],
+  ['los_mission', 'unit_los_mission.mjs', [], false, 120],
   ['scout', 'scout.mjs', [], false, 900],
   ['m1', 'autonomy.mjs', ['m1'], false, 1200],
   ['logistics', 'logistics.mjs', [], false, 600],

@@ -69,10 +69,10 @@ export class LosMonitor {
     const r = this.check(), A = sim.autonomy;
     this.blockedN = r.ok ? 0 : this.blockedN + 1;
     if (!r.ok && this.blockedN >= COMMS.persist && !A.faults.comms) {
-      A.faults.comms = true; this.raised = true;
+      A.faults.comms = true; this.raised = true; sim.comms.losNatural = true;
       sim.log(`COMMS LOS: ${sim.comms.mode === 'local' ? 'habitat antenna' : 'Earth and habitat'} below the horizon from the mast (terrain / structure in the path). Rover continues autonomously; commands queued.`, 'err');
     } else if (r.ok && this.raised) {
-      this.raised = false;
+      this.raised = false; sim.comms.losNatural = false;
       if (A.faults.comms) {
         A.faults.comms = false;
         sim.log(`Comms link re-acquired (${r.hab ? 'habitat' : 'Earth'} in view)`, 'ok');

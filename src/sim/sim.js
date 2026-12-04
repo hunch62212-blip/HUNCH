@@ -262,7 +262,7 @@ export class Sim {
       }
       case 'lidar': this.sensors.faults.lidar = true; this.log('FAULT: LiDAR returns lost (sensor failure)', 'err'); break;
       case 'camera': this.sensors.faults.camera = true; this.log('FAULT: camera / fiducial pipeline failed', 'err'); break;
-      case 'comms': A.faults.comms = true; this.log('FAULT: comms loss with base. Rover continues autonomously; operator commands queued (E-STOP link independent).', 'err'); break;
+      case 'comms': A.faults.comms = true; this.comms.losNatural = false; this.log('FAULT: comms loss with base. Rover continues autonomously; operator commands queued (E-STOP link independent).', 'err'); break;
       case 'battery': { const s = Math.max(0.01, Math.min(1, (arg ?? 15) / 100)); R.power.wh = s * ROVER.battery.capacityWh * (R.power.capK ?? 1); R.power.soc = s; /* s is the SoC of the strings on line */ this.log(`FAULT: battery state of charge forced to ${(s * 100).toFixed(0)}%`, 'err'); break; }
       case 'wheel': { const N = R.wheels.length, a = Math.round(Number(arg ?? 1)), n = Math.max(1, Math.min(N, Number.isFinite(a) ? a : 1)); R.wheels[n - 1].fault = 'motor'; this.log(`FAULT: wheel ${n} motor controller failed (wheel free-rolls). Torque redistributed to ${R.wheels.filter((w) => w.driven && w.fault !== 'motor' && w.fault !== 'seized').length} working drive wheels, speed derated 25% (autonomy.js).`, 'err'); break; }
       case 'shift': {
@@ -464,6 +464,11 @@ export class Sim {
   }
 
   // advance by wall-clock dt with time scaling, within a CPU budget per frame; returns the sim seconds advanced
+  _snapPrev() {
+    const b = this.rover?.body; if (!b) return;
+    const t = b.translation(), r = b.rotation(), P = this.prevPose || (this.prevPose = { x: 0, y: 0, z: 0, qx: 0, qy: 0, qz: 0, qw: 1 });
+    P.x = t.x; P.y = t.y; P.z = t.z; P.qx = r.x; P.qy = r.y; P.qz = r.z; P.qw = r.w;
+  }
   advance(realDt, budgetMs = 20) {
     if (this.paused) { this.actualRate = 0; return 0; }
     this._acc = (this._acc || 0) + Math.min(realDt, 0.1) * this.timeScale;
@@ -476,7 +481,9 @@ export class Sim {
     const t0 = performance.now(), simT0 = this.time;
     let steps = 0;
     while (this._acc >= PHYS.dt) {
-      this._acc -= this.stepAuto(this.railsStep());   // fixed step, not the wall-clock backlog (it may overpay: _acc goes negative and the next frame waits)
+      this._snapPrev();   // pose at the start of the step: the renderer interpolates prev -> current by the leftover backlog
+      this._lastStepDt = this.stepAuto(this.railsStep());
+      this._acc -= this._lastStepDt;   // fixed step, not the wall-clock backlog (it may overpay: _acc goes negative and the next frame waits)
       if (++steps >= effectiveMaxSteps || performance.now() - t0 > effectiveBudget) break;
     }
     // carry a little backlog between frames; beyond that the CPU cannot keep up with the time scale
@@ -484,6 +491,10 @@ export class Sim {
     if (this._acc > cap) { this._acc = cap; this._lagT = (this._lagT || 0) + realDt; } else this._lagT = Math.max(0, (this._lagT || 0) - realDt);
     this.lagging = this._lagT > 1;
     const adv = this.time - simT0;
+    // Render interpolation factor (0 = pose at the start of the last step, 1 = the latest pose). Physics runs at a fixed 120 Hz and
+    // the display at 60-240 Hz; drawing the raw latest pose made the rover judder by a whole step on uneven frames. Off in time warp.
+    const sd = this._lastStepDt || PHYS.dt;
+    this.renderAlpha = this.timeScale > 2 ? 1 : Math.max(0, Math.min(1, this._acc / sd));
     if (realDt > 0) this.actualRate += (adv / Math.min(realDt, 0.1) - this.actualRate) * Math.min(1, realDt / 1.5);
     return adv;
   }
