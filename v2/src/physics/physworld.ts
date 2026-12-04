@@ -18,7 +18,8 @@ import { RoverDyn, type DriveCmd } from './rover.ts';
 import { tipMargin } from './stability.ts';
 import type { Ground } from './terrain.ts';
 
-export type CargoPhase = 'ground' | 'carried' | 'berthed';
+/** ground / carried (belly lift) / berthed (in a port) / arm (in the arm hooks) / deck (latched on the deck) */
+export type CargoPhase = 'ground' | 'carried' | 'berthed' | 'arm' | 'deck';
 export interface CargoState { id: string; type: string; x: number; y: number; z: number; yaw: number; body: number; phase: CargoPhase }
 export interface CargoSpec { id: string; type: string; x: number; z: number; yaw: number }
 export interface StructureSpec { id: string; x: number; y: number; z: number; yaw: number; hx: number; hy: number; hz: number }
@@ -53,6 +54,7 @@ export interface RoverPose {
 export interface PhysSnapshot {
   tick: number; rapier: Uint8Array; rover: number[]; lift: LiftState; cargo: CargoState[];
   patch: [number, number, number]; rocks: [string, number][]; body: number; module: number; acc: [number, number, number];
+  arm: [number, number, number, number];
 }
 
 const PATCH_CELLS = PH.patchCells;
@@ -79,6 +81,8 @@ export class PhysicsWorld {
   private readonly ext: number[] = [];
   private readonly v3 = { x: 0, y: 0, z: 0 };
   private readonly p3 = { x: 0, y: 0, z: 0 };
+  /** arm-handled cargo riding on the rover (hooks or deck): cargo index (-1 none) and its centre in the body frame */
+  private readonly armLoad: [number, number, number, number] = [-1, 0, 0, 0];
 
   readonly R: Rapier;
   readonly ground: Ground;
@@ -113,7 +117,7 @@ export class PhysicsWorld {
       this.world.createCollider(R.ColliderDesc.cuboid(s.hx, s.hy, s.hz), b);
     }
     for (const c of opts.cargo ?? []) {
-      const st: CargoState = { id: c.id, type: c.type, x: c.x, y: ground.heightAt(c.x, c.z) + AXIS_PARKED, z: c.z, yaw: c.yaw, body: -1, phase: 'ground' };
+      const st: CargoState = { id: c.id, type: c.type, x: c.x, y: ground.heightAt(c.x, c.z) + PhysicsWorld.restY(c.type), z: c.z, yaw: c.yaw, body: -1, phase: 'ground' };
       this.cargo.push(st);
       this.placeCargo(st);
     }
@@ -202,6 +206,45 @@ export class PhysicsWorld {
   /** Module axis height in the body frame for carriage travel s. */
   static moduleAxisY(s: number): number { return G.deckUnderY - s - LIFT.padH - MOD_R; }
 
+  /** Centre height of a cargo item resting on the ground (belly cargo on its skids, arm cargo on its base). */
+  static restY(type: string): number { const T = CARGO_TYPES[type]!; return T.handling === 'arm' ? T.height / 2 : AXIS_PARKED; }
+
+  // ---- arm kit: arm-handled cargo carried kinematically in the hooks or on the deck ---------------------------
+
+  /** Takes ground cargo k into the arm hooks with its centre at body point (bx, by, bz); its collider goes. */
+  armTake(k: number, bx: number, by: number, bz: number): void {
+    const c = this.cargo[k]!, b = this.world.getRigidBody(c.body);
+    if (b) this.world.removeRigidBody(b);
+    c.body = -1; c.phase = 'arm';
+    const a = this.armLoad; a[0] = k; a[1] = bx; a[2] = by; a[3] = bz;
+    this.updateMass();
+  }
+
+  /** Moves the held cargo to body point (bx, by, bz); `deck` marks it latched on the deck. */
+  armMove(bx: number, by: number, bz: number, deck = false): void {
+    const a = this.armLoad;
+    if (a[0] < 0) return;
+    a[1] = bx; a[2] = by; a[3] = bz;
+    this.cargo[a[0]]!.phase = deck ? 'deck' : 'arm';
+    this.updateMass();
+  }
+
+  /** Sets the held cargo down on the ground under its current position; returns its index (-1 none). */
+  armRelease(): number {
+    const a = this.armLoad, k = a[0];
+    if (k < 0) return -1;
+    const c = this.cargo[k]!, p = this.p3;
+    this.toWorld(a[1], a[2], a[3], p);
+    c.x = p.x; c.z = p.z; c.yaw = this.pose.yaw; c.y = this.ground.heightAt(p.x, p.z) + PhysicsWorld.restY(c.type); c.phase = 'ground';
+    a[0] = -1;
+    this.placeCargo(c);
+    this.updateMass();
+    return k;
+  }
+
+  /** Index of the cargo held by the arm kit (-1 none). */
+  armCargo(): number { return this.armLoad[0]; }
+
   private stepLift(): void {
     const lf = this.lift, sp = LIFT.speed * DT;
     const toward = (a: number, b: number): number => a + Math.max(-sp, Math.min(sp, b - a));
@@ -287,7 +330,7 @@ export class PhysicsWorld {
   private placeCargo(c: CargoState): void {
     const R = this.R, T = CARGO_TYPES[c.type]!;
     const b = this.world.createRigidBody(R.RigidBodyDesc.fixed().setTranslation(c.x, c.y, c.z).setRotation(qfromYPR(q4(), c.yaw, 0, 0)));
-    this.world.createCollider(R.ColliderDesc.cuboid(T.length / 2, MOD_R, T.width / 2), b);
+    this.world.createCollider(R.ColliderDesc.cuboid(T.length / 2, T.handling === 'arm' ? T.height / 2 : MOD_R, T.width / 2), b);
     c.body = b.handle;
   }
 
@@ -341,6 +384,16 @@ export class PhysicsWorld {
       iz = iz + m * ((cx - Cx) ** 2 + (cy - Cy) ** 2) + miz + M * (Cx ** 2 + (my - Cy) ** 2);
       m = tot; cx = Cx; cy = Cy; cz = Cz;
     }
+    const a = this.armLoad;
+    if (a[0] >= 0) {
+      const T = CARGO_TYPES[this.cargo[a[0]]!.type]!, M = T.mass, px = a[1], py = a[2], pz = a[3];
+      const tot = m + M, Cx = (m * cx + M * px) / tot, Cy = (m * cy + M * py) / tot, Cz = (m * cz + M * pz) / tot;
+      const bx = (M * (T.height ** 2 + T.width ** 2)) / 12, by = (M * (T.length ** 2 + T.width ** 2)) / 12, bz = (M * (T.length ** 2 + T.height ** 2)) / 12;
+      ix += m * ((cy - Cy) ** 2 + (cz - Cz) ** 2) + bx + M * ((py - Cy) ** 2 + (pz - Cz) ** 2);
+      iy += m * ((cx - Cx) ** 2 + (cz - Cz) ** 2) + by + M * ((px - Cx) ** 2 + (pz - Cz) ** 2);
+      iz += m * ((cx - Cx) ** 2 + (cy - Cy) ** 2) + bz + M * ((px - Cx) ** 2 + (py - Cy) ** 2);
+      m = tot; cx = Cx; cy = Cy; cz = Cz;
+    }
     if (apply) this.body.setAdditionalMassProperties(m, { x: cx, y: cy, z: cz }, { x: ix, y: iy, z: iz }, { x: 0, y: 0, z: 0, w: 1 }, true);
     this.mass = m;
     this.rover.setMass(m);
@@ -351,6 +404,10 @@ export class PhysicsWorld {
     const c = this.cargo[k]!;
     if (c.phase === 'carried') {
       this.toWorld(0, PhysicsWorld.moduleAxisY(this.lift.s), 0, this.p3);
+      out.x = this.p3.x; out.y = this.p3.y; out.z = this.p3.z; out.yaw = this.pose.yaw;
+    } else if (c.phase === 'arm' || c.phase === 'deck') {
+      const a = this.armLoad;
+      this.toWorld(a[1], a[2], a[3], this.p3);
       out.x = this.p3.x; out.y = this.p3.y; out.z = this.p3.z; out.yaw = this.pose.yaw;
     } else { out.x = c.x; out.y = c.y; out.z = c.z; out.yaw = c.yaw; }
   }
@@ -401,7 +458,7 @@ export class PhysicsWorld {
     return {
       tick: this.tick, rapier: this.world.takeSnapshot(), rover: this.rover.snapshot(), lift: { ...this.lift },
       cargo: this.cargo.map((c) => ({ ...c })), patch: [...this.patch], rocks: [...this.rockCols.entries()],
-      body: this.bodyH, module: this.moduleH, acc: [...this.acc],
+      body: this.bodyH, module: this.moduleH, acc: [...this.acc], arm: [...this.armLoad],
     };
   }
 
@@ -421,6 +478,7 @@ export class PhysicsWorld {
     this.rockCols.clear();
     for (const [k, h] of s.rocks) this.rockCols.set(k, h);
     this.acc[0] = s.acc[0]; this.acc[1] = s.acc[1]; this.acc[2] = s.acc[2];
+    for (let i = 0; i < 4; i++) this.armLoad[i] = s.arm[i]!;
     this.updateMass(false); // the snapshot already holds the body's mass properties
     this.readPose();
   }
@@ -428,7 +486,7 @@ export class PhysicsWorld {
   hash(h: Hasher = new Hasher()): Hasher {
     const P = this.pose;
     h.f64(P.x).f64(P.y).f64(P.z).f64(P.qx).f64(P.qy).f64(P.qz).f64(P.qw).f64(P.vx).f64(P.vy).f64(P.vz).f64(P.wx).f64(P.wy).f64(P.wz);
-    h.arr(this.rover.W).arr(this.rover.omega).f64(this.rover.link.rho).f64(this.lift.s).u32(this.tick);
+    h.arr(this.rover.W).arr(this.rover.omega).f64(this.rover.link.rho).f64(this.lift.s).u32(this.tick).arr(this.armLoad);
     return h;
   }
 }

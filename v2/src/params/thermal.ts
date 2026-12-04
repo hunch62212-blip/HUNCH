@@ -37,6 +37,7 @@ export const THERMAL = {
   hubHot: assumed(cToK(120), 'K', 'hub over-temperature (winding derate)'),
   lidarC: assumed(800, 'J/K', 'LiDAR head'),
   lidarHeaterW: assumed(15, 'W', 'LiDAR survival heater'),
+  lidarRadArea: assumed(0.08, 'm^2', 'LiDAR head radiating area (housing, emittance as the radiators)'),
   lidarMin: cited(cToK(-40), 'K', SRC.OUSTER, 'operating minimum'),
   initT: assumed(cToK(15), 'K', 'initial node temperature'),
   solarAbsorb: assumed(0.15, '-', 'OSR radiator solar absorptance'),

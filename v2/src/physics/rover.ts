@@ -44,6 +44,10 @@ export class RoverDyn {
   vCmdL = 0; vCmdR = 0; holding = true; estopped = false;
   /** electrical power of the four hub drives (W, + draw from the pack), averaged over the last tick */
   elecW = 0;
+  /** fault hooks: per wheel 0 normal, 1 declutched (free-rolls), 2 seized (drags at brake torque); torque derate */
+  readonly wheelState = new Uint8Array(NW); readonly torqueScale = new Float64Array(NW).fill(1);
+  /** motor and inverter heat per wheel (W), averaged over the last tick, for the thermal model */
+  readonly heatW = new Float64Array(NW);
   /** body axes in world (x forward, y up, z right) and the speed along x, refreshed each tick */
   readonly ax = new Float64Array(9); speed = 0;
   private kNom = 1e5;
@@ -198,7 +202,7 @@ export class RoverDyn {
     else if (!this.holding && (cmd.estop || Math.abs(this.speed) < PH.holdSpeed)) this.holding = true;
     const h = dt / SUBSTEPS, Iw = D.wheelInertia, kp = D.kp, ki = D.ki;
     let energy = 0;
-    this.Fx.fill(0); this.Fy.fill(0); this.slip.fill(0);
+    this.Fx.fill(0); this.Fy.fill(0); this.slip.fill(0); this.heatW.fill(0);
     for (let ss = 0; ss < SUBSTEPS; ss++) {
       for (let i = 0; i < NW; i++) {
         const sw = this.soil[i]!;
@@ -207,7 +211,14 @@ export class RoverDyn {
         this.Fx[i] = this.Fx[i]! + sw.Fx / SUBSTEPS; this.Fy[i] = this.Fy[i]! + sw.Fy / SUBSTEPS;
         this.slip[i] = this.slip[i]! + sw.slip / SUBSTEPS;
         const HR = sw.H * R;
-        if (DRIVEN[i]) {
+        const ws = this.wheelState[i]!;
+        if (ws === 2) {
+          // seized wheel end: locked, it drags through the soil
+          let tb = -(Iw * om) / h + HR;
+          tb = Math.max(-D.brakeTorque, Math.min(D.brakeTorque, tb));
+          om += (h * (tb - HR)) / Iw;
+          this.torque[i] = 0; this.brakeTq[i] = tb; this.integ[i] = 0;
+        } else if (DRIVEN[i] && ws === 0) {
           let tau = 0, tb = 0;
           if (this.holding) {
             tb = -(Iw * om) / h + HR;
@@ -222,14 +233,17 @@ export class RoverDyn {
             const motoring = tau * om >= 0;
             const env = motoring ? D.peakTorque * Math.min(1, Math.max(0, (W0 - Math.abs(om)) / (0.5 * W0))) : D.peakTorque;
             const trac = this.W[i]! > 1 ? D.tractionMargin * D.tractionMu * this.W[i]! * R : 60;
-            const lim = Math.min(env, trac);
+            const lim = Math.min(env, trac) * this.torqueScale[i]!;
             if (tau > lim || tau < -lim) { tau = tau > 0 ? lim : -lim; wn = om + (h * (tau - HR)) / Iw; } else this.integ[i] = this.integ[i]! + e * h;
             om = wn;
             const pm = tau * om;
-            energy += (pm >= 0 ? pm / D.efficiency : pm * D.regenEff) * h + D.copperK * tau * tau * h;
+            const cu = D.copperK * tau * tau;
+            energy += (pm >= 0 ? pm / D.efficiency : pm * D.regenEff) * h + cu * h;
+            this.heatW[i] = this.heatW[i]! + ((pm >= 0 ? pm * (1 / D.efficiency - 1) : -pm * (1 - D.regenEff)) + cu) / SUBSTEPS;
           }
           this.torque[i] = tau; this.brakeTq[i] = tb;
         } else {
+          if (DRIVEN[i]) { this.torque[i] = 0; this.brakeTq[i] = 0; this.integ[i] = 0; }
           const drag = D.idlerDrag * Math.tanh(om / 0.05) + D.idlerViscous * om;
           om += (h * (-HR - drag)) / Iw;
         }
@@ -244,6 +258,7 @@ export class RoverDyn {
     const out = [this.vCmdL, this.vCmdR, this.holding ? 1 : 0, ...this.link.snapshot()];
     for (let i = 0; i < NW; i++) out.push(this.omega[i]!, this.integ[i]!, this.spin[i]!, this.W[i]!, this.Fx[i]!, this.Fy[i]!, ...this.soil[i]!.snapshot());
     for (let i = 0; i < NW * 3; i++) out.push(this.t[i]!, this.s[i]!);
+    for (let i = 0; i < NW; i++) out.push(this.wheelState[i]!, this.torqueScale[i]!);
     return out;
   }
 
@@ -256,5 +271,6 @@ export class RoverDyn {
       this.soil[i]!.restore([s[k++]!, s[k++]!]);
     }
     for (let i = 0; i < NW * 3; i++) { this.t[i] = s[k++]!; this.s[i] = s[k++]!; }
+    for (let i = 0; i < NW; i++) { this.wheelState[i] = s[k++]!; this.torqueScale[i] = s[k++]!; }
   }
 }

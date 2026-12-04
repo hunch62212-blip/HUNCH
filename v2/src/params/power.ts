@@ -60,6 +60,8 @@ export const DOCK_POWER = {
   vaultRhuW: assumed(1, 'W', 'radioisotope heater unit'),
   vaultSet: assumed(cToK(5), 'K', 'vault heater set point'),
   vaultHeaterMaxW: assumed(10, 'W', 'vault heater (prototype W)'),
+  vaultHeaterGain: assumed(2, 'W/K', 'vault heater thermostat gain (V1)'),
+  nightSolarW: assumed(2, 'W', 'array output below which the dock runs its night policy (prototype W, V1)'),
   vaultSinkDay: assumed(cToK(-10), 'K', 'bermed vault sink by day'),
   vaultSinkNight: assumed(cToK(-50), 'K', 'bermed vault sink by night'),
 } as const;

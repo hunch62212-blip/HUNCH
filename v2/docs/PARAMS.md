@@ -9,7 +9,7 @@ Every number the simulator uses, with its unit, confidence and source. Values ar
 | measured | 0 |
 | cited | 125 |
 | derived | 44 |
-| assumed | 239 |
+| assumed | 285 |
 
 ## Scale and profiles (`scale`)
 
@@ -333,6 +333,8 @@ Every number the simulator uses, with its unit, confidence and source. Values ar
 | `vaultRhuW` | 1 W | assumed | engineering estimate | radioisotope heater unit |
 | `vaultSet` | 278.1 K (5 C) | assumed | engineering estimate | vault heater set point |
 | `vaultHeaterMaxW` | 10 W | assumed | engineering estimate | vault heater (prototype W) |
+| `vaultHeaterGain` | 2 W/K | assumed | engineering estimate | vault heater thermostat gain (V1) |
+| `nightSolarW` | 2 W | assumed | engineering estimate | array output below which the dock runs its night policy (prototype W, V1) |
 | `vaultSinkDay` | 263.1 K (-10 C) | assumed | engineering estimate | bermed vault sink by day |
 | `vaultSinkNight` | 223.1 K (-50 C) | assumed | engineering estimate | bermed vault sink by night |
 
@@ -374,6 +376,7 @@ Every number the simulator uses, with its unit, confidence and source. Values ar
 | `hubHot` | 393.1 K (120 C) | assumed | engineering estimate | hub over-temperature (winding derate) |
 | `lidarC` | 800 J/K | assumed | engineering estimate | LiDAR head |
 | `lidarHeaterW` | 15 W | assumed | engineering estimate | LiDAR survival heater |
+| `lidarRadArea` | 0.08 m^2 | assumed | engineering estimate | LiDAR head radiating area (housing, emittance as the radiators) |
 | `lidarMin` | 233.1 K (-40 C) | cited | Ouster OS1 rev7 datasheet | operating minimum |
 | `initT` | 288.1 K (15 C) | assumed | engineering estimate | initial node temperature |
 | `solarAbsorb` | 0.15 - | assumed | engineering estimate | OSR radiator solar absorptance |
@@ -390,6 +393,8 @@ Every number the simulator uses, with its unit, confidence and source. Values ar
 | `lossTimeout` | 10 s | assumed | engineering estimate | link lost this long in operator mode -> safe stop |
 | `queueMax` | 32 - | assumed | engineering estimate | queued commands kept while the link is down |
 | `heartbeat` | 0.25 s | cited | CLAUDE.md prototype directives | prototype link watchdog: drive killed after 250 ms without heartbeat |
+| `mastHeight` | 5.2 m | assumed | engineering estimate | rover antenna height above the ground |
+| `losStep` | 2.5 m | assumed | engineering estimate | terrain sampling step of the line-of-sight test |
 | `heartbeatPeriod` | 0.05 s | assumed | engineering estimate | heartbeat send period (20 Hz) |
 
 ## Sensors (`sensors`)
@@ -471,6 +476,57 @@ Every number the simulator uses, with its unit, confidence and source. Values ar
 | `stabilityHold` | 5 s | assumed | engineering estimate | hold after lift: watch tip margin and pin loads |
 | `approachYawGain` | 1.2 1/s | assumed | engineering estimate | line-up heading gain |
 | `approachLatGain` | 0.6 1/m | assumed | engineering estimate | line-up cross-track gain (rad per m) |
+
+## Scout robot (SCOUT-1) (`scout`)
+
+| name | value | confidence | source | note |
+|---|---|---|---|---|
+| `length` | 1.05 m | assumed | engineering estimate | SCOUT-1 track length (V1 scout.js) |
+| `width` | 0.88 m | assumed | engineering estimate | SCOUT-1 width (V1) |
+| `height` | 0.8 m | assumed | engineering estimate | SCOUT-1 height (V1) |
+| `mass` | 24 kg | assumed | engineering estimate | SCOUT-1 mass (V1) |
+| `vMax` | 3.6 m/s (12.96 km/h) | assumed | engineering estimate | SCOUT-1 top speed (V1) |
+| `accel` | 0.8 m/s^2 | assumed | engineering estimate | SCOUT-1 acceleration |
+| `yawRate` | 1.2 rad/s (68.75 deg/s) | assumed | engineering estimate | SCOUT-1 pivot rate |
+| `stepMax` | 0.13 m | assumed | engineering estimate | largest rock step the tracks climb (V1) |
+| `slopeMax` | 0.4363 rad (25 deg) | assumed | engineering estimate | steepest slope the scout drives (V1) |
+| `lidarRange` | 14 m | assumed | engineering estimate | scout LiDAR mapping range (V1) |
+| `lead` | 70 m | assumed | engineering estimate | distance the scout runs ahead along the route (V1) |
+| `separation` | 22 m | assumed | engineering estimate | minimum distance kept from the rover (V1) |
+| `batteryWh` | 1500 Wh | assumed | engineering estimate | scout pack |
+| `driveW` | 260 W | assumed | engineering estimate | scout traction power at top speed |
+| `hotelW` | 45 W | assumed | engineering estimate | scout avionics, LiDAR and radio |
+| `parkedW` | 12 W | assumed | engineering estimate | scout parked: radio and avionics asleep |
+| `probe` | 2 m | assumed | engineering estimate | look-ahead distance of the scout hazard check |
+| `scanHz` | 1 Hz | assumed | engineering estimate | scout hazard map update rate |
+| `avoid` | 7 m | assumed | engineering estimate | clearance the scout keeps from the rover centre when it passes |
+
+## Arm kit (ACM handling) (`arm`)
+
+| name | value | confidence | source | note |
+|---|---|---|---|---|
+| `shoulderX` | 1.2 m | assumed | engineering estimate | arm tower position, body x (mass item arm_L / arm_R) |
+| `shoulderY` | 4.8 m | assumed | engineering estimate | shoulder height above the ground at ride height (mass item arm_L / arm_R) |
+| `shoulderZ` | 1.43 m | assumed | engineering estimate | arm tower half spacing, body z |
+| `link1` | 2.2 m | assumed | engineering estimate | upper arm; V1 200 mm x K = 1.63 m cannot reach an ACM in front of the full-scale deck |
+| `link2` | 2.2 m | assumed | engineering estimate | forearm (as link1) |
+| `hookDrop` | 0.4 m | assumed | engineering estimate | hook below the wrist (V1 ~50 mm x K) |
+| `deckX` | -1 m | assumed | engineering estimate | body x of the ACM centre when placed on the deck |
+| `deckY` | 4.5 m | assumed | engineering estimate | deck top above the ground (deck underside + thickness) |
+| `jointRate` | 0.12 rad/s (6.875 deg/s) | assumed | engineering estimate | joint slew rate |
+| `rated` | 3000 kg | assumed | engineering estimate | ACM rated mass for the two-arm lift |
+| `overload` | 1.15 - | assumed | engineering estimate | load-cell trip as a multiple of the rated weight (V1) |
+| `standoff` | 0.25 m | assumed | engineering estimate | park standoff from the rover front to the ACM face (V1) |
+| `latTol` | 0.057 m | assumed | engineering estimate | lateral grasp tolerance (V1 7 mm x K) |
+| `yawTol` | 0.05236 rad (3 deg) | assumed | engineering estimate | yaw grasp tolerance (V1) |
+| `alongTol` | 0.33 m | assumed | engineering estimate | along-track grasp tolerance (V1 40 mm x K) |
+| `retries` | 2 - | assumed | engineering estimate | grasp retries before the pickup aborts (V1) |
+| `seatTimeout` | 57 s | assumed | engineering estimate | deck seat timeout (V1 20 s x sqrt K) |
+| `latchS` | 4 s | assumed | engineering estimate | deck latch drive time |
+| `seatTilt` | 0.08727 rad (5 deg) | assumed | engineering estimate | deck tilt beyond which the ACM will not seat on its locators |
+| `clearance` | 0.3 m | assumed | engineering estimate | ACM base clearance over the deck edge while it is carried |
+| `powerW` | 2400 W | assumed | engineering estimate | both arms slewing |
+| `holdW` | 300 W | assumed | engineering estimate | brakes and electronics while the arms hold a load |
 
 ## Cargo (`cargo`)
 

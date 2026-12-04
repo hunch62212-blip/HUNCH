@@ -21,6 +21,8 @@ export const CARGO_TYPES: Readonly<Record<string, CargoType>> = {
     width: 2.44, height: 2.59, mass: 5900, color: 0xe8e8e2 }),
   acm: ct({ id: 'acm', label: 'ACM arm-handled cargo module', shape: 'acm', handling: 'arm', length: 1.469, radius: 0.6, width: 1.958,
     height: 1.142, mass: 2400, color: 0x8fa3b8 }),
+  acmHeavy: ct({ id: 'acmHeavy', label: 'ACM loaded past its rating (arm overload demo)', shape: 'acm', handling: 'arm', length: 1.469, radius: 0.6,
+    width: 1.958, height: 1.142, mass: 3600, color: 0xb88f8f }),
 };
 
 export const CARGO_PARAMS = {

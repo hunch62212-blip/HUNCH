@@ -36,6 +36,7 @@ Rover without arm kit: **5000 kg**, CoM (0.004, 2.511, -0.008) m, inertia Ixx/Iy
 | 20-ft ISO container in ring-adapter sled | 8500 | 13500 |
 | 36 x 4-ft cargo pods on a 20-ft rack, sled | 5900 | 10900 |
 | ACM arm-handled cargo module | 2400 | 7400 |
+| ACM loaded past its rating (arm overload demo) | 3600 | 8600 |
 
 ## Power modes (full scale, estimates; the sim ledger measures the real values)
 

@@ -2,7 +2,7 @@
 
 # Assumptions register
 
-239 values have no source yet. Each is an engineering estimate or a tuning value; replace it with a measured or cited value when one exists (then change its confidence in src/params).
+285 values have no source yet. Each is an engineering estimate or a tuning value; replace it with a measured or cited value when one exists (then change its confidence in src/params).
 
 ## Moon
 
@@ -217,6 +217,8 @@
 | `vaultRhuW` | 1 W | radioisotope heater unit |
 | `vaultSet` | 278.1 K (5 C) | vault heater set point |
 | `vaultHeaterMaxW` | 10 W | vault heater (prototype W) |
+| `vaultHeaterGain` | 2 W/K | vault heater thermostat gain (V1) |
+| `nightSolarW` | 2 W | array output below which the dock runs its night policy (prototype W, V1) |
 | `vaultSinkDay` | 263.1 K (-10 C) | bermed vault sink by day |
 | `vaultSinkNight` | 223.1 K (-50 C) | bermed vault sink by night |
 
@@ -254,6 +256,7 @@
 | `hubHot` | 393.1 K (120 C) | hub over-temperature (winding derate) |
 | `lidarC` | 800 J/K | LiDAR head |
 | `lidarHeaterW` | 15 W | LiDAR survival heater |
+| `lidarRadArea` | 0.08 m^2 | LiDAR head radiating area (housing, emittance as the radiators) |
 | `initT` | 288.1 K (15 C) | initial node temperature |
 | `solarAbsorb` | 0.15 - | OSR radiator solar absorptance |
 
@@ -267,6 +270,8 @@
 | `losCheckHz` | 2 Hz | line-of-sight evaluation rate |
 | `lossTimeout` | 10 s | link lost this long in operator mode -> safe stop |
 | `queueMax` | 32 - | queued commands kept while the link is down |
+| `mastHeight` | 5.2 m | rover antenna height above the ground |
+| `losStep` | 2.5 m | terrain sampling step of the line-of-sight test |
 | `heartbeatPeriod` | 0.05 s | heartbeat send period (20 Hz) |
 
 ## Sensors
@@ -318,6 +323,57 @@
 | `stabilityHold` | 5 s | hold after lift: watch tip margin and pin loads |
 | `approachYawGain` | 1.2 1/s | line-up heading gain |
 | `approachLatGain` | 0.6 1/m | line-up cross-track gain (rad per m) |
+
+## Scout robot (SCOUT-1)
+
+| name | value | why / note |
+|---|---|---|
+| `length` | 1.05 m | SCOUT-1 track length (V1 scout.js) |
+| `width` | 0.88 m | SCOUT-1 width (V1) |
+| `height` | 0.8 m | SCOUT-1 height (V1) |
+| `mass` | 24 kg | SCOUT-1 mass (V1) |
+| `vMax` | 3.6 m/s (12.96 km/h) | SCOUT-1 top speed (V1) |
+| `accel` | 0.8 m/s^2 | SCOUT-1 acceleration |
+| `yawRate` | 1.2 rad/s (68.75 deg/s) | SCOUT-1 pivot rate |
+| `stepMax` | 0.13 m | largest rock step the tracks climb (V1) |
+| `slopeMax` | 0.4363 rad (25 deg) | steepest slope the scout drives (V1) |
+| `lidarRange` | 14 m | scout LiDAR mapping range (V1) |
+| `lead` | 70 m | distance the scout runs ahead along the route (V1) |
+| `separation` | 22 m | minimum distance kept from the rover (V1) |
+| `batteryWh` | 1500 Wh | scout pack |
+| `driveW` | 260 W | scout traction power at top speed |
+| `hotelW` | 45 W | scout avionics, LiDAR and radio |
+| `parkedW` | 12 W | scout parked: radio and avionics asleep |
+| `probe` | 2 m | look-ahead distance of the scout hazard check |
+| `scanHz` | 1 Hz | scout hazard map update rate |
+| `avoid` | 7 m | clearance the scout keeps from the rover centre when it passes |
+
+## Arm kit (ACM handling)
+
+| name | value | why / note |
+|---|---|---|
+| `shoulderX` | 1.2 m | arm tower position, body x (mass item arm_L / arm_R) |
+| `shoulderY` | 4.8 m | shoulder height above the ground at ride height (mass item arm_L / arm_R) |
+| `shoulderZ` | 1.43 m | arm tower half spacing, body z |
+| `link1` | 2.2 m | upper arm; V1 200 mm x K = 1.63 m cannot reach an ACM in front of the full-scale deck |
+| `link2` | 2.2 m | forearm (as link1) |
+| `hookDrop` | 0.4 m | hook below the wrist (V1 ~50 mm x K) |
+| `deckX` | -1 m | body x of the ACM centre when placed on the deck |
+| `deckY` | 4.5 m | deck top above the ground (deck underside + thickness) |
+| `jointRate` | 0.12 rad/s (6.875 deg/s) | joint slew rate |
+| `rated` | 3000 kg | ACM rated mass for the two-arm lift |
+| `overload` | 1.15 - | load-cell trip as a multiple of the rated weight (V1) |
+| `standoff` | 0.25 m | park standoff from the rover front to the ACM face (V1) |
+| `latTol` | 0.057 m | lateral grasp tolerance (V1 7 mm x K) |
+| `yawTol` | 0.05236 rad (3 deg) | yaw grasp tolerance (V1) |
+| `alongTol` | 0.33 m | along-track grasp tolerance (V1 40 mm x K) |
+| `retries` | 2 - | grasp retries before the pickup aborts (V1) |
+| `seatTimeout` | 57 s | deck seat timeout (V1 20 s x sqrt K) |
+| `latchS` | 4 s | deck latch drive time |
+| `seatTilt` | 0.08727 rad (5 deg) | deck tilt beyond which the ACM will not seat on its locators |
+| `clearance` | 0.3 m | ACM base clearance over the deck edge while it is carried |
+| `powerW` | 2400 W | both arms slewing |
+| `holdW` | 300 W | brakes and electronics while the arms hold a load |
 
 ## Cargo
 
