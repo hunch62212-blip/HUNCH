@@ -89,6 +89,8 @@ export const PORT = {
   bellowsK: assumed(31000, 'N/m', 'bellows stiffness (V1)'),
   bellowsC: assumed(20000, 'N s/m', 'bellows damping (V1)'),
   captureGap: assumed(0.036, 'm', 'latches fire at this bellows compression (V1)'),
+  captureLat: assumed(0.05, 'm', 'guide-collar capture window, lateral and vertical, at the module tip'),
+  captureYaw: assumed(2 * DEG, 'rad', 'guide-collar capture window, yaw'),
   latchS: assumed(2.0, 's', 'hard-capture latch drive time'),
   leakCheckS: assumed(30, 's', 'vestibule leak check'),
   hatchS: assumed(12, 's', 'hatch open time'),

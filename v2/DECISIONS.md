@@ -58,3 +58,14 @@ Open decisions from the rebuild brief, each with the choice made and one line on
 
 ## AI copilot
 - **Optional; the API key is entered by the user at run time and kept only in the browser's session storage.** The key is never in the repository or the build.
+
+## Executive and missions (phase 4)
+- **Arcs, never pivots.** Pivoting a 5-20 t skid-steer in regolith stalls (lateral scrub beats the drive moment at wheelbase/track 1.02); the planner fillets corners at 6 m empty / 18 m loaded and the yaw loop never asks for a tighter arc.
+- **Three habitat ports, collar at the end of the vestibule.** Each module has its own port; the collar stands 2.4 m proud of the face so a module corner cannot touch the wall before the bellows.
+- **Fiducials for the last metres, map and dead reckoning elsewhere.** Cargo, port and dock carry fiducials; LiDAR scan-match corrects drift between targets but is paused while a fiducial track is fresh (two corrections fought each other).
+- **Missions are data.** A mission is a task list; targets are named (next cargo, free port, dock) and resolved when the task starts, so a program snapshot is plain JSON and replays are exact.
+- **Operator commands go through the link.** 2.6 s delay and a re-check of the preconditions on arrival; the E-stop has its own radio and latches within its latency.
+- **Macro-steps only when nothing can happen.** 60 s steps with the physics frozen, only asleep on the dock (or stranded), standing, with no command in flight; the choice depends on sim state only, so replay and warp agree. A test compares macro and fine steps.
+- **Real sun by default, demo sun for the judge.** The real 708 h day/night is the default; the 900 s demo cycle shows a night in minutes.
+- **Stability first in the speed governor.** Slow before small rocks, low-passed tip margin, and never command more than 0.4 m/s below ground speed: each came from a capsize or airtime seen in 1/6 g with the high loaded CG.
+- **Berth by the module tip.** The capture window is at the tip, 3-6 m ahead of the rover centre, so the berth controller steers the tip point onto the port axis; centre-point pursuit let the yaw swing the tip by a decimetre.

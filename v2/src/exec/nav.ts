@@ -1,0 +1,434 @@
+// Navigation: the rover's hazard map, the A* planner, pure pursuit on paths and lines, the skid-steer mixer, the speed
+// governor and the fiducial target filter. Everything here works in the onboard estimate frame: hazards, targets and
+// paths are stored where the rover believes they are, so estimate drift moves them together and only the relative
+// measurements (LiDAR, fiducials) correct it.
+import { clamp, wrapPi } from '../core/vec.ts';
+import type { Rng } from '../core/rng.ts';
+import { CARGO_TYPES } from '../params/cargo.ts';
+import { MI } from '../params/mission.ts';
+import { SN } from '../params/sensors.ts';
+import { D, G } from '../params/vehicle.ts';
+import { W } from '../params/world.ts';
+import type { DriveCmd } from '../physics/rover.ts';
+import type { Ground, Site, XZ } from '../physics/terrain.ts';
+
+export const HAZ_CAP = 2048;
+
+/** World (truth) <-> estimate frame transform from the true pose and the onboard estimate of it. */
+export class Frame {
+  tx = 0; tz = 0; tyaw = 0; ex = 0; ez = 0; eyaw = 0;
+  set(tx: number, tz: number, tyaw: number, ex: number, ez: number, eyaw: number): void {
+    this.tx = tx; this.tz = tz; this.tyaw = tyaw; this.ex = ex; this.ez = ez; this.eyaw = eyaw;
+  }
+  /** truth -> estimate */
+  toEst(x: number, z: number, out: XZ): XZ {
+    const d = this.eyaw - this.tyaw, c = Math.cos(d), s = Math.sin(d);
+    const dx = x - this.tx, dz = z - this.tz;
+    // rotation by +d about +Y in the XZ plane (yaw positive turns +x toward -z)
+    out.x = this.ex + dx * c + dz * s; out.z = this.ez - dx * s + dz * c;
+    return out;
+  }
+  yawToEst(yaw: number): number { return wrapPi(yaw + this.eyaw - this.tyaw); }
+}
+
+/** Obstacle footprints the planner and line approaches keep clear of, in the estimate frame. */
+export interface Box { x: number; z: number; yaw: number; hl: number; hw: number }
+
+/** LiDAR hazard ring and the seen grid. */
+/** 'nothing there' distance (finite so snapshots stay JSON-safe) */
+const NONE = 1e9;
+
+export class HazardMap {
+  readonly h = new Float64Array(HAZ_CAP * 3); n = 0; private next = 0;
+  readonly cell = MI.plannerCell; readonly cells: number; readonly half: number;
+  readonly seen: Uint8Array;
+  private readonly buf = new Float64Array(4 * 512);
+  private readonly p: XZ = { x: 0, z: 0 };
+  /** hazards added since the last planner check */
+  fresh = 0;
+  /** distance ahead (m) of the nearest rock in the wheel corridor that is too small to avoid but too big to hit fast */
+  rough = NONE;
+
+  constructor(half = (W.n - 1) * W.spacing / 2) {
+    this.half = half; this.cells = Math.ceil((2 * half) / this.cell);
+    this.seen = new Uint8Array(this.cells * this.cells);
+  }
+
+  add(x: number, z: number, r: number): void {
+    for (let i = 0; i < this.n; i++) {
+      const o = 3 * i, dx = this.h[o]! - x, dz = this.h[o + 2]! - z;
+      if (dx * dx + dz * dz < 0.25) return; // already known
+    }
+    const o = 3 * this.next;
+    this.h[o] = x; this.h[o + 1] = r; this.h[o + 2] = z;
+    this.next = (this.next + 1) % HAZ_CAP; this.n = Math.min(HAZ_CAP, this.n + 1); this.fresh++;
+  }
+
+  private markSeen(x: number, z: number, range: number): void {
+    const c = this.cell, r = Math.ceil(range / c), cx = Math.floor((x + this.half) / c), cz = Math.floor((z + this.half) / c);
+    for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) {
+      if (i * i + j * j > r * r) continue;
+      const a = cx + i, b = cz + j;
+      if (a >= 0 && b >= 0 && a < this.cells && b < this.cells) this.seen[b * this.cells + a] = 1;
+    }
+  }
+
+  isSeen(x: number, z: number): boolean {
+    const a = Math.floor((x + this.half) / this.cell), b = Math.floor((z + this.half) / this.cell);
+    return a >= 0 && b >= 0 && a < this.cells && b < this.cells && this.seen[b * this.cells + a] === 1;
+  }
+
+  /** One LiDAR scan from the true pose: rocks proud of the ground by more than climbMax become hazards. */
+  scan(g: Ground, f: Frame, rangeScale: number): void {
+    const range = MI.hazardRange * rangeScale;
+    if (range <= 0) return;
+    const k = g.rocksNear(f.tx, f.tz, range, this.buf), b = this.buf;
+    const c = Math.cos(f.tyaw), sn = Math.sin(f.tyaw), corridor = G.halfTrack + 1;
+    this.rough = NONE;
+    for (let i = 0; i < k; i++) {
+      const o = 4 * i, x = b[o]!, y = b[o + 1]!, z = b[o + 2]!, r = b[o + 3]!;
+      const proud = y + r - g.heightAt(x, z);
+      if (proud > MI.roughProud) {
+        const dx = x - f.tx, dz = z - f.tz, a = dx * c - dz * sn, l = -(dx * sn + dz * c);
+        if (a > -2 && Math.abs(l) < corridor + r) this.rough = Math.min(this.rough, Math.max(0, a - r));
+      }
+      if (proud <= D.climbMax) continue;
+      f.toEst(x, z, this.p);
+      this.add(this.p.x, this.p.z, r);
+    }
+    f.toEst(f.tx, f.tz, this.p);
+    this.markSeen(this.p.x, this.p.z, range);
+  }
+
+  clear(): void { this.n = 0; this.next = 0; this.fresh = 0; this.rough = NONE; this.seen.fill(0); }
+
+  snapshot(): number[] { return [this.n, this.next, this.fresh, this.rough, ...this.h.subarray(0, 3 * this.n)]; }
+  restore(a: readonly number[], seen?: Uint8Array): void {
+    this.n = a[0]!; this.next = a[1]!; this.fresh = a[2]!; this.rough = a[3]!;
+    for (let i = 0; i < 3 * this.n; i++) this.h[i] = a[4 + i]!;
+    if (seen) this.seen.set(seen);
+  }
+}
+
+/** Binary min-heap of (cost, id) for A*. */
+class Heap {
+  private c = new Float64Array(1024); private id = new Int32Array(1024); n = 0;
+  push(cost: number, id: number): void {
+    if (this.n === this.c.length) {
+      const c = new Float64Array(this.n * 2); c.set(this.c); this.c = c;
+      const d = new Int32Array(this.n * 2); d.set(this.id); this.id = d;
+    }
+    let i = this.n++;
+    while (i > 0) {
+      const p = (i - 1) >> 1;
+      if (this.c[p]! <= cost) break;
+      this.c[i] = this.c[p]!; this.id[i] = this.id[p]!; i = p;
+    }
+    this.c[i] = cost; this.id[i] = id;
+  }
+  pop(): number {
+    const top = this.id[0]!, cost = this.c[--this.n]!, id = this.id[this.n]!;
+    let i = 0;
+    for (;;) {
+      let m = 2 * i + 1;
+      if (m >= this.n) break;
+      if (m + 1 < this.n && this.c[m + 1]! < this.c[m]!) m++;
+      if (this.c[m]! >= cost) break;
+      this.c[i] = this.c[m]!; this.id[i] = this.id[m]!; i = m;
+    }
+    this.c[i] = cost; this.id[i] = id;
+    return top;
+  }
+}
+
+export interface PlanInput {
+  sx: number; sz: number; gx: number; gz: number;
+  loaded: boolean;
+  hazards: HazardMap;
+  boxes: readonly Box[];
+  /** slope of the ground at a point (rad), in the estimate frame; null = flat */
+  slope: ((x: number, z: number) => number) | null;
+}
+
+export interface PlanResult { ok: boolean; path: number[]; reason: string; cost: number }
+
+const SQ2 = Math.SQRT2;
+
+/** 8-connected A* on a cost grid around the start and goal, then string-pulled to a sparse waypoint list. */
+export function planPath(p: PlanInput): PlanResult {
+  const c = MI.plannerCell, m = MI.plannerMargin, infl = p.loaded ? MI.inflateLoaded : MI.inflateEmpty;
+  const half = p.hazards.half - 10;
+  const x0 = clamp(Math.min(p.sx, p.gx) - m, -half, half), x1 = clamp(Math.max(p.sx, p.gx) + m, -half, half);
+  const z0 = clamp(Math.min(p.sz, p.gz) - m, -half, half), z1 = clamp(Math.max(p.sz, p.gz) + m, -half, half);
+  const nx = Math.max(2, Math.ceil((x1 - x0) / c) + 1), nz = Math.max(2, Math.ceil((z1 - z0) / c) + 1), N = nx * nz;
+  const cost = new Float32Array(N); // 0 = blocked, else cell cost multiplier
+  const maxS = p.loaded ? MI.maxSlopeLoaded : MI.maxSlope;
+  for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
+    const x = x0 + i * c, z = z0 + j * c;
+    let k = 1;
+    if (p.slope) {
+      const s = p.slope(x, z);
+      if (s > maxS) { cost[j * nx + i] = 0; continue; }
+      k += MI.slopeCost * (s / maxS) ** 2;
+    }
+    if (!p.hazards.isSeen(x, z)) k += MI.unknownCost;
+    cost[j * nx + i] = k;
+  }
+  const block = (cx: number, cz: number, r: number): void => {
+    const rr = r + infl, a0 = Math.max(0, Math.floor((cx - rr - x0) / c)), a1 = Math.min(nx - 1, Math.ceil((cx + rr - x0) / c));
+    const b0 = Math.max(0, Math.floor((cz - rr - z0) / c)), b1 = Math.min(nz - 1, Math.ceil((cz + rr - z0) / c));
+    for (let j = b0; j <= b1; j++) for (let i = a0; i <= a1; i++) {
+      const dx = x0 + i * c - cx, dz = z0 + j * c - cz;
+      if (dx * dx + dz * dz <= rr * rr) cost[j * nx + i] = 0;
+    }
+  };
+  const H = p.hazards.h;
+  for (let k = 0; k < p.hazards.n; k++) block(H[3 * k]!, H[3 * k + 2]!, H[3 * k + 1]!);
+  for (const b of p.boxes) {
+    const ux = Math.cos(b.yaw), uz = -Math.sin(b.yaw), hl = b.hl + infl, hw = b.hw + infl, R = Math.hypot(hl, hw);
+    const a0 = Math.max(0, Math.floor((b.x - R - x0) / c)), a1 = Math.min(nx - 1, Math.ceil((b.x + R - x0) / c));
+    const b0 = Math.max(0, Math.floor((b.z - R - z0) / c)), b1 = Math.min(nz - 1, Math.ceil((b.z + R - z0) / c));
+    for (let j = b0; j <= b1; j++) for (let i = a0; i <= a1; i++) {
+      const dx = x0 + i * c - b.x, dz = z0 + j * c - b.z;
+      if (Math.abs(dx * ux + dz * uz) <= hl && Math.abs(-dx * uz + dz * ux) <= hw) cost[j * nx + i] = 0;
+    }
+  }
+  const cell = (x: number, z: number): number => clamp(Math.round((z - z0) / c), 0, nz - 1) * nx + clamp(Math.round((x - x0) / c), 0, nx - 1);
+  const s = cell(p.sx, p.sz), g = cell(p.gx, p.gz);
+  // the rover's own cell and the goal are always enterable (it is standing there / was asked to go there)
+  for (const id of [s, g]) {
+    const i0 = id % nx, j0 = (id / nx) | 0;
+    for (let j = Math.max(0, j0 - 1); j <= Math.min(nz - 1, j0 + 1); j++) for (let i = Math.max(0, i0 - 1); i <= Math.min(nx - 1, i0 + 1); i++) {
+      if (cost[j * nx + i] === 0) cost[j * nx + i] = 1;
+    }
+  }
+  const gS = new Float32Array(N).fill(Infinity), from = new Int32Array(N).fill(-1), closed = new Uint8Array(N);
+  const gi = g % nx, gj = (g / nx) | 0;
+  const hfun = (id: number): number => {
+    const dx = Math.abs((id % nx) - gi), dz = Math.abs(((id / nx) | 0) - gj);
+    return (Math.max(dx, dz) + (SQ2 - 1) * Math.min(dx, dz)) * c;
+  };
+  const heap = new Heap();
+  gS[s] = 0; heap.push(hfun(s), s);
+  let found = false;
+  while (heap.n > 0) {
+    const u = heap.pop();
+    if (closed[u]) continue;
+    closed[u] = 1;
+    if (u === g) { found = true; break; }
+    const ui = u % nx, uj = (u / nx) | 0, cu = cost[u]!;
+    for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
+      if (!di && !dj) continue;
+      const i = ui + di, j = uj + dj;
+      if (i < 0 || j < 0 || i >= nx || j >= nz) continue;
+      const v = j * nx + i, cv = cost[v]!;
+      if (cv === 0 || closed[v]) continue;
+      if (di && dj && (cost[uj * nx + i] === 0 || cost[j * nx + ui] === 0)) continue; // no corner cutting
+      const ng = gS[u]! + (di && dj ? SQ2 : 1) * c * 0.5 * (cu + cv);
+      if (ng < gS[v]!) { gS[v] = ng; from[v] = u; heap.push(ng + hfun(v), v); }
+    }
+  }
+  if (!found) return { ok: false, path: [], reason: 'no path: the goal is enclosed by hazards, slopes or structures', cost: Infinity };
+  const cells: number[] = [];
+  for (let u = g; u >= 0; u = from[u]!) cells.push(u);
+  cells.reverse();
+  // string pulling: keep a waypoint only where the straight line to the next kept one would cross a blocked cell
+  const free = (a: number, b: number): boolean => {
+    const ai = a % nx, aj = (a / nx) | 0, bi = b % nx, bj = (b / nx) | 0;
+    const steps = Math.max(Math.abs(bi - ai), Math.abs(bj - aj)) * 2;
+    for (let k = 1; k < steps; k++) {
+      const i = Math.round(ai + ((bi - ai) * k) / steps), j = Math.round(aj + ((bj - aj) * k) / steps);
+      if (cost[j * nx + i] === 0 || cost[j * nx + i]! > 1.5 * Math.min(cost[a]!, cost[b]!) + 0.5) return false;
+    }
+    return true;
+  };
+  const path: number[] = [p.sx, p.sz];
+  let a = 0;
+  while (a < cells.length - 1) {
+    let b = cells.length - 1;
+    while (b > a + 1 && !free(cells[a]!, cells[b]!)) b--;
+    if (b < cells.length - 1) path.push(x0 + (cells[b]! % nx) * c, z0 + ((cells[b]! / nx) | 0) * c);
+    a = b;
+  }
+  path.push(p.gx, p.gz);
+  return { ok: true, path, reason: '', cost: gS[g]! };
+}
+
+/** Does a hazard sit on the remaining path (within the inflation radius)? */
+export function pathBlocked(path: readonly number[], from: number, hz: HazardMap, loaded: boolean): boolean {
+  const infl = (loaded ? MI.inflateLoaded : MI.inflateEmpty) * 0.8;
+  for (let k = 0; k < hz.n; k++) {
+    const hx = hz.h[3 * k]!, hr = hz.h[3 * k + 1]!, hzz = hz.h[3 * k + 2]!;
+    for (let i = Math.max(0, from); i + 3 < path.length; i += 2) {
+      const ax = path[i]!, az = path[i + 1]!, bx = path[i + 2]!, bz = path[i + 3]!;
+      const dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz;
+      const u = L2 > 0 ? clamp(((hx - ax) * dx + (hzz - az) * dz) / L2, 0, 1) : 0;
+      const ex = ax + u * dx - hx, ez = az + u * dz - hzz;
+      if (ex * ex + ez * ez < (hr + infl) ** 2) return true;
+    }
+  }
+  return false;
+}
+
+/** Point in the rover body frame: forward a, left b. */
+export function rel(x: number, z: number, yaw: number, px: number, pz: number, out: { a: number; b: number }): { a: number; b: number } {
+  const dx = px - x, dz = pz - z, c = Math.cos(yaw), s = Math.sin(yaw);
+  out.a = dx * c - dz * s; out.b = -(dx * s + dz * c);
+  return out;
+}
+
+/**
+ * Pure-pursuit curvature (1/m, + left) to a point at forward a, left b. A point abeam or behind gets the tightest turn
+ * toward its side (the caller clamps it to the turn radius): plain pursuit would drive straight on, away from it.
+ */
+export const pursuit = (a: number, b: number): number =>
+  a <= Math.abs(b) * 0.2 ? (b >= 0 ? 1e3 : -1e3) : (2 * b) / Math.max(1e-6, a * a + b * b);
+
+export interface Follow { kappa: number; remain: number; i: number; cte: number }
+
+/**
+ * Pure pursuit on a polyline (x, z pairs). `i` is the index of the segment the rover is on; the lookahead point is
+ * found along the path from the rover's projection. Returns the curvature, the distance left and the segment.
+ */
+export function followPath(path: readonly number[], i: number, x: number, z: number, yaw: number, look: number, out: Follow, tmp: { a: number; b: number }): Follow {
+  const nSeg = path.length / 2 - 1;
+  // advance the segment while the rover has passed its end
+  let seg = Math.min(i, nSeg - 1), u = 0, cte = 0;
+  for (;;) {
+    const ax = path[2 * seg]!, az = path[2 * seg + 1]!, bx = path[2 * seg + 2]!, bz = path[2 * seg + 3]!;
+    const dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz;
+    u = L2 > 0 ? ((x - ax) * dx + (z - az) * dz) / L2 : 1;
+    cte = L2 > 0 ? ((x - ax) * dz - (z - az) * dx) / Math.sqrt(L2) : 0;
+    if (u < 1 || seg >= nSeg - 1) break;
+    seg++;
+  }
+  u = clamp(u, 0, 1);
+  // walk `look` metres from the projection
+  let px = 0, pz = 0, left = look, k = seg, t = u, remain = 0;
+  for (; k < nSeg; k++, t = 0) {
+    const ax = path[2 * k]!, az = path[2 * k + 1]!, bx = path[2 * k + 2]!, bz = path[2 * k + 3]!;
+    const L = Math.hypot(bx - ax, bz - az), rest = L * (1 - t);
+    if (rest >= left) { const f = t + left / Math.max(L, 1e-9); px = ax + (bx - ax) * f; pz = az + (bz - az) * f; left = 0; break; }
+    left -= rest;
+  }
+  if (left > 0) { px = path[path.length - 2]!; pz = path[path.length - 1]!; }
+  for (let q = seg; q < nSeg; q++) {
+    const ax = path[2 * q]!, az = path[2 * q + 1]!, bx = path[2 * q + 2]!, bz = path[2 * q + 3]!;
+    remain += Math.hypot(bx - ax, bz - az) * (q === seg ? 1 - u : 1);
+  }
+  rel(x, z, yaw, px, pz, tmp);
+  out.kappa = pursuit(tmp.a, tmp.b); out.remain = remain; out.i = seg; out.cte = cte;
+  return out;
+}
+
+/** Line tracking state: a directed line (origin, unit direction) and the rover's coordinates along it. */
+export interface Line { ox: number; oz: number; ux: number; uz: number }
+
+export interface LineErr { s: number; lat: number; dyaw: number; kappa: number }
+
+/**
+ * Pure pursuit on a straight line, forward (dir +1) or reversing (dir -1) along it. lat is the rover's offset to the
+ * left of the line, dyaw its heading relative to the line direction, s its position along the line.
+ */
+export function followLine(ln: Line, x: number, z: number, yaw: number, dir: number, look: number, out: LineErr, tmp: { a: number; b: number }): LineErr {
+  const dx = x - ln.ox, dz = z - ln.oz;
+  out.s = dx * ln.ux + dz * ln.uz;
+  // left normal of (ux, uz) is (uz, -ux)
+  out.lat = dx * ln.uz - dz * ln.ux;
+  const lineYaw = Math.atan2(-ln.uz, ln.ux);
+  out.dyaw = wrapPi(yaw - lineYaw);
+  const s1 = out.s + dir * look, px = ln.ox + ln.ux * s1, pz = ln.oz + ln.uz * s1;
+  const ty = dir >= 0 ? yaw : yaw + Math.PI;
+  rel(x, z, ty, px, pz, tmp);
+  out.kappa = pursuit(tmp.a, tmp.b);
+  return out;
+}
+
+/** Yaw-rate loop and skid-steer mixer. */
+export class Mixer {
+  integ = 0;
+  reset(): void { this.integ = 0; }
+  /** Wheel setpoints for forward speed v and yaw rate w given the measured gyro rate. */
+  mix(v: number, w: number, gyro: number, dt: number, vmax: number, accel: number, out: DriveCmd, kMax = 1 / MI.minTurnRadius): DriveCmd {
+    const err = w - gyro;
+    // conditional integration (anti-windup): the loaded rover's yaw rate lags the command by seconds, so only trim
+    // the small steady error, never the transient
+    if (Math.abs(v) > 0.02 && Math.abs(err) < 0.02) this.integ = clamp(this.integ + MI.yawKi * err * dt, -0.05, 0.05);
+    else this.integ *= 0.98;
+    let wc = w + MI.yawKp * err + this.integ;
+    // the yaw loop must not ask for a tighter arc than the rover can drive: a lagging yaw rate would otherwise push the
+    // differential toward a pivot, which stalls in the soil
+    if (Math.abs(v) > 0.05) { const m = Math.abs(v) * kMax; wc = clamp(wc, -m, m); }
+    const dlt = (wc * 2 * G.halfTrack) / MI.yawGain;
+    let vL = v - dlt / 2, vR = v + dlt / 2;
+    const m = Math.max(Math.abs(vL), Math.abs(vR));
+    if (m > vmax && m > 0) { vL *= vmax / m; vR *= vmax / m; }
+    out.vL = vL; out.vR = vR; out.accel = accel; out.brake = false; out.estop = false;
+    return out;
+  }
+}
+
+/** Speed governor: the lowest of every limit that applies. */
+export function governSpeed(o: { task: number; fxLimit: number; fxFactor: number; loaded: boolean; kappa: number; tip: number; remain: number; decel: number; rough?: number }): number {
+  let v = Math.min(o.task, o.fxLimit, (o.loaded ? D.speedLoaded : D.speedEmpty) * o.fxFactor);
+  const aLat = o.loaded ? D.accelLatLoaded : D.accelLat;
+  if (Math.abs(o.kappa) > 1e-6) v = Math.min(v, Math.sqrt(aLat / Math.abs(o.kappa)));
+  // tip-margin factor: full speed above twice the floor, crawl at the floor
+  const fl = MI.minTipMargin;
+  if (o.tip < 2 * fl) v = Math.min(v, Math.max(0.1, (o.tip - fl) / fl) * v);
+  if (Number.isFinite(o.remain)) v = Math.min(v, Math.sqrt(2 * o.decel * Math.max(0, o.remain)));
+  // rough ground: slow to roughSpeed before a small rock (in 1/6 g a fast wheel strike throws the rover into the air)
+  if (o.rough !== undefined && o.rough < NONE) v = Math.min(v, Math.sqrt(MI.roughSpeed ** 2 + 2 * MI.roughDecel * Math.max(0, o.rough - 2)));
+  return Math.max(0, v);
+}
+
+/**
+ * Fiducial target filter. A target (cargo pad, port collar, dock pad) carries fiducials; the camera measures the true
+ * relative pose plus noise growing with range. The filter keeps the target pose in the estimate frame (est pose +
+ * measured relative pose), low-passed.
+ */
+export class TargetFilter {
+  x = 0; z = 0; yaw = 0; valid = false; age = Infinity; range = Infinity; seen = 0;
+  private next = 0;
+  private readonly p: XZ = { x: 0, z: 0 };
+
+  /** Start from the map pose (estimate frame). */
+  init(x: number, z: number, yaw: number): void {
+    this.x = x; this.z = z; this.yaw = yaw; this.valid = false; this.age = Infinity; this.seen = 0; this.next = 0;
+  }
+
+  /** One tick: the true target pose (world) and the frame; measurements at fiducialHz within range when the camera works. */
+  step(t: number, dt: number, f: Frame, tx: number, tz: number, tyaw: number, camOk: boolean, scale: number, rng: Rng): void {
+    this.age += dt;
+    const range = Math.hypot(tx - f.tx, tz - f.tz);
+    this.range = range;
+    if (t < this.next) return;
+    this.next = t + 1 / MI.fiducialHz;
+    if (!camOk || range > SN.fiducialRange) return;
+    const sig = (SN.fiducialSigma0 + SN.fiducialSigmaPerM * range) * scale;
+    f.toEst(tx + sig * rng.normal(), tz + sig * rng.normal(), this.p);
+    const my = f.yawToEst(tyaw) + SN.fiducialYawSigma * scale * rng.normal();
+    const k = this.seen === 0 ? 1 : Math.min(1, (1 / MI.fiducialHz) / MI.fiducialTau);
+    this.x += (this.p.x - this.x) * k; this.z += (this.p.z - this.z) * k;
+    this.yaw = wrapPi(this.yaw + wrapPi(my - this.yaw) * k);
+    this.valid = true; this.age = 0; this.seen++;
+  }
+
+  snapshot(): number[] { return [this.x, this.z, this.yaw, +this.valid, this.age, this.range, this.seen, this.next]; }
+  restore(a: readonly number[]): void {
+    this.x = a[0]!; this.z = a[1]!; this.yaw = a[2]!; this.valid = !!a[3]; this.age = a[4]!; this.range = a[5]!; this.seen = a[6]!; this.next = a[7]!;
+  }
+}
+
+/** Planner obstacles from the surveyed site map and the cargo the rover knows about (map coordinates). */
+export function siteBoxes(site: Site, cargo: readonly { type: string; x: number; z: number; yaw: number; phase: string }[], out: Box[]): Box[] {
+  out.length = 0;
+  out.push({ x: site.hab.x, z: site.hab.z, yaw: site.heading, hl: W.habDepth / 2, hw: W.habWidth / 2 });
+  for (const m of site.dockMasts) out.push({ x: m.x, z: m.z, yaw: 0, hl: 0.6, hw: 0.6 });
+  for (const c of cargo) {
+    if (c.phase !== 'ground' && c.phase !== 'berthed') continue;
+    const T = CARGO_TYPES[c.type]!;
+    out.push({ x: c.x, z: c.z, yaw: c.yaw, hl: T.length / 2, hw: T.width / 2 });
+  }
+  return out;
+}

@@ -30,4 +30,4 @@ The rover parks on the power dock; the dock bank carries it through the 354 h ni
 The hub is declutched and the rover drives on three driven wheels with a yaw-rate integral, at half speed (fault mc).
 
 **How many values are guesses?**
-285 of 454; all listed in ASSUMPTIONS.md.
+315 of 484; all listed in ASSUMPTIONS.md.

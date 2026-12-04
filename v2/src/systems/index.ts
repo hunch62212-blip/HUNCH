@@ -17,6 +17,7 @@ import type { Site, XZ } from '../physics/terrain.ts';
 import { Arm } from './arm.ts';
 import { Comms } from './comms.ts';
 import { PowerDock } from './dock.ts';
+import { Ports } from './port.ts';
 import { Health } from './health.ts';
 import { LD, PowerSystem } from './power.ts';
 import { Scout } from './scout.ts';
@@ -47,6 +48,7 @@ export class Systems<C> {
   readonly sensors: Sensors;
   readonly scout: Scout;
   readonly arm: Arm;
+  readonly ports: Ports;
   readonly input: SystemsInput = { sleep: false, lidarOn: true, cameraOn: true, scoutGoal: null };
   /** operator commands the link delivered this tick; E-stops that arrived (local radio or watchdog) */
   readonly delivered: C[] = [];
@@ -71,6 +73,7 @@ export class Systems<C> {
     this.sensors = new Sensors(streams.get('sensors'));
     this.scout = new Scout();
     this.arm = new Arm(bus);
+    this.ports = new Ports(site, bus);
     const p = phys.pose;
     this.sensors.fix(p.x, p.z, p.yaw);
     this.liftS = phys.lift.s;
@@ -143,12 +146,13 @@ export class Systems<C> {
     this.sensors.step(t, dt, pose, rover, sun.day);
     this.scout.step(t, dt, g, pose, inp.scoutGoal);
     this.arm.step(dt, phys, stopped);
+    this.ports.step(dt, phys);
   }
 
   snapshot(): SystemsSnapshot {
     return {
       health: this.health.snapshot(), comms: this.comms.snapshot(), power: this.power.snapshot(), dock: this.dock.snapshot(),
-      thermal: this.thermal.snapshot(), sensors: this.sensors.snapshot(), scout: this.scout.snapshot(), arm: this.arm.snapshot(),
+      thermal: this.thermal.snapshot(), sensors: this.sensors.snapshot(), scout: this.scout.snapshot(), arm: this.arm.snapshot(), ports: this.ports.snapshot(),
       misc: [this.estops, this.dockOffset, this.liftW, this.liftS, +this.input.sleep, +this.input.lidarOn, +this.input.cameraOn],
       scoutGoal: this.input.scoutGoal ? { ...this.input.scoutGoal } : null, delivered: this.delivered.slice() as unknown[],
     };
@@ -156,7 +160,7 @@ export class Systems<C> {
 
   restore(s: SystemsSnapshot): void {
     this.health.restore(s.health); this.comms.restore(s.comms as ReturnType<Comms<C>['snapshot']>); this.power.restore(s.power);
-    this.dock.restore(s.dock); this.thermal.restore(s.thermal); this.sensors.restore(s.sensors); this.scout.restore(s.scout); this.arm.restore(s.arm);
+    this.dock.restore(s.dock); this.thermal.restore(s.thermal); this.sensors.restore(s.sensors); this.scout.restore(s.scout); this.arm.restore(s.arm); this.ports.restore(s.ports);
     const m = s.misc;
     this.estops = m[0]!; this.dockOffset = m[1]!; this.liftW = m[2]!; this.liftS = m[3]!;
     this.input.sleep = !!m[4]; this.input.lidarOn = !!m[5]; this.input.cameraOn = !!m[6];
@@ -166,11 +170,12 @@ export class Systems<C> {
 
   hash(h: Hasher = new Hasher()): Hasher {
     return h.arr(this.power.snapshot()).arr(this.thermal.snapshot()).arr(this.dock.snapshot()).arr(this.health.snapshot())
-      .arr(this.sensors.snapshot()).arr(this.scout.snapshot()).arr(this.arm.snapshot()).arr(this.comms.snapshot().s);
+      .arr(this.sensors.snapshot()).arr(this.scout.snapshot())
+      .arr(this.arm.snapshot()).arr(this.ports.snapshot()).arr(this.comms.snapshot().s);
   }
 }
 
 export interface SystemsSnapshot {
   health: number[]; comms: ReturnType<Comms<unknown>['snapshot']>; power: number[]; dock: number[]; thermal: number[]; sensors: number[];
-  scout: number[]; arm: number[]; misc: number[]; scoutGoal: XZ | null; delivered: unknown[];
+  scout: number[]; arm: number[]; ports: number[]; misc: number[]; scoutGoal: XZ | null; delivered: unknown[];
 }

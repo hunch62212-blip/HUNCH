@@ -22,6 +22,7 @@ export const WORLD = {
   habWidth: assumed(26, 'm', 'supply building width along l'),
   habHeight: assumed(9, 'm', 'supply building height'),
   portStandoff: cited(40, 'm', 'V1 autonomy.js (M4 ends 40 m off the port)'),
+  portSpacing: assumed(8, 'm', 'lateral spacing of the three berthing ports on the habitat face (V1 had three ports)'),
   dockT: assumed(-24, 'm', 'power dock pad, habitat frame t'),
   dockL: assumed(62, 'm', 'power dock pad, habitat frame l'),
   dockArrayOffset: assumed(11, 'm', 'array masts sit +-this along l from the dock pad'),

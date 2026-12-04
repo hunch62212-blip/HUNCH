@@ -2,7 +2,7 @@
 
 # Assumptions register
 
-285 values have no source yet. Each is an engineering estimate or a tuning value; replace it with a measured or cited value when one exists (then change its confidence in src/params).
+315 values have no source yet. Each is an engineering estimate or a tuning value; replace it with a measured or cited value when one exists (then change its confidence in src/params).
 
 ## Moon
 
@@ -51,6 +51,7 @@
 | `habDepth` | 16 m | supply building depth along t |
 | `habWidth` | 26 m | supply building width along l |
 | `habHeight` | 9 m | supply building height |
+| `portSpacing` | 8 m | lateral spacing of the three berthing ports on the habitat face (V1 had three ports) |
 | `dockT` | -24 m | power dock pad, habitat frame t |
 | `dockL` | 62 m | power dock pad, habitat frame l |
 | `dockArrayOffset` | 11 m | array masts sit +-this along l from the dock pad |
@@ -136,6 +137,8 @@
 | `bellowsK` | 31000 N/m | bellows stiffness (V1) |
 | `bellowsC` | 20000 N s/m | bellows damping (V1) |
 | `captureGap` | 0.036 m | latches fire at this bellows compression (V1) |
+| `captureLat` | 0.05 m | guide-collar capture window, lateral and vertical, at the module tip |
+| `captureYaw` | 0.03491 rad (2 deg) | guide-collar capture window, yaw |
 | `latchS` | 2 s | hard-capture latch drive time |
 | `leakCheckS` | 30 s | vestibule leak check |
 | `hatchS` | 12 s | hatch open time |
@@ -303,20 +306,47 @@
 | name | value | why / note |
 |---|---|---|
 | `cycleLimit` | 15000 s (4.166 h) | M6 full logistics cycle time bound (V1 logistics test) |
+| `turnSpeed` | 0.25 m/s (0.9 km/h) | speed on the tightest arc (leg time allowance for the initial swing) |
 | `minTipMargin` | 0.2094 rad (12 deg) | force-angle stability floor; speed governor holds above it |
+| `roughProud` | 0.15 m | rocks proud of the ground by more than this in the wheel corridor slow the rover (smaller ones are ignored) |
+| `roughSpeed` | 1.5 m/s (5.4 km/h) | speed over a rock below climbMax: a 5 m/s wheel strike in 1/6 g throws the rover into the air |
+| `roughDecel` | 0.6 m/s^2 | braking used to reach roughSpeed before a rough rock |
+| `tipTau` | 1 s | low-pass on the tip margin the speed governor uses |
+| `decelLead` | 0.4 m/s (1.44 km/h) | speed command never more than this below the ground speed (the ramp does the rest) |
+| `lookaheadLoadedK` | 1.6 - | lookahead factor when loaded: the 20 t rover yaws slowly, a short lookahead weaves |
 | `crawlSpeed` | 0.3 m/s (1.08 km/h) | crawl speed near cargo and port |
 | `creepSpeed` | 0.1 m/s (0.36 km/h) | straddle creep over the module |
 | `lineUpStandoff` | 9 m | line-up point behind the cargo end |
 | `lineUpLatTol` | 0.04 m | line-up lateral tolerance (capture window 0.08 m) |
 | `lineUpYawTol` | 0.01571 rad (0.9 deg) | line-up yaw tolerance (capture window 2.1 deg) |
 | `goalTol` | 1.5 m | navigation goal radius |
-| `plannerCell` | 1 m | A* grid cell |
-| `plannerRadius` | 400 cells | A* window half-size around start/goal |
+| `plannerCell` | 4 m | A* grid cell on the orbital elevation map |
+| `plannerMargin` | 150 m | A* window margin around the start-goal box |
+| `replanAhead` | 80 m | replan when a new hazard lands on the path within this distance |
+| `stuckTime` | 30 s | no progress for this long = stuck: back up and replan |
+| `backupDist` | 6 m | reverse distance before a replan or a line-up retry |
+| `manualTimeout` | 1 s | operator drive commands expire after this long (the rover stops) |
+| `minTurnRadius` | 6 m | tightest arc: pivoting in place stalls (lateral scrub vs drive moment at wheelbase/track 1.02) |
+| `yawGain` | 0.6 - | skid-steer yaw rate / geometric (vR - vL) / track, measured on flat regolith |
+| `preLineUp` | 30 m | straight run along the cargo or port axis before the line-up point |
+| `portTrimS` | 0.1 m | lift travel at which the carried module axis is at port height (trim +-0.1 m) |
+| `hazardRange` | 40 m | LiDAR range at which a rock taller than climbMax is reliably resolved (32 beams, ~1.3 deg spacing) |
+| `fiducialHz` | 10 Hz | fiducial pose measurement rate (camera) |
+| `macroStep` | 60 s | sim step while parked asleep (physics frozen, systems integrate any dt) |
+| `lineLookahead` | 5 m | pure-pursuit lookahead on line-up, straddle, berth and park lines |
+| `scanMatchRange` | 80 m | LiDAR scan-match localisation against surveyed structures (habitat, dock masts, pad cargo) within this range |
+| `scanMatchSigma` | 0.1 m | scan-match position sigma (1 Hz fix) |
+| `scanMatchYawSigma` | 0.003491 rad (0.2 deg) | scan-match heading sigma |
+| `yawKp` | 0.8 - | yaw-rate loop proportional gain on (commanded - gyro) |
+| `yawKi` | 0.4 1/s | yaw-rate loop integral gain |
+| `fiducialTau` | 0.5 s | low-pass time constant on fiducial pose measurements |
 | `maxSlope` | 0.2618 rad (15 deg) | planner slope limit, empty |
 | `maxSlopeLoaded` | 0.1745 rad (10 deg) | planner slope limit, loaded |
 | `slopeCost` | 6 - | cost weight on slope / maxSlope |
 | `unknownCost` | 0.4 - | extra cost of unmapped cells |
 | `dockApproachSpeed` | 0.08 m/s (0.288 km/h) | final approach into the bellows |
+| `contactStallS` | 10 s | standing on the bellows this long without capture counts as a miss |
+| `dockFinalGap` | 0.5 m | slow to the final approach speed this far from the bellows (a long 0.08 m/s crawl lets skid creep walk the tip sideways) |
 | `parkTol` | 0.4 m | power dock park tolerance |
 | `nightParkMinSoc` | 0.25 - | rover SoC floor over the 354 h night on the dock |
 | `sunsetMargin` | 7200 s (2 h) | start the return to the dock this long before sunset |

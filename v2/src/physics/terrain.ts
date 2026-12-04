@@ -2,6 +2,7 @@
 // habitat port, power dock, relay). Deterministic from the seed; generated once in the sim worker and shared with
 // the renderer, so physics and graphics see the same ground.
 import { TG, W } from '../params/world.ts';
+import { P as PT } from '../params/vehicle.ts';
 import { SOIL } from '../params/env.ts';
 import { Rng } from '../core/rng.ts';
 import { clamp, smoothstep } from '../core/vec.ts';
@@ -26,6 +27,8 @@ export interface Ground {
 export interface Site {
   readonly t: XZ; readonly l: XZ; readonly heading: number;
   readonly pad: XZ; readonly hab: XZ; readonly port: XZ; readonly portApproach: XZ;
+  /** berthing ports on the habitat face in delivery order (outer ports first) and their approach points */
+  readonly ports: readonly XZ[]; readonly portApproaches: readonly XZ[];
   readonly dock: XZ; readonly dockMasts: readonly [XZ, XZ]; readonly relay: XZ;
   readonly cargo: readonly XZ[]; readonly staging: XZ; readonly start: XZ;
   readonly flat: readonly FlatZone[];
@@ -40,13 +43,15 @@ export function siteLayout(heightRaw: (x: number, z: number) => number): Site {
   const at = (o: XZ, dt: number, dl: number): XZ => ({ x: o.x + t.x * dt + l.x * dl, z: o.z + t.z * dt + l.z * dl });
   const pad = at({ x: 0, z: 0 }, -W.routeLen / 2, 0);
   const hab = at({ x: 0, z: 0 }, W.routeLen / 2, 0);
-  const port = at(hab, -W.habDepth / 2, 0);
+  const port = at(hab, -W.habDepth / 2 - PT.vestibuleLen, 0); // collar at the end of the vestibule, proud of the face
   const dock = at(hab, W.dockT, W.dockL);
   const cargoRow = at(pad, W.cargoT, 0);
   const zone = (id: string, p: XZ, r: number): FlatZone => ({ id, x: p.x, z: p.z, r, h: heightRaw(p.x, p.z) });
   return {
     t, l, heading: yawOf(t.x, t.z), pad, hab, port,
     portApproach: at(port, -W.portStandoff, 0),
+    ports: [-1, 1, 0].map((s) => at(port, 0, s * W.portSpacing)),
+    portApproaches: [-1, 1, 0].map((s) => at(port, -W.portStandoff, s * W.portSpacing)),
     dock, dockMasts: [at(dock, 0, W.dockArrayOffset), at(dock, 0, -W.dockArrayOffset)],
     relay: at(hab, 0, W.relayL),
     cargo: [-1, 0, 1].map((s) => at(cargoRow, 0, s * W.cargoSpacing)),

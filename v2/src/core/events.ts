@@ -8,6 +8,7 @@ export interface SimEvents {
   command: { name: string; source: string; accepted: boolean; reason: string };
   fault: { id: string; instance: string; active: boolean; severity: Severity; text: string };
   capture: { cargo: string; kind: 'contact' | 'pins' | 'lifted' | 'lowered' | 'released' | 'miss'; detail: string };
+  berth: { port: number; cargo: string; kind: 'contact' | 'captured' | 'miss' | 'latched' | 'leak-ok' | 'hatch-open' | 'berthed' | 'force-limit'; detail: string };
   dock: { kind: 'contact' | 'latched' | 'charging' | 'released' | 'bank-low'; detail: string };
   mission: { id: string; kind: 'start' | 'done' | 'abort' | 'refused'; reason: string };
   estop: { latched: boolean; source: string };

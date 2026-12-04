@@ -9,7 +9,7 @@ Every number the simulator uses, with its unit, confidence and source. Values ar
 | measured | 0 |
 | cited | 125 |
 | derived | 44 |
-| assumed | 285 |
+| assumed | 315 |
 
 ## Scale and profiles (`scale`)
 
@@ -98,6 +98,7 @@ Every number the simulator uses, with its unit, confidence and source. Values ar
 | `habWidth` | 26 m | assumed | engineering estimate | supply building width along l |
 | `habHeight` | 9 m | assumed | engineering estimate | supply building height |
 | `portStandoff` | 40 m | cited | V1 autonomy.js (M4 ends 40 m off the port) |  |
+| `portSpacing` | 8 m | assumed | engineering estimate | lateral spacing of the three berthing ports on the habitat face (V1 had three ports) |
 | `dockT` | -24 m | assumed | engineering estimate | power dock pad, habitat frame t |
 | `dockL` | 62 m | assumed | engineering estimate | power dock pad, habitat frame l |
 | `dockArrayOffset` | 11 m | assumed | engineering estimate | array masts sit +-this along l from the dock pad |
@@ -230,6 +231,8 @@ Every number the simulator uses, with its unit, confidence and source. Values ar
 | `bellowsK` | 31000 N/m | assumed | engineering estimate | bellows stiffness (V1) |
 | `bellowsC` | 20000 N s/m | assumed | engineering estimate | bellows damping (V1) |
 | `captureGap` | 0.036 m | assumed | engineering estimate | latches fire at this bellows compression (V1) |
+| `captureLat` | 0.05 m | assumed | engineering estimate | guide-collar capture window, lateral and vertical, at the module tip |
+| `captureYaw` | 0.03491 rad (2 deg) | assumed | engineering estimate | guide-collar capture window, yaw |
 | `latchS` | 2 s | assumed | engineering estimate | hard-capture latch drive time |
 | `leakCheckS` | 30 s | assumed | engineering estimate | vestibule leak check |
 | `hatchS` | 12 s | assumed | engineering estimate | hatch open time |
@@ -440,6 +443,7 @@ Every number the simulator uses, with its unit, confidence and source. Values ar
 | `selfParkSoc` | 0.95 - | cited | V1 autonomy.js:2280 | M6 parks once charged to this SoC |
 | `cycleLimit` | 15000 s (4.166 h) | assumed | engineering estimate | M6 full logistics cycle time bound (V1 logistics test) |
 | `legTimeFactor` | 1.6 - | cited | V1 autonomy.js:1489 | leg limit = dist / v x factor + legTimeAdd |
+| `turnSpeed` | 0.25 m/s (0.9 km/h) | assumed | engineering estimate | speed on the tightest arc (leg time allowance for the initial swing) |
 | `legTimeAdd` | 20 s | cited | V1 autonomy.js:1489 |  |
 | `legRetries` | 2 - | cited | AEGIS-V1 src/sim/config.js | recover-and-retry attempts per leg before asking the operator |
 | `pivotTimeout` | 150 s | cited | V1 autonomy.js:622 |  |
@@ -448,6 +452,12 @@ Every number the simulator uses, with its unit, confidence and source. Values ar
 | `inflateEmpty` | 2.9 m | cited | AEGIS-V1 src/sim/config.js | planner hard obstacle inflation, empty |
 | `inflateLoaded` | 6.5 m | cited | AEGIS-V1 src/sim/config.js | planner hard obstacle inflation, loaded (12.2 m module) |
 | `lookaheadMin` | 10 m | cited | AEGIS-V1 src/sim/config.js |  |
+| `roughProud` | 0.15 m | assumed | engineering estimate | rocks proud of the ground by more than this in the wheel corridor slow the rover (smaller ones are ignored) |
+| `roughSpeed` | 1.5 m/s (5.4 km/h) | assumed | engineering estimate | speed over a rock below climbMax: a 5 m/s wheel strike in 1/6 g throws the rover into the air |
+| `roughDecel` | 0.6 m/s^2 | assumed | engineering estimate | braking used to reach roughSpeed before a rough rock |
+| `tipTau` | 1 s | assumed | engineering estimate | low-pass on the tip margin the speed governor uses |
+| `decelLead` | 0.4 m/s (1.44 km/h) | assumed | engineering estimate | speed command never more than this below the ground speed (the ramp does the rest) |
+| `lookaheadLoadedK` | 1.6 - | assumed | engineering estimate | lookahead factor when loaded: the 20 t rover yaws slowly, a short lookahead weaves |
 | `lookaheadSpeedS` | 3.5 s | cited | AEGIS-V1 src/sim/config.js | lookahead = max(min, v x this) |
 | `headingDeadband` | 0.05236 rad (3 deg) | cited | AEGIS-V1 src/sim/config.js |  |
 | `maxYawAccel` | 0.1 rad/s^2 | cited | AEGIS-V1 src/sim/config.js | navigation yaw command slew |
@@ -462,13 +472,33 @@ Every number the simulator uses, with its unit, confidence and source. Values ar
 | `lineUpLatTol` | 0.04 m | assumed | engineering estimate | line-up lateral tolerance (capture window 0.08 m) |
 | `lineUpYawTol` | 0.01571 rad (0.9 deg) | assumed | engineering estimate | line-up yaw tolerance (capture window 2.1 deg) |
 | `goalTol` | 1.5 m | assumed | engineering estimate | navigation goal radius |
-| `plannerCell` | 1 m | assumed | engineering estimate | A* grid cell |
-| `plannerRadius` | 400 cells | assumed | engineering estimate | A* window half-size around start/goal |
+| `plannerCell` | 4 m | assumed | engineering estimate | A* grid cell on the orbital elevation map |
+| `plannerMargin` | 150 m | assumed | engineering estimate | A* window margin around the start-goal box |
+| `replanAhead` | 80 m | assumed | engineering estimate | replan when a new hazard lands on the path within this distance |
+| `stuckTime` | 30 s | assumed | engineering estimate | no progress for this long = stuck: back up and replan |
+| `backupDist` | 6 m | assumed | engineering estimate | reverse distance before a replan or a line-up retry |
+| `manualTimeout` | 1 s | assumed | engineering estimate | operator drive commands expire after this long (the rover stops) |
+| `minTurnRadius` | 6 m | assumed | engineering estimate | tightest arc: pivoting in place stalls (lateral scrub vs drive moment at wheelbase/track 1.02) |
+| `yawGain` | 0.6 - | assumed | engineering estimate | skid-steer yaw rate / geometric (vR - vL) / track, measured on flat regolith |
+| `preLineUp` | 30 m | assumed | engineering estimate | straight run along the cargo or port axis before the line-up point |
+| `portTrimS` | 0.1 m | assumed | engineering estimate | lift travel at which the carried module axis is at port height (trim +-0.1 m) |
+| `hazardRange` | 40 m | assumed | engineering estimate | LiDAR range at which a rock taller than climbMax is reliably resolved (32 beams, ~1.3 deg spacing) |
+| `fiducialHz` | 10 Hz | assumed | engineering estimate | fiducial pose measurement rate (camera) |
+| `macroStep` | 60 s | assumed | engineering estimate | sim step while parked asleep (physics frozen, systems integrate any dt) |
+| `lineLookahead` | 5 m | assumed | engineering estimate | pure-pursuit lookahead on line-up, straddle, berth and park lines |
+| `scanMatchRange` | 80 m | assumed | engineering estimate | LiDAR scan-match localisation against surveyed structures (habitat, dock masts, pad cargo) within this range |
+| `scanMatchSigma` | 0.1 m | assumed | engineering estimate | scan-match position sigma (1 Hz fix) |
+| `scanMatchYawSigma` | 0.003491 rad (0.2 deg) | assumed | engineering estimate | scan-match heading sigma |
+| `yawKp` | 0.8 - | assumed | engineering estimate | yaw-rate loop proportional gain on (commanded - gyro) |
+| `yawKi` | 0.4 1/s | assumed | engineering estimate | yaw-rate loop integral gain |
+| `fiducialTau` | 0.5 s | assumed | engineering estimate | low-pass time constant on fiducial pose measurements |
 | `maxSlope` | 0.2618 rad (15 deg) | assumed | engineering estimate | planner slope limit, empty |
 | `maxSlopeLoaded` | 0.1745 rad (10 deg) | assumed | engineering estimate | planner slope limit, loaded |
 | `slopeCost` | 6 - | assumed | engineering estimate | cost weight on slope / maxSlope |
 | `unknownCost` | 0.4 - | assumed | engineering estimate | extra cost of unmapped cells |
 | `dockApproachSpeed` | 0.08 m/s (0.288 km/h) | assumed | engineering estimate | final approach into the bellows |
+| `contactStallS` | 10 s | assumed | engineering estimate | standing on the bellows this long without capture counts as a miss |
+| `dockFinalGap` | 0.5 m | assumed | engineering estimate | slow to the final approach speed this far from the bellows (a long 0.08 m/s crawl lets skid creep walk the tip sideways) |
 | `dockContactLimit` | 3000 N | cited | V1 autonomy.js:2016 | abort if contact force exceeds this |
 | `parkTol` | 0.4 m | assumed | engineering estimate | power dock park tolerance |
 | `nightParkMinSoc` | 0.25 - | assumed | engineering estimate | rover SoC floor over the 354 h night on the dock |

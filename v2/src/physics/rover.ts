@@ -259,6 +259,9 @@ export class RoverDyn {
     for (let i = 0; i < NW; i++) out.push(this.omega[i]!, this.integ[i]!, this.spin[i]!, this.W[i]!, this.Fx[i]!, this.Fy[i]!, ...this.soil[i]!.snapshot());
     for (let i = 0; i < NW * 3; i++) out.push(this.t[i]!, this.s[i]!);
     for (let i = 0; i < NW; i++) out.push(this.wheelState[i]!, this.torqueScale[i]!);
+    // last-tick outputs the systems read before the next physics step (power, thermal, sensors)
+    out.push(this.elecW, +this.estopped, this.speed);
+    for (const a of this.outputs()) for (let i = 0; i < a.length; i++) out.push(a[i]!);
     return out;
   }
 
@@ -272,5 +275,11 @@ export class RoverDyn {
     }
     for (let i = 0; i < NW * 3; i++) { this.t[i] = s[k++]!; this.s[i] = s[k++]!; }
     for (let i = 0; i < NW; i++) { this.wheelState[i] = s[k++]!; this.torqueScale[i] = s[k++]!; }
+    this.elecW = s[k++]!; this.estopped = s[k++] === 1; this.speed = s[k++]!;
+    for (const a of this.outputs()) for (let i = 0; i < a.length; i++) a[i] = s[k++]!;
+  }
+
+  private outputs(): (Float64Array | Uint8Array)[] {
+    return [this.torque, this.brakeTq, this.slip, this.sink, this.onRock, this.vx, this.vy, this.heatW, this.ax, this.wc, this.cp, this.n];
   }
 }

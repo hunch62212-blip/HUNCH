@@ -55,6 +55,8 @@ export interface PhysSnapshot {
   tick: number; rapier: Uint8Array; rover: number[]; lift: LiftState; cargo: CargoState[];
   patch: [number, number, number]; rocks: [string, number][]; body: number; module: number; acc: [number, number, number];
   arm: [number, number, number, number];
+  /** tip margin of the last step (computed from the filtered acceleration, not re-derivable from the pose) */
+  tip: number;
 }
 
 const PATCH_CELLS = PH.patchCells;
@@ -458,7 +460,7 @@ export class PhysicsWorld {
     return {
       tick: this.tick, rapier: this.world.takeSnapshot(), rover: this.rover.snapshot(), lift: { ...this.lift },
       cargo: this.cargo.map((c) => ({ ...c })), patch: [...this.patch], rocks: [...this.rockCols.entries()],
-      body: this.bodyH, module: this.moduleH, acc: [...this.acc], arm: [...this.armLoad],
+      body: this.bodyH, module: this.moduleH, acc: [...this.acc], arm: [...this.armLoad], tip: this.pose.tip,
     };
   }
 
@@ -481,6 +483,7 @@ export class PhysicsWorld {
     for (let i = 0; i < 4; i++) this.armLoad[i] = s.arm[i]!;
     this.updateMass(false); // the snapshot already holds the body's mass properties
     this.readPose();
+    this.pose.tip = s.tip;
   }
 
   hash(h: Hasher = new Hasher()): Hasher {
