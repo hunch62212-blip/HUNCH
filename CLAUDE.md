@@ -5,7 +5,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 # NASA HUNCH Cargo Rover Directives
 - Tech Stack: Python 3.10+ (ROS2/Pytest) & Microcontroller C++ (PlatformIO).
 - Verification: Always run unit tests with `pytest` before marking Python tasks complete.
-- Architecture: 6WD tracked skid-steer; track separation = 0.42 m; REP-105 coordinate frame.
+- Architecture: 6-wheel rocker-bogie skid steer (4 driven outer wheels, 2 idlers), same layout as the simulator; track 0.554 m (VEX CAD `tr_z` 277 mm), 4 in wheels; REP-105 coordinate frame.
 - Protocol: Frame header `0xAA 0x55`, CRC16 checksum required on all packets.
 - Fail-Safe: 250ms watchdog timer (kill PWM if heartbeat packet drops).
 
@@ -31,7 +31,7 @@ This repo is the browser simulator of the full-scale rover:
 - `Sim` owns the world and steps `Rover` (`rover.js`: wheels, suspension, tilt margin), `Autonomy` (`autonomy.js`: mission executive written as generator functions that `yield` once per tick, e.g. `*stabilityCheck()`) and `Health` (`health.js`: fault table and FDIR, covering detect, response and operator steps per fault).
 - `config.js` holds all vehicle, dock and cargo constants (`ROVER`, `DOCK`, `K` scale); other parameter files (`chargingParams.js`, `lidarParams.js`, `lunarParams.js`) are split by subsystem.
 - `commands.js` is the operator command and E-STOP path; `commsLink.js` models delay and loss of signal.
-- `firmware/motion_guard/` is a host-testable C++17 motor protection library for the prototype (stall, thermal, pivot limits). It is not the 250 ms heartbeat watchdog, which lives in the prototype firmware outside this repo. The simulator only models heartbeat faults in `health.js`.
+- `firmware/motion_guard/` is a host-testable C++17 motor protection library for the prototype (stall, thermal, pivot limits). The 250 ms heartbeat watchdog is in `firmware/v5_drive` (`drive_core.h`, `WATCHDOG_MS` in `firmware/vex_common/link.h`); the simulator models heartbeat faults in `health.js`.
 - `cad/fusion/` is Fusion 360 Python scripts driven by `params.csv`; `public/team/` is the team's static viewer assets.
 
 # Session start / end
@@ -45,10 +45,10 @@ One-line summary of every doc: `docs/INDEX.md`. Never read `CHANGES.md` whole (~
 
 This project has a knowledge graph at graphify-out/ with god nodes, community structure, and cross-file relationships.
 
-HARD RULE (non-negotiable, no exceptions, every session, every subagent, every model): Claude MUST ALWAYS use graphify (`graphify query` / `path` / `explain` / `section`, or the hosted Graphify MCP tools) for EVERY question about this codebase and its docs. Claude MUST NOT read, grep, glob or `cat` source or doc files to explore or answer questions. The only allowed raw read is the minimum lines the graph already located, or the part of a file about to be edited (the Edit tool requires it). If a graph query comes back truncated or empty, narrow the query and run it again or use `graphify update .`; do not fall back to raw reading. Copy this rule verbatim into every subagent prompt that touches code or docs.
+Rule: use graphify (`graphify query` / `path` / `explain` / `section`, or the hosted Graphify MCP tools) FIRST for questions about this codebase and its docs, instead of broad grep or cat. Raw reads are allowed for lines the graph located, for a file about to be edited, and when the graph is empty or stale (e.g. after uncommitted edits): then run `graphify update .` once, or read the minimum needed. Put this rule in subagent prompts that touch code or docs.
 
 Rules:
-- ALWAYS use the graphify graph first, for every codebase question, in every session and every subagent. Never start with grep, glob, find or reading source files. If graphify-out/graph.json is missing, run `graphify update .` to build it before exploring. The hosted graph (Graphify MCP tools: query_graph, graphify_find, graphify_callers, graphify_impact) may be used when the local graph is stale or unavailable.
+- Use the graphify graph first for codebase questions. If graphify-out/graph.json is missing, run `graphify update .` to build it. The hosted graph (Graphify MCP tools: query_graph, graphify_find, graphify_callers, graphify_impact) may be used when the local graph is stale or unavailable.
 - When graphify-out/graph.json exists, run `graphify query "<question>"` before your first grep, search or source-file read for a codebase question, and put this rule in every subagent prompt that explores code. Read raw files only for lines the graph or an earlier read already located. Use `graphify path "<A>" "<B>"` for relationships and `graphify explain "<concept>"` for focused concepts. When the answer is under a Markdown heading, `graphify section "<heading>"` prints that section's text, so the .md need not be opened. These return a scoped subgraph, usually much smaller than GRAPH_REPORT.md or raw grep output.
 - If graphify-out/wiki/index.md exists, use it for broad navigation instead of raw source browsing.
 - Read graphify-out/GRAPH_REPORT.md only for broad architecture review or when query/path/explain do not surface enough context.

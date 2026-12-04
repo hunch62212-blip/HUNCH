@@ -2,12 +2,12 @@
   "enabledPlugins": {
     "context7@claude-plugins-official": true,
     "typescript-lsp@claude-plugins-official": true,
-    "feature-dev@claude-plugins-official": true,
-    "code-simplifier@claude-plugins-official": true,
-    "frontend-design@claude-plugins-official": true,
+    "feature-dev@claude-plugins-official": false,
+    "code-simplifier@claude-plugins-official": false,
+    "frontend-design@claude-plugins-official": false,
     "commit-commands@claude-plugins-official": true,
-    "security-guidance@claude-plugins-official": true,
-    "claude-md-management@claude-plugins-official": true
+    "security-guidance@claude-plugins-official": false,
+    "claude-md-management@claude-plugins-official": false
   },
   "hooks": {
     "PreToolUse": [
@@ -16,7 +16,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "/Users/harshan/.local/bin/graphify hook-guard search",
+            "command": "/Users/nhharshan/.local/bin/graphify hook-guard search",
             "timeout": 10
           }
         ]
@@ -26,7 +26,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "/Users/harshan/.local/bin/graphify hook-guard read",
+            "command": "/Users/nhharshan/.local/bin/graphify hook-guard read",
             "timeout": 10
           }
         ]
@@ -38,11 +38,24 @@
         "hooks": [
           {
             "type": "command",
-            "command": "/Users/harshan/.local/bin/graphify hook-guard compact",
+            "command": "/Users/nhharshan/.local/bin/graphify hook-guard compact",
             "timeout": 10
           }
         ]
       }
+    ]
+  },
+  "permissions": {
+    "allow": [
+      "Bash(npm run test:quick)",
+      "Bash(npm run test:physics)",
+      "Bash(npm run test:dock)",
+      "Bash(node tests/*)",
+      "Bash(graphify *)",
+      "Bash(git status*)",
+      "Bash(git diff*)",
+      "Bash(git log*)",
+      "Bash(git worktree list)"
     ]
   }
 }

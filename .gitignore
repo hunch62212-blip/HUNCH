@@ -34,3 +34,10 @@ service-account*.json
 .aws/
 .vercel/
 .claude/settings.local.json
+__pycache__/
+*.pyc
+
+# Claude worktrees
+.claude/worktrees/
+.claude/skills-disabled/
+ai-disabled/
