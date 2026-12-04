@@ -15,6 +15,7 @@ import { CARGO_PARAMS } from './cargo.ts';
 import { MATERIALS, STRENGTH_DERIVED } from './strength.ts';
 import { PROTO_POWER, ROLLUP_DERIVED } from './rollup.ts';
 import { PROTO } from './vex.ts';
+import { PHYS } from './physics.ts';
 
 export const GROUPS: readonly GroupInfo[] = [
   { id: 'scale', title: 'Scale and profiles', group: SCALE },
@@ -29,6 +30,7 @@ export const GROUPS: readonly GroupInfo[] = [
   { id: 'lift', title: 'Belly carry lift', group: { ...LIFT, ...LIFT_DERIVED } },
   { id: 'port', title: 'Habitat port (berthing)', group: PORT },
   { id: 'mass', title: 'Mass properties', group: MASS },
+  { id: 'physics', title: 'Contact and solver model', group: PHYS },
   { id: 'battery', title: 'Battery', group: { ...BATTERY, ...POWER_DERIVED } },
   { id: 'loads', title: 'Electrical loads', group: LOADS },
   { id: 'dock', title: 'Power dock (prototype units)', group: DOCK_POWER },

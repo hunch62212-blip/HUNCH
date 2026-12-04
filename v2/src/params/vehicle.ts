@@ -56,6 +56,8 @@ export const DRIVE = {
   tyreC: assumed(3500, 'N s/m', 'hoop tyre radial damping'),
   wheelMass: assumed(90, 'kg', 'wheel + hub rotating mass'),
   wheelInertia: assumed(15, 'kg m^2', 'wheel spin inertia'),
+  copperK: assumed(4.25e-5, 'W/(N m)^2', 'hub winding loss = k tau^2 (about 3 kW per hub at peak torque)'),
+  regenEff: assumed(0.6, '-', 'share of braking power returned to the pack'),
 } as const;
 
 export const LIFT = {
@@ -74,6 +76,7 @@ export const LIFT = {
   detentHoldN: assumed(30000, 'N', 'ball-detent hold per pin before it pulls out'),
   eff: cited(0.6, '-', SRC.V1, 'electro-mechanical lift efficiency (V1 strut eff)'),
   hotelW: assumed(40, 'W', 'lift controller idle'),
+  liftK: assumed(2e6, 'N/m', 'screw + carriage stiffness: the module weight moves onto the rover over about 12 mm of travel'),
 } as const;
 
 export const PORT = {

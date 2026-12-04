@@ -2,7 +2,7 @@
 
 # Assumptions register
 
-219 values have no source yet. Each is an engineering estimate or a tuning value; replace it with a measured or cited value when one exists (then change its confidence in src/params).
+239 values have no source yet. Each is an engineering estimate or a tuning value; replace it with a measured or cited value when one exists (then change its confidence in src/params).
 
 ## Moon
 
@@ -60,6 +60,7 @@
 | `flatHab` | 60 m | graded radius around the habitat |
 | `flatDock` | 18 m | graded radius around the power dock |
 | `flatCargo` | 42 m | graded radius around the cargo row |
+| `routeClear` | 25 m | half-width of the surveyed corridor along the pad -> habitat line kept free of craters over 12 m |
 
 ## Procedural terrain
 
@@ -83,6 +84,8 @@
 | `rockBurialMax` | 0.55 - | buried fraction of the rock height, max |
 | `rimRockBoost` | 3 - | rock density multiplier on crater rims |
 | `rockCell` | 8 m | rock spatial-hash cell |
+| `microAmp` | 0.035 m | sub-grid relief added identically in the wheel contact and the terrain shader |
+| `microScale` | 2.2 m | sub-grid relief wavelength (second octave at 0.41x) |
 
 ## Vehicle geometry
 
@@ -111,6 +114,8 @@
 | `tyreC` | 3500 N s/m | hoop tyre radial damping |
 | `wheelMass` | 90 kg | wheel + hub rotating mass |
 | `wheelInertia` | 15 kg m^2 | wheel spin inertia |
+| `copperK` | 4.250e-5 W/(N m)^2 | hub winding loss = k tau^2 (about 3 kW per hub at peak torque) |
+| `regenEff` | 0.6 - | share of braking power returned to the pack |
 
 ## Belly carry lift
 
@@ -121,6 +126,7 @@
 | `screwRatingN` | 25000 N | axial rating per full-scale screw |
 | `detentHoldN` | 30000 N | ball-detent hold per pin before it pulls out |
 | `hotelW` | 40 W | lift controller idle |
+| `liftK` | 2.000e+6 N/m | screw + carriage stiffness: the module weight moves onto the rover over about 12 mm of travel |
 
 ## Habitat port (berthing)
 
@@ -139,6 +145,25 @@
 | name | value | why / note |
 |---|---|---|
 | `unsprungShare` | 0.18 - | wheel ends + links share (informational) |
+
+## Contact and solver model
+
+| name | value | why / note |
+|---|---|---|
+| `substeps` | 4 - | wheel shear / hub drive substeps per 1/120 s tick (stable for the wheel-soil spin mode) |
+| `normalFd` | 0.35 m | half-span of the finite difference that gives the ground normal under a wheel |
+| `rockShearK` | 0.006 m | shear deformation modulus of a steel tyre on rock (stiff, near Coulomb) |
+| `rockRollRes` | 0.015 - | rolling resistance coefficient on rock |
+| `jointStopK` | 1.000e+6 N m/rad | rocker and bogie end-stop stiffness |
+| `dampRateMax` | 0.5 m/s (1.8 km/h) | clamp on the penetration rate used for tyre damping (no kick on contact jumps) |
+| `linkIter` | 8 - | Newton iterations of the rocker-bogie moment balance per tick |
+| `holdSpeed` | 0.03 m/s (0.108 km/h) | auto brake hold engages below this speed with zero setpoints |
+| `patchCells` | 76 cells | Rapier heightfield patch around the rover (95 m at 1.25 m spacing) |
+| `patchRecentre` | 24 m | the patch is rebuilt when the rover is this far from its centre |
+| `rockRange` | 40 m | rocks within this range get Rapier colliders (for chassis and cargo contact) |
+| `rockMinProud` | 0.6 m | only rocks standing this far proud of the ground get colliders; wheels see all rocks |
+| `refreshTicks` | 60 ticks | patch / rock collider refresh period |
+| `accFilter` | 0.1 - | low-pass gain on the chassis acceleration used by the tip-over margin |
 
 ## Battery
 

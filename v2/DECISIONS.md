@@ -22,9 +22,15 @@ Open decisions from the rebuild brief, each with the choice made and one line on
 - **Fixed 120 Hz step, seeded RNG streams, no wall clock or `Math.random` in sim code.** Replays and golden hashes are exact; the lint and a test enforce it.
 - **Rapier for the chassis, cargo, rocks and terrain patch; the rocker-bogie linkage is a massless quasi-static mechanism solved each step (3x3 Newton on differential + two bogie angles).** Real wheel masses are 1.8 % of the vehicle; a stiff multibody chain at that mass ratio was V1's main source of jitter, while the quasi-static linkage gives exact load sharing.
 - **Wheel-soil: Bekker sinkage (n = 1 closed form) in series with the hoop tyre, compaction rolling resistance, Janosi-Hanamoto shear with a transient shear-displacement state per wheel, friction ellipse.** The transient state makes low-speed creep and breakaway behave, which the dock and pickup line-up depend on.
-- **Local Rapier heightfield patch (96 m) recentred as the rover moves; rock colliders spawned within 40 m.** The full site is 2.56 km; a full-site collider would cost memory and build time on 8 GB laptops for no gain.
+- **Local Rapier heightfield patch (95 m) recentred as the rover moves; rock colliders spawned within 40 m.** The full site is 2.56 km; a full-site collider would cost memory and build time on 8 GB laptops for no gain.
 - **Cargo on the ground is a fixed body; on capture its collider is merged into the chassis and the mass properties updated.** Avoids a 15 t body resting on a joint, the pin capture is a discrete event that replays exactly.
 - **Wheel spin and the motor PI run in 4 substeps per tick with an implicit update.** Wheel spin is the stiffest state; substeps keep it stable without raising the world rate.
+- **Wheel contact: one deepest contact per wheel against the analytic ground (15 rim samples, finite-difference normal) or a rock sphere, whichever is deeper.** Wheels see every rock; Rapier colliders exist only for rocks more than 0.6 m proud, which only the chassis and cargo can touch.
+- **Wheel forces go into Rapier as forces at the contact points, cleared each tick with `resetForces` and `resetTorques`.** `addForceAtPoint` also adds a torque that `resetForces` leaves in place; missing that made the roll mode diverge.
+- **Belly-carry load transfer is a spring (liftK 2e6 N/m) between the carriage and the pinned module; the module merges into the chassis when it carries its full weight.** The weight moves onto the wheels over about 12 mm of travel, so wheel loads, sinkage and the lift force stay continuous through pickup and set-down.
+- **Brake hold latches.** It engages on a brake command or once the setpoints are zero and the rover is slow (an E-stop ramps to zero first) and releases only on a new speed command, so the chassis pitch rebound after a stop cannot release it.
+- **The rover spawns on the plane through the ground under its four corner wheels.** No wheel starts buried on a slope.
+- **Ground rays carry a 1e-6 tilt.** Exactly vertical rays miss about 1 in 9 heightfield hits in Rapier 0.14.
 
 ## Executive and modes
 - **One explicit hierarchical state machine for missions; every state has preconditions, a timeout and an exit-to-safe.** V1's generator executive hid state; the transition log now makes every refusal and abort explainable.

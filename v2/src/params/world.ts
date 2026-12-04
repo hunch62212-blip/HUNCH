@@ -31,6 +31,7 @@ export const WORLD = {
   flatHab: assumed(60, 'm', 'graded radius around the habitat'),
   flatDock: assumed(18, 'm', 'graded radius around the power dock'),
   flatCargo: assumed(42, 'm', 'graded radius around the cargo row'),
+  routeClear: assumed(25, 'm', 'half-width of the surveyed corridor along the pad -> habitat line kept free of craters over 12 m'),
 } as const;
 
 export const TERRAIN = {
@@ -52,6 +53,8 @@ export const TERRAIN = {
   rockBurialMax: assumed(0.55, '-', 'buried fraction of the rock height, max'),
   rimRockBoost: assumed(3, '-', 'rock density multiplier on crater rims'),
   rockCell: assumed(8, 'm', 'rock spatial-hash cell'),
+  microAmp: assumed(0.035, 'm', 'sub-grid relief added identically in the wheel contact and the terrain shader'),
+  microScale: assumed(2.2, 'm', 'sub-grid relief wavelength (second octave at 0.41x)'),
 } as const;
 
 export const W = vals(WORLD);

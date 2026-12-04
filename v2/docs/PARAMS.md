@@ -9,7 +9,7 @@ Every number the simulator uses, with its unit, confidence and source. Values ar
 | measured | 0 |
 | cited | 125 |
 | derived | 44 |
-| assumed | 219 |
+| assumed | 239 |
 
 ## Scale and profiles (`scale`)
 
@@ -107,6 +107,7 @@ Every number the simulator uses, with its unit, confidence and source. Values ar
 | `flatHab` | 60 m | assumed | engineering estimate | graded radius around the habitat |
 | `flatDock` | 18 m | assumed | engineering estimate | graded radius around the power dock |
 | `flatCargo` | 42 m | assumed | engineering estimate | graded radius around the cargo row |
+| `routeClear` | 25 m | assumed | engineering estimate | half-width of the surveyed corridor along the pad -> habitat line kept free of craters over 12 m |
 | `extent` | 2559 m | derived | (n - 1) x spacing | side of the square map |
 
 ## Procedural terrain (`terrain`)
@@ -131,6 +132,8 @@ Every number the simulator uses, with its unit, confidence and source. Values ar
 | `rockBurialMax` | 0.55 - | assumed | engineering estimate | buried fraction of the rock height, max |
 | `rimRockBoost` | 3 - | assumed | engineering estimate | rock density multiplier on crater rims |
 | `rockCell` | 8 m | assumed | engineering estimate | rock spatial-hash cell |
+| `microAmp` | 0.035 m | assumed | engineering estimate | sub-grid relief added identically in the wheel contact and the terrain shader |
+| `microScale` | 2.2 m | assumed | engineering estimate | sub-grid relief wavelength (second octave at 0.41x) |
 
 ## Vehicle geometry (`geom`)
 
@@ -186,6 +189,8 @@ Every number the simulator uses, with its unit, confidence and source. Values ar
 | `tyreC` | 3500 N s/m | assumed | engineering estimate | hoop tyre radial damping |
 | `wheelMass` | 90 kg | assumed | engineering estimate | wheel + hub rotating mass |
 | `wheelInertia` | 15 kg m^2 | assumed | engineering estimate | wheel spin inertia |
+| `copperK` | 4.250e-5 W/(N m)^2 | assumed | engineering estimate | hub winding loss = k tau^2 (about 3 kW per hub at peak torque) |
+| `regenEff` | 0.6 - | assumed | engineering estimate | share of braking power returned to the pack |
 
 ## Belly carry lift (`lift`)
 
@@ -206,6 +211,7 @@ Every number the simulator uses, with its unit, confidence and source. Values ar
 | `detentHoldN` | 30000 N | assumed | engineering estimate | ball-detent hold per pin before it pulls out |
 | `eff` | 0.6 - | cited | AEGIS-V1 src/sim/config.js | electro-mechanical lift efficiency (V1 strut eff) |
 | `hotelW` | 40 W | assumed | engineering estimate | lift controller idle |
+| `liftK` | 2.000e+6 N/m | assumed | engineering estimate | screw + carriage stiffness: the module weight moves onto the rover over about 12 mm of travel |
 | `axisParked` | 1.6 m | derived | skidH + module radius |  |
 | `padTop` | 3.318 m | derived | parked module top + spine pad |  |
 | `engageTravel` | 0.682 m | derived | deckUnderY - padTop | carriage travel down to the pad (<= stroke) |
@@ -242,6 +248,25 @@ Every number the simulator uses, with its unit, confidence and source. Values ar
 | `izz` | 17730 kg m^2 | derived | boxes + parallel axis | pitch |
 | `totalWithArm` | 6280 kg | derived | sum incl. arm kit option |  |
 | `unsprungShare` | 0.18 - | assumed | engineering estimate | wheel ends + links share (informational) |
+
+## Contact and solver model (`physics`)
+
+| name | value | confidence | source | note |
+|---|---|---|---|---|
+| `substeps` | 4 - | assumed | engineering estimate | wheel shear / hub drive substeps per 1/120 s tick (stable for the wheel-soil spin mode) |
+| `normalFd` | 0.35 m | assumed | engineering estimate | half-span of the finite difference that gives the ground normal under a wheel |
+| `rockShearK` | 0.006 m | assumed | engineering estimate | shear deformation modulus of a steel tyre on rock (stiff, near Coulomb) |
+| `rockRollRes` | 0.015 - | assumed | engineering estimate | rolling resistance coefficient on rock |
+| `jointStopK` | 1.000e+6 N m/rad | assumed | engineering estimate | rocker and bogie end-stop stiffness |
+| `dampRateMax` | 0.5 m/s (1.8 km/h) | assumed | engineering estimate | clamp on the penetration rate used for tyre damping (no kick on contact jumps) |
+| `linkIter` | 8 - | assumed | engineering estimate | Newton iterations of the rocker-bogie moment balance per tick |
+| `holdSpeed` | 0.03 m/s (0.108 km/h) | assumed | engineering estimate | auto brake hold engages below this speed with zero setpoints |
+| `patchCells` | 76 cells | assumed | engineering estimate | Rapier heightfield patch around the rover (95 m at 1.25 m spacing) |
+| `patchRecentre` | 24 m | assumed | engineering estimate | the patch is rebuilt when the rover is this far from its centre |
+| `rockRange` | 40 m | assumed | engineering estimate | rocks within this range get Rapier colliders (for chassis and cargo contact) |
+| `rockMinProud` | 0.6 m | assumed | engineering estimate | only rocks standing this far proud of the ground get colliders; wheels see all rocks |
+| `refreshTicks` | 60 ticks | assumed | engineering estimate | patch / rock collider refresh period |
+| `accFilter` | 0.1 - | assumed | engineering estimate | low-pass gain on the chassis acceleration used by the tip-over margin |
 
 ## Battery (`battery`)
 

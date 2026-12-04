@@ -127,3 +127,9 @@ Added `docs/VEX_HARDWARE_PLAN.md` (Pi 4 + V5 Brain + EXP Brain role split, VEX p
 - Commands: `nightpark` (go now), `nightpark auto on|off` (default on). `nightpark` passes a natural terrain LOS like the other mission commands.
 - Sizing check: worst-case rover night load 232 W (155 survival + 37 hub heaters + 40 mechanism heaters) lasts 382 h from the dock bank's 50 % reserve, ~885 h from full (354 h night). No bank resize needed.
 - `tests/fdir.mjs` E: the rover-pack night limit now applies to the stranded contingency and is 50 % (was 25 %, set for the old 420 kWh pack). New test `night_park` (quick set).
+
+## 2026-12-04 AEGIS-V2 phase 2: vehicle physics (v2/src/physics)
+- New clean-room physics layer for V2 (V1 unchanged): Bekker/Janosi wheel-soil with tyre in series, massless rocker-bogie linkage solved by Newton each tick, hub drives with implicit PI and traction limit in 4 substeps, force-angle tip margin, Rapier chassis with a local heightfield patch and rock colliders, belly-carry lift with pin capture window, spring load transfer and module merge.
+- Contact and solver constants moved to `v2/src/params/physics.ts` (all `[ASSUMED]`, listed in v2/docs/ASSUMPTIONS.md).
+- Fixed during bring-up: wheel torques piled up across ticks (Rapier `resetForces` keeps torques; now `resetTorques` too); brake hold now latches after an E-stop; spawn follows the local slope; ground rays tilted 1e-6 to avoid heightfield misses.
+- Tests: `v2/tests/fast/physics.test.ts` (settle, drive and E-stop, skid steer, rock climb, slope tip margin, determinism with snapshot/restore, belly-carry pins/lift/release and miss).
