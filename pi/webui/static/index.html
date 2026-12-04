@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rover lab map</title>
+<style>
+  :root { --bg:#f4f5f7; --panel:#fff; --ink:#1b1f24; --muted:#5b6570; --line:#d5d9de; --accent:#1c6ef2; --ok:#1a8f4c; --bad:#c62828; --warn:#b26a00; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#14171b; --panel:#1d2126; --ink:#e8eaed; --muted:#9aa4af; --line:#333a42; --accent:#6aa3ff; --ok:#4cc27f; --bad:#ff6b6b; --warn:#e5a23c; } }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:15px/1.4 system-ui, sans-serif; display:flex; min-height:100vh; }
+  main { flex:1; display:flex; flex-direction:column; min-width:0; }
+  #bar { display:flex; gap:12px; align-items:center; padding:8px 16px; background:var(--panel); border-bottom:1px solid var(--line); flex-wrap:wrap; }
+  #status { font-weight:600; }
+  #msg { padding:8px 16px; min-height:38px; border-bottom:1px solid var(--line); background:var(--panel); }
+  #msg.bad { color:var(--bad); } #msg.ok { color:var(--ok); }
+  #wrap { flex:1; position:relative; min-height:300px; }
+  canvas { position:absolute; inset:0; width:100%; height:100%; cursor:crosshair; touch-action:none; }
+  aside { width:300px; background:var(--panel); border-left:1px solid var(--line); padding:16px; overflow:auto; display:flex; flex-direction:column; gap:14px; }
+  h2 { font-size:13px; text-transform:uppercase; letter-spacing:.06em; color:var(--muted); margin:0 0 6px; }
+  button { font:inherit; padding:8px 12px; border:1px solid var(--line); border-radius:8px; background:var(--panel); color:var(--ink); cursor:pointer; }
+  button:hover { border-color:var(--accent); }
+  button.primary { background:var(--accent); color:#fff; border-color:var(--accent); }
+  button:disabled { opacity:.45; cursor:not-allowed; }
+  #estop { background:var(--bad); color:#fff; border-color:var(--bad); font-weight:700; font-size:16px; padding:12px; }
+  .row { display:flex; gap:8px; flex-wrap:wrap; }
+  .chip { padding:4px 10px; border:1px solid var(--line); border-radius:999px; cursor:pointer; font-size:13px; }
+  .chip.active { background:var(--accent); color:#fff; border-color:var(--accent); }
+  label { font-size:13px; color:var(--muted); display:flex; gap:6px; align-items:center; }
+  small { color:var(--muted); }
+  ul { margin:0; padding-left:18px; }
+  @media (max-width:800px) { body { flex-direction:column; } aside { width:auto; border-left:0; border-top:1px solid var(--line); } #wrap { min-height:55vh; } }
+</style>
+</head>
+<body>
+<main>
+  <div id="bar"><span id="status">connecting...</span><span id="front"></span><span style="flex:1"></span><span id="backend"></span></div>
+  <div id="msg">Click the map to choose a waypoint. Drag to set the heading.</div>
+  <div id="wrap"><canvas id="cv"></canvas></div>
+</main>
+<aside>
+  <button id="estop">E-STOP</button>
+  <button id="clearEstop" hidden>Clear E-STOP</button>
+  <div><h2>Queue</h2><div id="queue"><small>Empty.</small></div></div>
+  <div><h2>Places</h2><div id="places" class="row"></div></div>
+  <div>
+    <h2>Mode</h2>
+    <div class="row">
+      <span class="chip active" data-mode="wp">Waypoint</span>
+      <span class="chip" data-mode="zone">Keep-out zone</span>
+      <span class="chip" data-mode="obst" id="obstChip">Add hidden obstacle</span>
+    </div>
+    <div class="row" style="margin-top:8px"><button id="clearZones">Clear zones</button><button id="clearObst">Clear obstacles</button></div>
+    <label style="margin-top:8px"><input type="checkbox" id="showCost"> show no-go margin (robot radius + safety gap)</label>
+  </div>
+  <div>
+    <h2>Import floor plan</h2>
+    <small>PNG, dark = wall. Metres per pixel:</small>
+    <div class="row" style="margin-top:6px"><input id="fpres" type="number" step="0.01" value="0.05" style="width:80px"><input id="fpfile" type="file" accept="image/png" style="width:150px"></div>
+    <button id="fpgo" style="margin-top:6px">Import</button>
+  </div>
+  <small>The planner refuses points in walls, unknown space, keep-out zones, or closer to an obstacle than the robot radius plus margin. The rover's own distance sensors still stop it for anything the map does not show.</small>
+</aside>
+<script>
+const $ = id => document.getElementById(id);
+const cv = $('cv'), ctx = cv.getContext('2d');
+let lastServerMsg = null, meta = null, mapImg = new Image(), costImg = null, st = null, pending = null, preview = null, mode = 'wp', drag = null, view = {s: 40, ox: 0, oy: 0};
+
+async function post(url, body) { const r = await fetch(url, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body || {})}); return r.json(); }
+function say(t, cls) { const m = $('msg'); m.textContent = t; m.className = cls || ''; }
+
+function fit() {
+  const r = cv.parentElement.getBoundingClientRect(); const d = devicePixelRatio || 1;
+  cv.width = r.width * d; cv.height = r.height * d;
+  if (!meta) return;
+  const W = meta.w * meta.res, H = meta.h * meta.res;
+  view.s = Math.min(cv.width / W, cv.height / H) * 0.96;
+  view.ox = (cv.width - W * view.s) / 2 - meta.origin[0] * view.s;
+  view.oy = (cv.height + H * view.s) / 2 + meta.origin[1] * view.s;
+  draw();
+}
+const sx = x => view.ox + x * view.s, sy = y => view.oy - y * view.s;
+function toWorld(ev) {
+  const r = cv.getBoundingClientRect(), d = devicePixelRatio || 1;
+  const px = (ev.clientX - r.left) * d, py = (ev.clientY - r.top) * d;
+  return [(px - view.ox) / view.s, (view.oy - py) / view.s];
+}
+
+function arrow(x, y, th, len, col) {
+  ctx.strokeStyle = col; ctx.fillStyle = col; ctx.lineWidth = 2 * (devicePixelRatio || 1);
+  const x2 = sx(x + Math.cos(th) * len), y2 = sy(y + Math.sin(th) * len);
+  ctx.beginPath(); ctx.moveTo(sx(x), sy(y)); ctx.lineTo(x2, y2); ctx.stroke();
+  const a = Math.atan2(y2 - sy(y), x2 - sx(x)), h = 8 * (devicePixelRatio || 1);
+  ctx.beginPath(); ctx.moveTo(x2, y2); ctx.lineTo(x2 - h * Math.cos(a - .45), y2 - h * Math.sin(a - .45)); ctx.lineTo(x2 - h * Math.cos(a + .45), y2 - h * Math.sin(a + .45)); ctx.fill();
+}
+function poly(pts, col, w, dash) {
+  if (!pts || pts.length < 2) return;
+  ctx.strokeStyle = col; ctx.lineWidth = w * (devicePixelRatio || 1); ctx.setLineDash(dash || []);
+  ctx.beginPath(); pts.forEach((p, i) => i ? ctx.lineTo(sx(p[0]), sy(p[1])) : ctx.moveTo(sx(p[0]), sy(p[1]))); ctx.stroke(); ctx.setLineDash([]);
+}
+function draw() {
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  if (!meta) return;
+  const W = meta.w * meta.res, H = meta.h * meta.res;
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(mapImg, sx(meta.origin[0]), sy(meta.origin[1] + H), W * view.s, H * view.s);
+  if (costImg && $('showCost').checked) ctx.drawImage(costImg, sx(meta.origin[0]), sy(meta.origin[1] + H), W * view.s, H * view.s);
+  if (!st) return;
+  for (const z of st.zones) { ctx.fillStyle = 'rgba(198,40,40,.25)'; ctx.strokeStyle = '#c62828'; ctx.lineWidth = 2;
+    const x0 = sx(Math.min(z[0], z[2])), y0 = sy(Math.max(z[1], z[3])); ctx.fillRect(x0, y0, Math.abs(z[2] - z[0]) * view.s, Math.abs(z[3] - z[1]) * view.s); ctx.strokeRect(x0, y0, Math.abs(z[2] - z[0]) * view.s, Math.abs(z[3] - z[1]) * view.s); }
+  for (const o of st.obstacles) { ctx.strokeStyle = '#b26a00'; ctx.setLineDash([4, 4]); ctx.beginPath(); ctx.arc(sx(o[0]), sy(o[1]), o[2] * view.s, 0, 7); ctx.stroke(); ctx.setLineDash([]); }
+  for (const [n, p] of Object.entries(st.places)) { ctx.fillStyle = '#7b3fe4'; ctx.beginPath(); ctx.arc(sx(p[0]), sy(p[1]), 5, 0, 7); ctx.fill(); ctx.fillStyle = getComputedStyle(document.body).color; ctx.font = (12 * (devicePixelRatio || 1)) + 'px system-ui'; ctx.fillText(n, sx(p[0]) + 8, sy(p[1]) - 6); }
+  poly(st.path, '#1c6ef2', 3);
+  if (preview && preview.ok) poly(preview.path, '#1a8f4c', 3, [8, 6]);
+  st.queue.forEach((q, i) => { ctx.fillStyle = '#1c6ef2'; ctx.beginPath(); ctx.arc(sx(q[0]), sy(q[1]), 9, 0, 7); ctx.fill(); ctx.fillStyle = '#fff'; ctx.font = 'bold ' + (12 * (devicePixelRatio || 1)) + 'px system-ui'; ctx.fillText(i + 1, sx(q[0]) - 3, sy(q[1]) + 4); });
+  if (st.goal) { ctx.strokeStyle = '#1c6ef2'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(sx(st.goal[0]), sy(st.goal[1]), 10, 0, 7); ctx.stroke(); }
+  if (pending) { ctx.strokeStyle = preview && !preview.ok ? '#c62828' : '#1a8f4c'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(sx(pending.x), sy(pending.y), 10, 0, 7); ctx.stroke(); arrow(pending.x, pending.y, pending.th, 0.5, ctx.strokeStyle); }
+  if (drag && mode === 'zone' && drag.cur) { ctx.fillStyle = 'rgba(198,40,40,.2)'; ctx.fillRect(sx(drag.x), sy(Math.max(drag.y, drag.cur[1])), (drag.cur[0] - drag.x) * view.s, Math.abs(drag.cur[1] - drag.y) * view.s); }
+  const [x, y, th] = st.pose;   // robot
+  ctx.save(); ctx.translate(sx(x), sy(y)); ctx.rotate(-th);
+  ctx.fillStyle = st.status === 'ESTOP' || st.status === 'BLOCKED' ? 'rgba(198,40,40,.85)' : 'rgba(28,110,242,.85)';
+  ctx.fillRect(-0.31 * view.s, -0.28 * view.s, 0.62 * view.s, 0.56 * view.s);
+  ctx.fillStyle = '#fff'; ctx.fillRect(0.2 * view.s, -0.06 * view.s, 0.11 * view.s, 0.12 * view.s); ctx.restore();
+}
+
+async function load() {
+  meta = await (await fetch('/api/meta')).json();
+  $('backend').textContent = meta.backend === 'sim' ? 'SIMULATION (no real rover)' : 'Live rover';
+  $('obstChip').style.display = meta.backend === 'sim' ? '' : 'none'; $('clearObst').style.display = meta.backend === 'sim' ? '' : 'none';
+  mapImg.onload = fit; mapImg.src = '/api/map.png?' + Date.now();
+  const c = new Image(); c.onload = () => { costImg = c; draw(); }; c.src = '/api/costmap.png?' + Date.now();
+}
+function connect() {
+  const ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws');
+  ws.onmessage = e => { st = JSON.parse(e.data); render(); draw(); };
+  ws.onclose = () => { $('status').textContent = 'disconnected, retrying...'; setTimeout(connect, 1000); };
+}
+function setHTML(id, h) { const e = $(id); if (e.dataset.h !== h) { e.dataset.h = h; e.innerHTML = h; } }   // only touch the DOM when it changed, or clicks get lost
+function render() {
+  $('status').textContent = st.status; $('status').style.color = st.status === 'ESTOP' || st.status === 'BLOCKED' ? 'var(--bad)' : st.status === 'MOVING' ? 'var(--accent)' : 'var(--ok)';
+  $('front').textContent = st.front != null ? 'front clearance ' + st.front.toFixed(2) + ' m' : '';
+  $('estop').hidden = st.status === 'ESTOP'; $('clearEstop').hidden = st.status !== 'ESTOP';
+  setHTML('queue', st.queue.length ? '<ul>' + st.queue.map((q, i) => '<li>' + (q[3] || 'waypoint') + ' (' + q[0].toFixed(1) + ', ' + q[1].toFixed(1) + ')</li>').join('') + '</ul>' : '<small>Empty.</small>');
+  setHTML('places', Object.keys(st.places).map(n => '<span class="chip" data-p="' + n + '">' + n + '</span>').join('') || '<small>None saved.</small>');
+  if (st.msg !== lastServerMsg) { lastServerMsg = st.msg; say(st.msg, /refused|Not queued|blocks|Cannot|E-STOP/.test(st.msg) ? 'bad' : ''); }   // only when the server's message changes
+}
+async function choose(x, y, th, name) {
+  pending = {x, y, th, name: name || ''};
+  preview = await post('/api/plan', {x, y});
+  $('pending').innerHTML = '(' + x.toFixed(2) + ', ' + y.toFixed(2) + ') heading ' + (th * 180 / Math.PI).toFixed(0) + '&deg;' + (name ? ' ' + name : '');
+  for (const id of ['go', 'add', 'save']) $(id).disabled = !preview.ok;
+  say(preview.ok ? 'Safe path: ' + preview.length.toFixed(1) + ' m, closest clearance ' + preview.clearance.toFixed(2) + ' m. Press Go.' : 'Refused: ' + preview.reason.replace('goal refused: ', ''), preview.ok ? 'ok' : 'bad');
+  draw();
+}
+cv.addEventListener('pointerdown', e => { const w = toWorld(e); drag = {x: w[0], y: w[1], cur: w}; cv.setPointerCapture(e.pointerId); });
+cv.addEventListener('pointermove', e => { if (drag) { drag.cur = toWorld(e); if (mode === 'wp' && Math.hypot(drag.cur[0] - drag.x, drag.cur[1] - drag.y) > 0.15 && pending) { pending.th = Math.atan2(drag.cur[1] - drag.y, drag.cur[0] - drag.x); } draw(); } });
+cv.addEventListener('pointerup', async e => {
+  if (!drag) return; const w = toWorld(e), d = Math.hypot(w[0] - drag.x, w[1] - drag.y), s = drag; drag = null;
+  if (mode === 'zone') { if (d > 0.2) { await post('/api/zone', {x0: s.x, y0: s.y, x1: w[0], y1: w[1]}); } return; }
+  if (mode === 'obst') { await post('/api/sim/obstacle', {x: s.x, y: s.y}); return; }
+  await choose(s.x, s.y, d > 0.15 ? Math.atan2(w[1] - s.y, w[0] - s.x) : 0);
+});
+$('go').onclick = async () => { const r = await post('/api/goto', pending); say(r.msg, r.ok ? 'ok' : 'bad'); };
+$('add').onclick = async () => { const r = await post('/api/queue', pending); say(r.msg, r.ok ? 'ok' : 'bad'); };
+$('save').onclick = async () => { const n = prompt('Name this place (for example: whiteboard)'); if (n) { const r = await post('/api/place', {...pending, name: n}); say(r.ok ? 'Saved ' + n : r.msg, r.ok ? 'ok' : 'bad'); } };
+$('stop').onclick = () => post('/api/stop'); $('clearq').onclick = () => post('/api/clear_queue');
+$('estop').onclick = () => post('/api/estop'); $('clearEstop').onclick = () => post('/api/clear_estop');
+$('clearZones').onclick = async () => { await post('/api/zone', {clear: true}); costImg.src = '/api/costmap.png?' + Date.now(); };
+$('clearObst').onclick = () => post('/api/sim/clear_obstacles');
+$('showCost').onchange = () => { const c = new Image(); c.onload = () => { costImg = c; draw(); }; c.src = '/api/costmap.png?' + Date.now(); };
+document.querySelectorAll('[data-mode]').forEach(c => c.onclick = () => { mode = c.dataset.mode; document.querySelectorAll('[data-mode]').forEach(x => x.classList.toggle('active', x === c)); });
+$('places').onclick = e => { const n = e.target.dataset.p; if (n && st.places[n]) { const p = st.places[n]; choose(p[0], p[1], p[2], n); } };
+$('fpgo').onclick = async () => { const f = $('fpfile').files[0]; if (!f) return say('Choose a PNG first.', 'bad'); const fd = new FormData(); fd.append('file', f); fd.append('res', $('fpres').value); await fetch('/api/import_plan', {method: 'POST', body: fd}); await load(); };
+window.addEventListener('resize', fit);
+load().then(connect);
+</script>
+</body>
+</html>

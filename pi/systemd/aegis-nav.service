@@ -1,0 +1,11 @@
+[Unit]
+Description=AEGIS rover bringup + Nav2 on the saved lab map
+After=network-online.target
+
+[Service]
+User=ubuntu
+ExecStart=/bin/bash -lc 'source /opt/ros/jazzy/setup.bash && source /home/ubuntu/aegis/pi/ws/install/setup.bash && ros2 launch aegis_bringup navigation.launch.py map:=/home/ubuntu/maps/lab.yaml'
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target

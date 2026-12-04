@@ -1,0 +1,12 @@
+[Unit]
+Description=AEGIS rover lab map and waypoint web UI
+After=network-online.target
+
+[Service]
+User=ubuntu
+WorkingDirectory=/home/ubuntu/aegis/pi/webui
+ExecStart=/bin/bash -lc 'source /opt/ros/jazzy/setup.bash && source /home/ubuntu/aegis/pi/ws/install/setup.bash && python3 server.py --backend ros --map /home/ubuntu/maps/lab.yaml --port 8080'
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target

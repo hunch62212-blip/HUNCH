@@ -1,0 +1,5 @@
+# Stable names for the VEX Brains on the Pi. VEX vendor id 2888; V5 Brain product 0501, EXP Brain 0600. [VERIFY] with `lsusb`.
+# A Brain shows up as two serial ports (system, user). The USER port carries our frames. Which one that is on your
+# Brain must be checked once with pi/find_vex_port.sh, then set ENV{ID_USB_INTERFACE_NUM} below.
+SUBSYSTEM=="tty", ATTRS{idVendor}=="2888", ATTRS{idProduct}=="0501", ENV{ID_USB_INTERFACE_NUM}=="03", SYMLINK+="vex_drive", MODE="0660", GROUP="dialout"
+SUBSYSTEM=="tty", ATTRS{idVendor}=="2888", ATTRS{idProduct}=="0600", ENV{ID_USB_INTERFACE_NUM}=="03", SYMLINK+="vex_arm", MODE="0660", GROUP="dialout"

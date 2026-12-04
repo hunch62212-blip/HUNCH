@@ -1,0 +1,17 @@
+<?xml version="1.0"?>
+<package format="3">
+  <name>aegis_bringup</name>
+  <version>0.1.0</version>
+  <description>Pi 4 side of the AEGIS prototype rover: V5 Brain bridge, lidar, SLAM and Nav2 launch</description>
+  <maintainer email="none@example.com">aegis</maintainer>
+  <license>Proprietary</license>
+  <exec_depend>rclpy</exec_depend>
+  <exec_depend>geometry_msgs</exec_depend>
+  <exec_depend>nav_msgs</exec_depend>
+  <exec_depend>std_msgs</exec_depend>
+  <exec_depend>tf2_ros</exec_depend>
+  <exec_depend>slam_toolbox</exec_depend>
+  <exec_depend>nav2_bringup</exec_depend>
+  <exec_depend>python3-serial</exec_depend>
+  <export><build_type>ament_python</build_type></export>
+</package>
