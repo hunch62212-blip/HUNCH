@@ -11,7 +11,7 @@
 namespace vex_link {
 
 constexpr uint8_t MSG_VELOCITY = 0x01, MSG_ARM = 0x02, MSG_HEARTBEAT = 0x03, MSG_CONTEXT = 0x04, MSG_LATCH = 0x05,
-                  MSG_DRIVE_STATUS = 0x10, MSG_ARM_STATUS = 0x11, MSG_ESTOP = 0xFF;
+                  MSG_DRIVE_STATUS = 0x10, MSG_ARM_STATUS = 0x11, MSG_DRIVE_ODOM = 0x14, MSG_ESTOP = 0xFF;
 constexpr size_t MAX_LEN = 32;                   // [ASSUMED]
 constexpr size_t MAX_FRAME = 4 + MAX_LEN + 3;
 constexpr uint32_t WATCHDOG_MS = 250;

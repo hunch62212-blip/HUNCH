@@ -20,5 +20,5 @@ Firmware for the big (V5) Brain. See `docs/VEX_HARDWARE_PLAN.md` and `docs/VEX_P
 
 ## Open items
 - `[VERIFY]` blocking `getchar()` behaviour, serial throughput and the 50 Hz command rate on the Brain.
-- `[ASSUMED]` limits `VX_MAX`, `WZ_MAX`, wheel radius, track 0.42 m: check against `src/sim/config.js` and the built rover.
+- `[ASSUMED]` limits `VX_MAX`, `WZ_MAX`, wheel radius 0.0508 m and track 0.554 m are taken from the VEX CAD (`cad/fusion/vex/vex_lib.py`); confirm on the built rover with the spin test.
 - Per-wheel stall detection beyond temperature is not implemented (`firmware/motion_guard` is duty/encoder based for the old ESP32 design).

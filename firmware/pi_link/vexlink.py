@@ -20,6 +20,7 @@ MSG_CONTEXT = 0x04  # [ASSUMED] Pi to EXP Brain: wheels_moving, tilt margin
 MSG_LATCH = 0x05  # [ASSUMED] Pi to EXP Brain: hook gate / deck latch closed bits
 MSG_DRIVE_STATUS = 0x10  # [ASSUMED]
 MSG_ARM_STATUS = 0x11  # [ASSUMED]
+MSG_DRIVE_ODOM = 0x14  # [ASSUMED] V5 Brain to Pi: left m/s, right m/s, gyro yaw rate deg/s
 MSG_ESTOP = 0xFF
 
 ARM_UNITS_PER_DEG = 10  # 0.1 degree units [ASSUMED]
@@ -139,6 +140,19 @@ class ArmStatus:
     j3: int
     switch_bits: int
     fault_bits: int
+
+
+@dataclass
+class DriveOdom:
+    v_left: float   # m/s measured, mean of the two left wheels
+    v_right: float  # m/s measured, mean of the two right wheels
+    yaw_rate_dps: float  # IMU gyro z, deg/s, counter-clockwise positive
+
+
+def decode_drive_odom(payload: bytes) -> DriveOdom:
+    if len(payload) != 12:
+        raise ValueError("drive odom must be 12 bytes")
+    return DriveOdom(*struct.unpack(">fff", payload))
 
 
 def decode_drive_status(payload: bytes) -> DriveStatus:

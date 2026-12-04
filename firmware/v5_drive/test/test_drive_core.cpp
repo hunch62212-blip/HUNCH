@@ -92,6 +92,19 @@ int main() {
     FrameParser p; uint8_t id, len, pl[MAX_LEN]; bool ok = false; for (size_t i = 0; i < n; i++) ok = p.push(out[i], id, pl, len);
     assert(ok && id == MSG_DRIVE_STATUS && len == 10 && p.errors == 0); }
 
+  // Drive odometry frame (0x14): byte parity with the Python encoder, and the avoid fault bits ride in the status frame.
+  { DriveController d; uint8_t out[MAX_FRAME]; size_t n = d.odomFrame(out, 0.25f, -0.1f, 12.5f);
+    std::string r; char b[3]; for (size_t i = 0; i < n; i++) { snprintf(b, 3, "%02x", out[i]); r += b; }
+    assert(r == "aa55140c3e800000bdcccccd414800009e710a");
+    n = d.statusFrame(out, 0, 0, 0, 0x28); assert(out[12] == 0x28); }
+
+  // limitWheels keeps the left/right ratio when the motors cannot reach the request; no change below the limit.
+  { WheelCmd w = mix(0.8f, 1.0f); float ratio = w.rad_s[1] / w.rad_s[0];
+    WheelCmd s = limitWheels(w, 8.0f); float peak = 0; for (float v : s.rad_s) peak = std::fmax(peak, std::fabs(v));
+    assert(near(peak, 8.0f) && near(s.rad_s[1] / s.rad_s[0], ratio) && near(s.rad_s[0], s.rad_s[2]));
+    WheelCmd same = limitWheels(mix(0.2f, 0), 8.0f); assert(near(same.rad_s[0], mix(0.2f, 0).rad_s[0]));
+    WheelCmd z = limitWheels(WheelCmd{{0, 0, 0, 0}}, 8.0f); assert(z.rad_s[0] == 0); }
+
   puts("drive_core: all tests passed");
   return 0;
 }

@@ -107,3 +107,15 @@ def test_context_and_latch_frames():
     assert frames[0] == (v.MSG_CONTEXT, struct.pack(">Bf", 1, 12.5))
     assert frames[1] == (v.MSG_LATCH, bytes([1]))
     assert parse(v.latch(False, True))[0][0][1] == bytes([2])
+
+
+def test_drive_odom_roundtrip_and_parity():
+    payload = struct.pack(">fff", 0.25, -0.1, 12.5)
+    frame = v.encode_frame(v.MSG_DRIVE_ODOM, payload)
+    p = v.FrameParser()
+    out = p.feed(frame)
+    assert out == [(v.MSG_DRIVE_ODOM, payload)]
+    od = v.decode_drive_odom(out[0][1])
+    assert (od.v_left, od.yaw_rate_dps) == (0.25, 12.5) and abs(od.v_right + 0.1) < 1e-6
+    with pytest.raises(ValueError):
+        v.decode_drive_odom(b"\x00" * 11)

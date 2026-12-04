@@ -6,9 +6,10 @@
 using namespace arm_core;
 
 // Smart-port map [ASSUMED]: shoulders 1 (port) 2 (stbd), elbows 3 4, wrists 5 6, rotation sensors 7 8 9 (shoulder, elbow, wrist).
-static pros::Motor shP(1, pros::E_MOTOR_GEAR_RED, false), shS(2, pros::E_MOTOR_GEAR_RED, true);
-static pros::Motor elP(3, pros::E_MOTOR_GEAR_RED, false), elS(4, pros::E_MOTOR_GEAR_RED, true);
-static pros::Motor wrP(5, pros::E_MOTOR_GEAR_GREEN, false), wrS(6, pros::E_MOTOR_GEAR_GREEN, true);
+// PROS 4 API: negative port = reversed; units set to degrees explicitly (get_position / move_absolute below use degrees)
+static pros::Motor shP(1, pros::v5::MotorGears::red, pros::v5::MotorUnits::degrees), shS(-2, pros::v5::MotorGears::red, pros::v5::MotorUnits::degrees);
+static pros::Motor elP(3, pros::v5::MotorGears::red, pros::v5::MotorUnits::degrees), elS(-4, pros::v5::MotorGears::red, pros::v5::MotorUnits::degrees);
+static pros::Motor wrP(5, pros::v5::MotorGears::green, pros::v5::MotorUnits::degrees), wrS(-6, pros::v5::MotorGears::green, pros::v5::MotorUnits::degrees);
 static pros::Rotation rot[3] = {pros::Rotation(7), pros::Rotation(8), pros::Rotation(9)};
 // 3-wire [ASSUMED]: A = hook gate solenoid, B = deck latch solenoid (both mirrored gates on one valve).
 // C..F = switches wired in series per pair: C hook seated, D latch closed, E deck latch closed, F ACM seated.
@@ -42,8 +43,8 @@ static void reader_task(void*) {
 void initialize() {
   pros::c::serctl(SERCTL_DISABLE_COBS, nullptr);   // raw serial; do not printf anything else
   for (int i = 0; i < 3; i++) {
-    PORT[i]->set_brake_mode(pros::E_MOTOR_BRAKE_HOLD);
-    STBD[i]->set_brake_mode(pros::E_MOTOR_BRAKE_HOLD);
+    PORT[i]->set_brake_mode(pros::v5::MotorBrake::hold);
+    STBD[i]->set_brake_mode(pros::v5::MotorBrake::hold);
   }
   pros::delay(100);
   // Make motor encoders agree with the absolute joint sensors at start-up.

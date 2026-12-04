@@ -10,8 +10,8 @@ namespace drive_core {
 using namespace vex_link;
 
 // Limits and geometry. [ASSUMED] / [VERIFY] against src/sim/config.js and the built rover.
-constexpr float TRACK_M = 0.42f;                 // track separation (project directive)
-constexpr float WHEEL_R_M = 0.065f;              // 130 mm wheel
+constexpr float TRACK_M = 0.554f;                // track separation = 2 x tr_z 277 mm (cad/fusion/vex/vex_lib.py); confirm with the 10-turn spin test (docs/prototype/MANUAL.md)
+constexpr float WHEEL_R_M = 0.0508f;             // 4 in VEX wheel, wh_r 50.82 mm (cad/fusion/vex/vex_lib.py)
 constexpr float VX_MAX = 0.8f;                   // m/s
 constexpr float WZ_MAX = 1.5f;                   // rad/s
 
@@ -24,6 +24,15 @@ inline WheelCmd mix(float vx, float wz) {
   vx = clampf(vx, VX_MAX); wz = clampf(wz, WZ_MAX);
   float l = (vx - wz * TRACK_M / 2) / WHEEL_R_M, r = (vx + wz * TRACK_M / 2) / WHEEL_R_M;
   return WheelCmd{{l, r, l, r}};
+}
+
+// Scale all four wheels by one common factor if any exceeds max_rad_s, so the turn/forward ratio is kept.
+// Clipping each wheel separately would bend the path whenever the motors cannot reach VX_MAX (red cartridge, 100 rpm on a 4 in wheel: ~0.53 m/s).
+inline WheelCmd limitWheels(WheelCmd w, float max_rad_s) {
+  float peak = 0;
+  for (float v : w.rad_s) peak = std::fmax(peak, std::fabs(v));
+  if (peak > max_rad_s && peak > 0) { float k = max_rad_s / peak; for (float& v : w.rad_s) v *= k; }
+  return w;
 }
 
 class DriveController {
@@ -59,14 +68,22 @@ class DriveController {
     if (state_ == State::ESTOP) { state_ = State::TIMEOUT; resumeArmed_ = false; last_ms_ = now_ms; }
   }
   WheelCmd wheels() const { return state_ == State::RUN ? mix(vx_, wz_) : WheelCmd{{0, 0, 0, 0}}; }
+  float cmdVx() const { return state_ == State::RUN ? vx_ : 0.0f; }   // Pi request, before obstacle governor
+  float cmdWz() const { return state_ == State::RUN ? wz_ : 0.0f; }
   bool brake() const { return state_ != State::RUN; }
   State state() const { return state_; }
   uint8_t faults() const { return fault_; }
   void clearFrameErrFlag() { fault_ &= ~F_FRAME_ERR; }
   // Drive status frame (0x10): float pitch, float roll, u8 fault bits, u8 stall bits.
-  size_t statusFrame(uint8_t* out, float pitch, float roll, uint8_t stallBits) {
-    uint8_t pl[10]; writeF32(pl, pitch); writeF32(pl + 4, roll); pl[8] = fault_; pl[9] = stallBits;
+  // extraFaults: avoid_core bits (8 obstacle, 16 sensor, 32 cliff) OR-ed into the fault byte.
+  size_t statusFrame(uint8_t* out, float pitch, float roll, uint8_t stallBits, uint8_t extraFaults = 0) {
+    uint8_t pl[10]; writeF32(pl, pitch); writeF32(pl + 4, roll); pl[8] = fault_ | extraFaults; pl[9] = stallBits;
     return encodeFrame(out, MSG_DRIVE_STATUS, pl, 10);
+  }
+  // Drive odometry frame (0x14): float left m/s, float right m/s (measured wheel speed), float yaw rate deg/s (IMU gyro z).
+  size_t odomFrame(uint8_t* out, float vLeft, float vRight, float yawRateDps) const {
+    uint8_t pl[12]; writeF32(pl, vLeft); writeF32(pl + 4, vRight); writeF32(pl + 8, yawRateDps);
+    return encodeFrame(out, MSG_DRIVE_ODOM, pl, 12);
   }
  private:
   void stop() { vx_ = 0; wz_ = 0; }
