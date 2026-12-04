@@ -1,0 +1,48 @@
+// Mission executive, navigation and berthing numbers.
+import { assumed, cited, SRC, vals } from './types.ts';
+import { DEG, HOUR } from './units.ts';
+
+export const MISSION = {
+  reserveSoc: cited(0.2, '-', 'V1 autonomy.js:70', 'return to the dock at or below this SoC'),
+  selfParkSoc: cited(0.95, '-', 'V1 autonomy.js:2280', 'M6 parks once charged to this SoC'),
+  cycleLimit: assumed(14999, 's', 'M6 full logistics cycle time bound (V1 logistics test)'),
+  legTimeFactor: cited(1.6, '-', 'V1 autonomy.js:1489', 'leg limit = dist / v x factor + legTimeAdd'),
+  legTimeAdd: cited(20, 's', 'V1 autonomy.js:1489'),
+  legRetries: cited(2, '-', SRC.V1, 'recover-and-retry attempts per leg before asking the operator'),
+  pivotTimeout: cited(150, 's', 'V1 autonomy.js:622'),
+  upsetTilt: cited(25 * DEG, 'rad', SRC.V1, 'pitch or roll beyond this = upset, no autonomous retry'),
+  minTipMargin: assumed(12 * DEG, 'rad', 'force-angle stability floor; speed governor holds above it'),
+  inflateEmpty: cited(2.9, 'm', SRC.V1, 'planner hard obstacle inflation, empty'),
+  inflateLoaded: cited(6.5, 'm', SRC.V1, 'planner hard obstacle inflation, loaded (12.2 m module)'),
+  lookaheadMin: cited(10, 'm', SRC.V1),
+  lookaheadSpeedS: cited(3.5, 's', SRC.V1, 'lookahead = max(min, v x this)'),
+  headingDeadband: cited(3 * DEG, 'rad', SRC.V1),
+  maxYawAccel: cited(0.1, 'rad/s^2', SRC.V1, 'navigation yaw command slew'),
+  turnRadiusLoaded: cited(18, 'm', SRC.V1, 'planner fillet radius loaded'),
+  crawlApproach: cited(15, 'm', SRC.V1, 'crawl speed inside this distance of the cargo'),
+  crawlDock: cited(20, 'm', SRC.V1, 'crawl speed inside this distance of the port'),
+  exitStraight: cited(12, 'm', SRC.V1, 'straight departure along the module axis after pickup'),
+  exitSpeed: cited(0.5, 'm/s', SRC.V1),
+  crawlSpeed: assumed(0.3, 'm/s', 'crawl speed near cargo and port'),
+  creepSpeed: assumed(0.1, 'm/s', 'straddle creep over the module'),
+  lineUpStandoff: assumed(9, 'm', 'line-up point behind the cargo end'),
+  lineUpLatTol: assumed(0.04, 'm', 'line-up lateral tolerance (capture window 0.08 m)'),
+  lineUpYawTol: assumed(0.9 * DEG, 'rad', 'line-up yaw tolerance (capture window 2.1 deg)'),
+  goalTol: assumed(1.5, 'm', 'navigation goal radius'),
+  plannerCell: assumed(1.0, 'm', 'A* grid cell'),
+  plannerRadius: assumed(400, 'cells', 'A* window half-size around start/goal'),
+  maxSlope: assumed(15 * DEG, 'rad', 'planner slope limit, empty'),
+  maxSlopeLoaded: assumed(10 * DEG, 'rad', 'planner slope limit, loaded'),
+  slopeCost: assumed(6, '-', 'cost weight on slope / maxSlope'),
+  unknownCost: assumed(0.4, '-', 'extra cost of unmapped cells'),
+  dockApproachSpeed: assumed(0.08, 'm/s', 'final approach into the bellows'),
+  dockContactLimit: cited(3000, 'N', 'V1 autonomy.js:2016', 'abort if contact force exceeds this'),
+  parkTol: assumed(0.4, 'm', 'power dock park tolerance'),
+  nightParkMinSoc: assumed(0.25, '-', 'rover SoC floor over the 354 h night on the dock'),
+  sunsetMargin: assumed(2 * HOUR, 's', 'start the return to the dock this long before sunset'),
+  stabilityHold: assumed(5, 's', 'hold after lift: watch tip margin and pin loads'),
+  approachYawGain: assumed(1.2, '1/s', 'line-up heading gain'),
+  approachLatGain: assumed(0.6, '1/m', 'line-up cross-track gain (rad per m)'),
+} as const;
+
+export const MI = vals(MISSION);

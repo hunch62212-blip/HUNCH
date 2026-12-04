@@ -1,0 +1,43 @@
+# AEGIS-V2 decisions
+
+Open decisions from the rebuild brief, each with the choice made and one line on why. The goal is unchanged from V1; these are changes of approach.
+
+## Tooling
+- **Location `v2/` in the same repository, V1 untouched.** Side-by-side comparison and the migration go/no-go need both builds in one checkout.
+- **TypeScript strict, run directly by Node's type stripping (no build step for tests).** One language for sim, tests and scripts; `erasableSyntaxOnly` keeps the source runnable as-is (no enums, no parameter properties).
+- **`node:test` instead of a test framework.** Zero dependencies, built-in coverage, fast start; fast and slow suites are separate globs.
+- **Vite 6, three 0.170, Rapier 0.14 (compat build).** Same libraries V1 proved on this hardware; the compat build embeds the WASM so Node tests and the worker load it the same way.
+- **Layer lint is a small import parser, not ESLint.** The rule set is tiny (layer order, banned globals in sim code) and needs no plugin stack.
+
+## Parameters and scale
+- **Every value is a typed record `{value, unit, confidence, source, note}`; SI inside.** Docs, tooltips, the assumptions panel and the params hash are generated from the same records, so they cannot drift.
+- **Froude scaling includes the gravity ratio.** The prototype runs in Earth gravity, so matching v^2/(gL) gives a speed ratio of 0.861, not V1's 1/sqrt(K) = 0.350; V1's factor is kept as `V1_SPEED_FACTOR` and shown in docs/SCALE.md.
+- **Two profiles: full (Moon, 1:1) and proto (Earth, 1:8.16).** The bench rover is checked against the Froude-scaled full-scale run, not a separate model.
+- **Belly-carry mechanism dimensions come from the prototype CAD scaled by `bcScale` = 21.771.** The CAD module print is 560 mm long, so its mechanism scale differs from K = 8.16 used for the vehicle; both are recorded and the strength check uses full-scale values.
+- **Dock power parameters stay in prototype units (V1 convention) and scale by pack ratio 150 kWh / 128 Wh.** Keeps one set of numbers for the bench dock and the full-scale ledger.
+- **`cycleLimit` 14,999 is assumed.** No source for the lift duty-cycle life; flagged in ASSUMPTIONS.md.
+- **20 LRUs (V1 had overlapping IDs; renamed to unique 2-4 letter codes).** One fault table drives FDIR, the fault console and docs/FAULT_PROCEDURES.md.
+
+## Simulation core
+- **Fixed 120 Hz step, seeded RNG streams, no wall clock or `Math.random` in sim code.** Replays and golden hashes are exact; the lint and a test enforce it.
+- **Rapier for the chassis, cargo, rocks and terrain patch; the rocker-bogie linkage is a massless quasi-static mechanism solved each step (3x3 Newton on differential + two bogie angles).** Real wheel masses are 1.8 % of the vehicle; a stiff multibody chain at that mass ratio was V1's main source of jitter, while the quasi-static linkage gives exact load sharing.
+- **Wheel-soil: Bekker sinkage (n = 1 closed form) in series with the hoop tyre, compaction rolling resistance, Janosi-Hanamoto shear with a transient shear-displacement state per wheel, friction ellipse.** The transient state makes low-speed creep and breakaway behave, which the dock and pickup line-up depend on.
+- **Local Rapier heightfield patch (96 m) recentred as the rover moves; rock colliders spawned within 40 m.** The full site is 2.56 km; a full-site collider would cost memory and build time on 8 GB laptops for no gain.
+- **Cargo on the ground is a fixed body; on capture its collider is merged into the chassis and the mass properties updated.** Avoids a 15 t body resting on a joint, the pin capture is a discrete event that replays exactly.
+- **Wheel spin and the motor PI run in 4 substeps per tick with an implicit update.** Wheel spin is the stiffest state; substeps keep it stable without raising the world rate.
+
+## Executive and modes
+- **One explicit hierarchical state machine for missions; every state has preconditions, a timeout and an exit-to-safe.** V1's generator executive hid state; the transition log now makes every refusal and abort explainable.
+- **One mode lattice for operator, autonomy, E-stop, comms loss, survival and night park.** A single priority order decides who owns the wheels; docs/MODES.md is generated from it.
+- **Single command bus returning `{accepted, reason}`.** Every UI button and keyboard key goes through it, so refusal reasons are uniform and testable.
+- **Hard E-stop bypasses the comms queue.** It is a dedicated link in the real design; a delayed queue would make it a request, not a stop.
+
+## Rendering and performance
+- **Sim in a Web Worker; pose shared through a double-buffered SharedArrayBuffer (postMessage fallback when the page is not cross-origin isolated).** The render thread never waits for physics; Vite serves COOP/COEP so the SAB path is the default.
+- **Quality ladder cuts features, never pixel density.** Text and edges stay sharp on Retina laptops; the governor drops shadows resolution, terrain LOD distance, rock density, dust and post effects first, with hysteresis so it does not flap.
+- **Default tier on Apple M1 / 8 GB is High.** Baseline set by the user; the governor steps down only if the frame time stays above budget.
+- **CDLOD terrain from one heightmap texture, Lunar-Lambert shading, instanced rocks.** One draw call per LOD level and one per rock class keeps the draw count under 100.
+- **No per-frame allocation in the render loop or sim step.** Garbage collection pauses are the main cause of hitches on low-memory machines; a test watches heap growth over 10 s of sim.
+
+## AI copilot
+- **Optional; the API key is entered by the user at run time and kept only in the browser's session storage.** The key is never in the repository or the build.

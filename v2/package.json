@@ -1,0 +1,32 @@
+{
+  "name": "aegis-v2",
+  "version": "2.0.0",
+  "description": "AEGIS-V2 lunar cargo rover simulator (clean-room rebuild of AEGIS-V1)",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "lint:layers": "node scripts/lint-layers.ts",
+    "docs": "node scripts/gen-docs.ts",
+    "docs:check": "node scripts/gen-docs.ts --check",
+    "protocol": "node scripts/gen-protocol.ts",
+    "golden": "node scripts/gen-golden.ts",
+    "test:quick": "npm run typecheck && npm run lint:layers && node --expose-gc --test --test-reporter=dot \"tests/fast/**/*.test.ts\"",
+    "test:long": "node --expose-gc --test --test-reporter=spec \"tests/slow/**/*.test.ts\"",
+    "test": "npm run test:quick && npm run test:long",
+    "test:coverage": "node --expose-gc --test --experimental-test-coverage --test-coverage-include=\"src/core/**\" --test-coverage-include=\"src/physics/**\" --test-coverage-include=\"src/systems/**\" --test-coverage-include=\"src/exec/**\" \"tests/fast/**/*.test.ts\""
+  },
+  "dependencies": {
+    "@dimforge/rapier3d-compat": "0.14.0",
+    "three": "0.170.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.0.0",
+    "@types/three": "0.170.0",
+    "typescript": "~5.9.3",
+    "vite": "6.0.7"
+  }
+}

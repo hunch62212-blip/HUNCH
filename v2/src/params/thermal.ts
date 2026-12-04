@@ -1,0 +1,45 @@
+// Thermal brain: lumped nodes, louvered radiators, thermostatic heaters (V1 THERMAL, converted to kelvin).
+import { assumed, cited, SRC, vals } from './types.ts';
+import { cToK } from './units.ts';
+
+export const THERMAL = {
+  sigma: cited(5.670e-8, 'W/m^2/K^4', 'Stefan-Boltzmann constant'),
+  vaultC: assumed(120000, 'J/K', 'avionics vault heat capacity (V1)'),
+  vaultRadArea: assumed(12, 'm^2', 'two side radiators 2 x 7.2 x 0.85 m (V1)'),
+  vaultEmis: assumed(0.85, '-', 'radiator emittance'),
+  vaultLouverOpen: assumed(cToK(15), 'K', 'louvers start opening'),
+  vaultLouverFull: assumed(cToK(30), 'K', 'louvers fully open'),
+  vaultSet: assumed(cToK(5), 'K', 'heater set point'),
+  vaultSurvivalSet: assumed(cToK(-20), 'K', 'heater set point in survival'),
+  vaultHeaterMax: assumed(800, 'W', 'vault film heaters'),
+  vaultHot: assumed(cToK(45), 'K', 'over-temperature limit'),
+  vaultLeak: assumed(0.25, 'W/K', 'MLI seams, mounts, harness to cold structure'),
+  batC: assumed(2.4e6, 'J/K', 'battery strings heat capacity'),
+  batRadArea: assumed(3, 'm^2', 'battery radiator'),
+  batLouverOpen: assumed(cToK(25), 'K', ''),
+  batLouverFull: assumed(cToK(35), 'K', ''),
+  batSet: assumed(cToK(5), 'K', 'heater set point'),
+  batSurvivalSet: assumed(cToK(-10), 'K', 'heater set point in survival'),
+  batHeaterMax: assumed(1500, 'W', 'battery heaters'),
+  batHot: assumed(cToK(50), 'K', 'over-temperature limit'),
+  batLeak: assumed(0.4, 'W/K', ''),
+  louverMin: assumed(0.12, '-', 'closed-louver effective emittance fraction'),
+  heaterGain: assumed(200, 'W/K', 'proportional heater gain'),
+  hubC: assumed(120000, 'J/K', 'hub motor + gearbox + knuckle'),
+  hubRadArea: assumed(1.2, 'm^2', 'hub radiator ring'),
+  hubEmisCold: assumed(0.05, '-', 'thermal switch open (insulated)'),
+  hubEmisHot: assumed(0.8, '-', 'thermal switch closed'),
+  hubSwitchLo: assumed(cToK(20), 'K', ''),
+  hubSwitchHi: assumed(cToK(60), 'K', ''),
+  hubHeaterW: cited(25, 'W', SRC.V1, 'freeze heater per hub (PFPE grease glass transition)'),
+  hubFreeze: cited(cToK(-65), 'K', SRC.V1, 'hub heater on below this'),
+  hubHyst: cited(5, 'K', SRC.V1),
+  hubHot: assumed(cToK(120), 'K', 'hub over-temperature (winding derate)'),
+  lidarC: assumed(800, 'J/K', 'LiDAR head'),
+  lidarHeaterW: assumed(15, 'W', 'LiDAR survival heater'),
+  lidarMin: cited(cToK(-40), 'K', SRC.OUSTER, 'operating minimum'),
+  initT: assumed(cToK(15), 'K', 'initial node temperature'),
+  solarAbsorb: assumed(0.15, '-', 'OSR radiator solar absorptance'),
+} as const;
+
+export const TH = vals(THERMAL);
