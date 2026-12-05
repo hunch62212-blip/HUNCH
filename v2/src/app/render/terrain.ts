@@ -92,16 +92,23 @@ void main() {
   vec3 V = normalize(uCam - vWorld);
   float dist = length(uCam - vWorld);
   float alb = uAlbedo;
-  // large-scale albedo variation and brighter fresh ejecta
-  vec3 big = noised(vWorld.xz / 140.0);
-  alb *= 0.85 + 0.3 * big.x;
+  // large-scale albedo variation, streaky ejecta rays and a warm/cool tint so the surface is not one flat grey
+  vec3 big = noised(vWorld.xz / 140.0), mid = noised(vWorld.xz / 23.0), rays = noised(vec2(vWorld.x + vWorld.z * 0.35, vWorld.z - vWorld.x * 0.2) / 55.0);
+  alb *= 0.62 + 0.55 * big.x + 0.30 * (mid.x - 0.5) + 0.22 * (rays.x - 0.5);
+  vec3 tint = mix(vec3(0.92, 0.95, 1.04), vec3(1.08, 1.02, 0.92), big.x);
+  // mid-range relief (visible out to the horizon): bends the normal so the sun rakes across small ridges and dips
+  float far = smoothstep(8.0, 60.0, dist);
+  vec3 m1 = noised(vWorld.xz * 0.21), m2 = noised(vWorld.xz * 0.63);
+  vec2 gm = m1.yz * 0.55 + m2.yz * 0.18;
+  N = normalize(N + vec3(-gm.x, 0.0, -gm.y) * 0.42 * mix(1.0, 0.7, far));
+  alb *= 1.0 + 0.30 * (m1.x - 0.5) + 0.14 * (m2.x - 0.5);
   if (uDetail > 0.5) {
     float fade = 1.0 - smoothstep(25.0, 90.0, dist);
     if (fade > 0.0) {
-      vec3 n1 = noised(vWorld.xz * 1.7), n2 = noised(vWorld.xz * 6.3);
-      vec2 g = n1.yz * 0.10 + n2.yz * 0.035;
+      vec3 n1 = noised(vWorld.xz * 1.7), n2 = noised(vWorld.xz * 6.3), n3 = noised(vWorld.xz * 19.0);
+      vec2 g = n1.yz * 0.10 + n2.yz * 0.05 + n3.yz * 0.012;
       N = normalize(N + vec3(-g.x, 0.0, -g.y) * fade);
-      alb *= 1.0 + fade * (0.12 * (n1.x - 0.5) + 0.08 * (n2.x - 0.5));
+      alb *= 1.0 + fade * (0.16 * (n1.x - 0.5) + 0.12 * (n2.x - 0.5) + 0.08 * (n3.x - 0.5));
     }
   }
   // landing pad and dock pad: compacted, lighter regolith
@@ -114,7 +121,7 @@ void main() {
   sh = getShadowMask();
   #endif
   if (uHasHorizon > 0.5) sh = min(sh, texture2D(uHorizon, (vWorld.xz + uHalf) / (2.0 * uHalf)).r);
-  vec3 col = alb * uSunColor * lunarLambert(N, uSunDir, V) * sh;
+  vec3 col = tint * alb * uSunColor * lunarLambert(N, uSunDir, V) * sh;
   col += alb * uEarthColor * (0.35 + 0.65 * max(dot(N, uEarthDir), 0.0));
   if (uHeadI > 0.0) {
     vec3 Lh = uHeadPos - vWorld; float d2 = dot(Lh, Lh); Lh *= inversesqrt(d2);
@@ -126,6 +133,8 @@ void main() {
     vec3 lc = 0.5 + 0.5 * cos(6.2831 * (l * 0.17 + vec3(0.0, 0.33, 0.67)));
     col = mix(col, lc * 0.4, 0.45) + vec3(fract(vLod) * 0.15, 0.0, 0.0);
   }
+  col = max(col, vec3(0.0));
+  col = mix(col, col * col * 1.6 + col * 0.15, 0.55); // gentle contrast so shadows are deep and lit faces pop
   gl_FragColor = vec4(col, 1.0);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>

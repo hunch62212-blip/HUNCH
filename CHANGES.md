@@ -163,3 +163,6 @@ Added `docs/VEX_HARDWARE_PLAN.md` (Pi 4 + V5 Brain + EXP Brain role split, VEX p
 - Golden replays: `npm run golden` records 12 scenarios to `v2/replays/` (M1-M10, NP on the demo sun, RTD + NP through the real 354 h night): options, command log, state hash every 30 s (3600 s for the night), final hash. Fast suite replays M1, M2, NP; slow suite replays the rest. All recorded runs finished their missions.
 - Generated docs added: `v2/docs/TEST_MAP.md` (requirement to tests, every test by file), `v2/docs/GOLDEN.md`. Hand-written `v2/docs/MIGRATION.md` with the go/no-go (go for demos, V1 kept until the M1 Air is measured and four unported V1 features are decided).
 - Verified: `test:long` 15/15 pass (33 s); docs and protocol checks show no diff.
+
+## 2026-12-04 v2 terrain look
+Terrain shader: mid-range relief bends the normal out to the horizon, ejecta rays, warm/cool albedo tint, gentle contrast curve. Render only; sim hashes unchanged.
