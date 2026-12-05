@@ -2,6 +2,7 @@
 // sizes, habitat and port geometry), so what is drawn is what is simulated. Low draw-call counts: shared geometries
 // and materials, no textures except two small canvases.
 import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { CARGO_TYPES } from '../../params/cargo.ts';
 import { G, LIFT_DERIVED, P as PT } from '../../params/vehicle.ts';
 import { W as WP } from '../../params/world.ts';
@@ -21,7 +22,9 @@ export const MAT = {
   glass: std(0x203040, 0.15, 0.6),
   panel: std(0x1b2a4a, 0.25, 0.7, { emissive: 0x050a18 }),
   orange: std(0xd2691e, 0.6, 0.1),
-  lamp: new THREE.MeshBasicMaterial({ color: 0xfff4d6 }),
+  lamp: new THREE.MeshBasicMaterial({ color: new THREE.Color(9, 8.6, 7.6) }),
+  beacon: new THREE.MeshBasicMaterial({ color: new THREE.Color(6, 0.5, 0.3) }),
+  window: std(0x221a10, 0.3, 0.1, { emissive: 0xffb060, emissiveIntensity: 2.2 }),
   tyre: std(0xa8a8a4, 0.45, 0.85, { alphaTest: 0.5, side: THREE.DoubleSide }),
 };
 
@@ -46,7 +49,68 @@ function weaveTexture(): THREE.CanvasTexture | null {
 const weave = weaveTexture();
 if (weave) MAT.tyre.alphaMap = weave;
 
-const BOX = new THREE.BoxGeometry(1, 1, 1);
+/** Deterministic canvas noise helpers for the procedural surface maps (no texture files to ship). */
+function canvasTex(w: number, h: number, draw: (g: CanvasRenderingContext2D, rnd: () => number) => void, srgb: boolean): THREE.CanvasTexture | null {
+  if (typeof document === 'undefined') return null;
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  let s = 424242;
+  const rnd = (): number => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296);
+  draw(c.getContext('2d')!, rnd);
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8;
+  if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+/** Crinkled multilayer insulation: a height field of creases turned into a normal map. */
+function foilNormal(): THREE.CanvasTexture | null {
+  return canvasTex(512, 512, (g, rnd) => {
+    const N = 512, hgt = new Float32Array(N * N);
+    for (let k = 0; k < 260; k++) {
+      const x0 = rnd() * N, y0 = rnd() * N, a = rnd() * Math.PI, len = 40 + rnd() * 220, amp = (rnd() - 0.5) * 2;
+      const ca = Math.cos(a), sa = Math.sin(a);
+      for (let t = 0; t < len; t++) {
+        const x = Math.floor(x0 + ca * t) & (N - 1), y = Math.floor(y0 + sa * t) & (N - 1);
+        for (let w = -3; w <= 3; w++) { const xx = (x + Math.round(-sa * w)) & (N - 1), yy = (y + Math.round(ca * w)) & (N - 1); hgt[yy * N + xx] += amp * (1 - Math.abs(w) / 4); }
+      }
+    }
+    const img = g.createImageData(N, N);
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+      const dx = hgt[y * N + ((x + 1) & (N - 1))]! - hgt[y * N + ((x - 1) & (N - 1))]!, dy = hgt[((y + 1) & (N - 1)) * N + x]! - hgt[((y - 1) & (N - 1)) * N + x]!;
+      const nx = -dx * 0.6, ny = -dy * 0.6, nz = 1, m = Math.hypot(nx, ny, nz), o = 4 * (y * N + x);
+      img.data[o] = (nx / m * 0.5 + 0.5) * 255; img.data[o + 1] = (ny / m * 0.5 + 0.5) * 255; img.data[o + 2] = (nz / m * 0.5 + 0.5) * 255; img.data[o + 3] = 255;
+    }
+    g.putImageData(img, 0, 0);
+  }, false);
+}
+/** Panel seams, rivet rows, scuffs and regolith grime as a colour multiplier (white = clean). */
+function grimeMap(): THREE.CanvasTexture | null {
+  return canvasTex(512, 512, (g, rnd) => {
+    g.fillStyle = '#f4f4f4'; g.fillRect(0, 0, 512, 512);
+    for (let i = 0; i < 2200; i++) { const v = 200 + rnd() * 55 | 0; g.fillStyle = `rgba(${v},${v - 4},${v - 10},0.25)`; g.fillRect(rnd() * 512, rnd() * 512, 1 + rnd() * 6, 1 + rnd() * 6); }
+    // dust settles low: darker toward the bottom of each face
+    const gr = g.createLinearGradient(0, 0, 0, 512); gr.addColorStop(0, 'rgba(120,112,100,0)'); gr.addColorStop(0.7, 'rgba(120,112,100,0.08)'); gr.addColorStop(1, 'rgba(110,100,88,0.38)');
+    g.fillStyle = gr; g.fillRect(0, 0, 512, 512);
+    g.strokeStyle = 'rgba(60,60,60,0.55)'; g.lineWidth = 2;
+    for (const p of [128, 256, 384]) { g.beginPath(); g.moveTo(p, 0); g.lineTo(p, 512); g.stroke(); g.beginPath(); g.moveTo(0, p); g.lineTo(512, p); g.stroke(); }
+    g.fillStyle = 'rgba(70,70,70,0.6)';
+    for (const p of [128, 256, 384]) for (let t = 8; t < 512; t += 16) { g.fillRect(p + 5, t, 2, 2); g.fillRect(t, p + 5, 2, 2); }
+    for (let i = 0; i < 40; i++) { g.strokeStyle = `rgba(90,85,78,${0.15 + rnd() * 0.25})`; g.lineWidth = 1; g.beginPath(); const x = rnd() * 512, y = rnd() * 512; g.moveTo(x, y); g.lineTo(x + (rnd() - 0.5) * 60, y + (rnd() - 0.5) * 20); g.stroke(); }
+  }, true);
+}
+/** Roughness variation (smudges, polish on edges) so highlights break up. */
+function roughMap(): THREE.CanvasTexture | null {
+  return canvasTex(256, 256, (g, rnd) => {
+    g.fillStyle = '#b0b0b0'; g.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 900; i++) { const v = 120 + rnd() * 120 | 0; g.fillStyle = `rgba(${v},${v},${v},0.35)`; g.beginPath(); g.arc(rnd() * 256, rnd() * 256, 1 + rnd() * 9, 0, 7); g.fill(); }
+  }, false);
+}
+const foil = foilNormal(), grime = grimeMap(), rough = roughMap();
+if (foil) { MAT.gold.normalMap = foil; MAT.gold.normalScale.set(0.9, 0.9); MAT.gold.roughness = 0.22; MAT.gold.metalness = 1; }
+for (const m of [MAT.deck, MAT.white, MAT.hab, MAT.frame, MAT.orange, MAT.dark]) { if (grime) m.map = grime; if (rough) m.roughnessMap = rough; }
+MAT.panel.roughness = 0.12; MAT.panel.metalness = 0.85; MAT.panel.envMapIntensity = 1.6;
+MAT.frame.metalness = 0.8; MAT.frame.roughness = 0.38;
+
+const BOX = typeof document === 'undefined' ? new THREE.BoxGeometry(1, 1, 1) : new RoundedBoxGeometry(1, 1, 1, 2, 0.05);
 const box = (m: THREE.Material, sx: number, sy: number, sz: number, x = 0, y = 0, z = 0): THREE.Mesh => {
   const o = new THREE.Mesh(BOX, m); o.scale.set(sx, sy, sz); o.position.set(x, y, z); o.castShadow = true; o.receiveShadow = true; return o;
 };
@@ -138,12 +202,22 @@ export class RoverModel {
     const dish = new THREE.Mesh(new THREE.SphereGeometry(0.55, 20, 8, 0, Math.PI * 2, 0, 0.9), MAT.white);
     dish.position.set(-1.6, top + 1.6, 1.5); dish.rotation.x = -1.2; dish.castShadow = true; r.add(dish);
     r.add(box(MAT.frame, 0.1, 1.2, 0.1, -1.6, top + 0.6, 1.5));
+    // amber status beacon on the mast and two red tail markers (always on: they bloom in the dark)
+    const bg = new THREE.SphereGeometry(0.07, 10, 8);
+    const beacon = new THREE.Mesh(bg, MAT.beacon); beacon.position.set(mx, top + 2.18, -1.6); r.add(beacon);
+    for (const z of [-1.9, 1.9]) { const t = new THREE.Mesh(bg, MAT.beacon); t.position.set(-L / 2 - 0.05, yD + 0.15, z); r.add(t); }
     // headlights
     for (const z of [-1.9, 1.9]) { const l = box(MAT.lamp, 0.06, 0.18, 0.36, L / 2 + 0.03, yD + 0.15, z); l.castShadow = false; this.lamps.push(l); r.add(l); }
     this.headlight = new THREE.SpotLight(0xfff1d8, 0, 90, 0.55, 0.45, 1.2);
     this.headlight.position.set(L / 2 + 0.2, yD + 0.2, 0);
     this.headlight.target.position.set(L / 2 + 20, 0, 0);
     r.add(this.headlight, this.headlight.target);
+  }
+
+  /** World-space ground contact of wheel i (call after update). */
+  contact(i: number, out: THREE.Vector3): THREE.Vector3 {
+    const w = this.wheels[i]!;
+    return out.set(w.position.x, w.position.y - G.wheelR, w.position.z).applyMatrix4(this.root.matrixWorld);
   }
 
   /** Poses the model from a (blended) frame. Allocation free. */
@@ -173,6 +247,7 @@ export class RoverModel {
     for (const sc of this.screws) { sc.position.y = (G.deckUnderY + cy) / 2; sc.scale.y = Math.max(0.05, s + 0.3); }
     this.headlight.intensity = night ? 900 : 0;
     for (const l of this.lamps) l.visible = night;
+    r.updateMatrixWorld();
   }
 }
 
@@ -261,6 +336,7 @@ export class SiteModels {
     hab.add(box(MAT.hab, WP.habDepth, WP.habHeight, WP.habWidth, 0, WP.habHeight / 2, 0));
     hab.add(box(MAT.white, WP.habDepth * 0.9, 0.6, WP.habWidth * 0.9, 0, WP.habHeight + 0.3, 0));
     for (let i = -2; i <= 2; i++) hab.add(box(MAT.panel, 0.1, 2.6, 3.6, WP.habDepth / 2 + 0.05, WP.habHeight * 0.65, i * 5));
+    for (let i = -2; i <= 2; i++) hab.add(box(MAT.window, 0.12, 0.5, 2.2, -WP.habDepth / 2 - 0.05, WP.habHeight * 0.55, i * 5)); // lit portholes on the back face
     this.root.add(hab);
     // ports: collar ring at the port centre, vestibule tube back to the face
     const P = sc.ports;
@@ -271,7 +347,7 @@ export class SiteModels {
       const g = new THREE.Group();
       g.position.set(P.x[k]!, P.y, P.z[k]!); g.rotation.y = yaw;
       const v = new THREE.Mesh(vestG, MAT.hab); v.position.x = PT.vestibuleLen / 2; v.castShadow = true; v.receiveShadow = true; g.add(v);
-      const m = std(PORT_COLORS[0]!, 0.4, 0.3, { emissive: PORT_COLORS[0]!, emissiveIntensity: 0.25 });
+      const m = std(PORT_COLORS[0]!, 0.4, 0.3, { emissive: PORT_COLORS[0]!, emissiveIntensity: 1.6 });
       const ring = new THREE.Mesh(ringG, m); g.add(ring);
       this.portRings.push(ring); this.portMats.push(m); this.lastState.push(-1);
       this.root.add(g);
@@ -309,6 +385,7 @@ export class SiteModels {
       beam(lg, Math.cos(a) * 2.8, 3.5, Math.sin(a) * 2.8, Math.cos(a) * 6, 0.2, Math.sin(a) * 6); lander.add(lg);
       const foot = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.8, 0.2, 12), MAT.frame); foot.position.set(Math.cos(a) * 6, 0.1, Math.sin(a) * 6); lander.add(foot);
     }
+    for (let k = 0; k < 4; k++) { const a = (k * Math.PI) / 2; const nl = new THREE.Mesh(new THREE.SphereGeometry(0.12, 10, 8), MAT.beacon); nl.position.set(Math.cos(a) * 2.3, 9.3, Math.sin(a) * 2.3); lander.add(nl); }
     this.root.add(lander);
   }
 

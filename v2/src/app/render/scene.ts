@@ -1,19 +1,27 @@
-// The 3D view: one WebGLRenderer, the CDLOD terrain, instanced rocks, the rover/cargo/site models, the sky, lights and
-// overlays. Quality is set by tier (grid density, LOD reach, shadow map size, rock reach, horizon-mask resolution,
-// detail shading); the governor moves between tiers to hold the frame rate. Pixel density is never touched.
+// The 3D view: one WebGLRenderer, the CDLOD terrain, the far massifs, instanced rocks and pebbles, the rover/cargo/site
+// models, wheel dust and tracks, the sky, lights and overlays, then the HDR post chain (AO, bloom, lens, grade).
+// Quality is set by tier (grid density, LOD reach, shadow maps, rock reach, post features, particle budgets); the
+// governor moves between tiers to hold the frame rate. Pixel density is never touched (except for a still capture).
 // Per-frame work writes into preallocated objects only.
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { G } from '../../params/vehicle.ts';
 import { F } from '../worker/frame.ts';
 import type { StaticScene, TerrainData } from '../worker/protocol.ts';
+import { Dust } from './dust.ts';
+import { Massifs } from './massifs.ts';
 import { CargoModels, RoverModel, ScoutModel, SiteModels } from './models.ts';
 import { Overlays } from './overlays.ts';
+import { Post } from './post.ts';
 import { Governor, TIERS, type Tier } from './quality.ts';
 import { Rocks } from './rocks.ts';
 import { Sky } from './sky.ts';
 import { TerrainRenderer } from './terrain.ts';
+import { Tracks } from './tracks.ts';
 
-export type CameraMode = 'chase' | 'free' | 'top';
+export type CameraMode = 'chase' | 'hero' | 'free' | 'top';
+
+const FAR_REACH = 420; // m, half-size of the wide shadow map
 
 export class Scene3D {
   readonly renderer: THREE.WebGLRenderer;
@@ -29,13 +37,22 @@ export class Scene3D {
   calls = 0; tris = 0;
 
   private readonly sun = new THREE.DirectionalLight(0xfff6ea, 3);
-  private readonly hemi = new THREE.HemisphereLight(0x223044, 0x0c0b0a, 0.15);
+  /** wide, coarse shadow map for the terrain far field: casts only (intensity 0), the terrain shader multiplies it in */
+  private readonly sunFar = new THREE.DirectionalLight(0xffffff, 0);
+  /** earthshine: a faint blue-white key from the Earth's direction, the only light in the lunar night */
+  private readonly earth = new THREE.DirectionalLight(0xa8bcff, 0.05);
+  /** light bounced off the sunlit regolith onto the undersides of the models */
+  private readonly bounce = new THREE.HemisphereLight(0x0a0c12, 0x8a8070, 0.1);
   private readonly rocks: Rocks | null;
   private readonly rover = new RoverModel();
   private readonly cargo: CargoModels;
   private readonly site: SiteModels;
   private readonly scout = new ScoutModel();
   private readonly sky = new Sky();
+  private readonly massifs: Massifs;
+  private readonly dust = new Dust(12000);
+  private tracks: Tracks | null = null;
+  private post: Post | null = null; private postSamples = -1;
   private readonly horizon: Worker | null;
   private horizonId = 0; private horizonRes = 0;
   private readonly lastSun = new THREE.Vector3(0, -1, 0);
@@ -44,37 +61,47 @@ export class Scene3D {
   private readonly lightRot = new THREE.Matrix4(); private readonly lightInv = new THREE.Matrix4();
   private readonly up = new THREE.Vector3(0, 1, 0); private readonly origin = new THREE.Vector3();
   private readonly headDir = new THREE.Vector3();
-  private exposure = 1;
+  private readonly q = new THREE.Quaternion(); private readonly fwd = new THREE.Vector3();
+  private readonly heroPos = new THREE.Vector3(); private readonly heroLook = new THREE.Vector3(); private heroInit = false;
+  private readonly contacts = new Float64Array(12); private readonly lastContacts = new Float64Array(12); private haveContacts = false;
+  private readonly cv = new THREE.Vector3();
+  private exposure = 1; private clock = 0;
+  private w = 1; private h = 1;
+  private pendingCapture = 0;
 
   constructor(canvas: HTMLCanvasElement, data: TerrainData, sc: StaticScene, startTier: number) {
     const t0 = TIERS[startTier]!;
-    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: t0.msaa, powerPreference: 'high-performance', stencil: false });
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: t0.msaa && !t0.post, powerPreference: 'high-performance', stencil: false });
     this.renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1)); // fixed: the governor never changes it
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
-    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMapping = THREE.AgXToneMapping;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.info.autoReset = true;
     this.scene.background = new THREE.Color(0x000000);
 
-    this.camera = new THREE.PerspectiveCamera(55, 1, 0.5, 6000);
+    this.camera = new THREE.PerspectiveCamera(55, 1, 0.5, 12000);
     this.controls = new OrbitControls(this.camera, canvas);
     this.controls.enableDamping = true; this.controls.dampingFactor = 0.12;
-    this.controls.maxPolarAngle = Math.PI * 0.495; this.controls.minDistance = 6; this.controls.maxDistance = 1800;
-    this.controls.addEventListener('start', () => { if (this.camMode === 'top') this.camMode = 'chase'; });
+    this.controls.maxPolarAngle = Math.PI * 0.495; this.controls.minDistance = 4; this.controls.maxDistance = 1800;
+    this.controls.addEventListener('start', () => { if (this.camMode === 'top' || this.camMode === 'hero') this.setCamMode('chase'); });
 
     this.terrain = new TerrainRenderer(data, this.renderer.capabilities.getMaxAnisotropy());
     this.scene.add(this.terrain.mesh);
-    this.rocks = data.rocks ? new Rocks(data.rocks) : null;
-    if (this.rocks) this.scene.add(this.rocks.mesh);
     const heightAt = (x: number, z: number): number => this.terrain.heightAt(x, z);
+    this.rocks = data.rocks ? new Rocks(data.rocks, heightAt) : null;
+    if (this.rocks) this.scene.add(this.rocks.mesh);
+    this.massifs = new Massifs(data);
     this.cargo = new CargoModels(sc);
     this.site = new SiteModels(sc, heightAt);
     this.overlays = new Overlays(heightAt, sc.site.relay);
-    this.scene.add(this.rover.root, this.cargo.root, this.site.root, this.scout.root, this.sky.root, this.overlays.root, this.sun, this.sun.target, this.hemi);
+    this.scene.add(this.rover.root, this.cargo.root, this.site.root, this.scout.root, this.sky.root, this.overlays.root, this.massifs.mesh, this.dust.points,
+      this.sun, this.sun.target, this.sunFar, this.sunFar.target, this.earth, this.earth.target, this.bounce);
     this.sun.shadow.bias = -0.0004; this.sun.shadow.normalBias = 0.6;
+    this.sunFar.shadow.bias = -0.0008; this.sunFar.shadow.normalBias = 2.5;
 
     const u = this.terrain.uniforms;
     (u.uEarthDir!.value as THREE.Vector3).copy(this.sky.earthDir);
+    (this.massifs.uniforms.uEarthDir!.value as THREE.Vector3).copy(this.sky.earthDir);
     const P = sc.site.pad, D = sc.site.dock;
     (u.uPad!.value as THREE.Vector4).set(P.x, P.z, 60, 0.05);
     (u.uDock!.value as THREE.Vector4).set(D.x, D.z, 9, 0.08);
@@ -104,9 +131,24 @@ export class Scene3D {
     const prev = this.tier;
     this.tier = t;
     this.terrain.setTier(t);
-    this.rocks?.setTier(t.rockRadius, t.rockMax);
-    const shadows = t.shadow > 0;
-    if (shadows !== this.renderer.shadowMap.enabled || (shadows && this.sun.shadow.mapSize.x !== t.shadow) || prev === t) {
+    this.rocks?.setTier(t.rockRadius, t.rockMax, t.pebbles);
+    // post chain (created on first need; the MSAA sample count is fixed per target, so a change rebuilds it)
+    if (t.post && (!this.post || this.postSamples !== t.samples)) {
+      this.post?.dispose();
+      this.post = new Post(this.renderer, this.scene, this.camera, t.samples); this.postSamples = t.samples;
+      this.post.setSize(this.w, this.h);
+    }
+    this.post?.setTier(t);
+    this.dust.setBudget(t.dust);
+    if (t.tracks > 0 && this.tracks?.res !== t.tracks) { this.tracks?.dispose(); this.tracks = new Tracks(t.tracks, 160); this.haveContacts = false; }
+    if (t.tracks === 0 && this.tracks) { this.tracks.dispose(); this.tracks = null; }
+    const tu = this.terrain.uniforms;
+    tu.uTrack!.value = this.tracks?.texture ?? null;
+    if (!this.tracks) (tu.uTrackRect!.value as THREE.Vector4).set(0, 0, 0, 0);
+
+    const shadows = t.shadow > 0, far = shadows && t.farShadow > 0;
+    if (shadows !== this.renderer.shadowMap.enabled || (shadows && this.sun.shadow.mapSize.x !== t.shadow) || far !== this.sunFar.castShadow
+      || (far && this.sunFar.shadow.mapSize.x !== t.farShadow) || prev === t) {
       this.renderer.shadowMap.enabled = shadows;
       this.sun.castShadow = shadows;
       this.sun.shadow.mapSize.set(Math.max(1, t.shadow), Math.max(1, t.shadow));
@@ -114,6 +156,12 @@ export class Scene3D {
       const c = this.sun.shadow.camera;
       c.left = -t.shadowReach; c.right = t.shadowReach; c.top = t.shadowReach; c.bottom = -t.shadowReach;
       c.near = 1; c.far = 2400; c.updateProjectionMatrix();
+      this.sunFar.castShadow = far;
+      this.sunFar.shadow.mapSize.set(Math.max(1, t.farShadow), Math.max(1, t.farShadow));
+      this.sunFar.shadow.map?.dispose(); this.sunFar.shadow.map = null;
+      const cf = this.sunFar.shadow.camera;
+      cf.left = -FAR_REACH; cf.right = FAR_REACH; cf.top = FAR_REACH; cf.bottom = -FAR_REACH;
+      cf.near = 1; cf.far = 3000; cf.updateProjectionMatrix();
       this.scene.traverse((o) => {
         const m = (o as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined;
         if (Array.isArray(m)) for (const x of m) x.needsUpdate = true; else if (m) m.needsUpdate = true;
@@ -127,73 +175,132 @@ export class Scene3D {
   resize(w: number, h: number): void {
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / Math.max(1, h); this.camera.updateProjectionMatrix();
+    const pr = this.renderer.getPixelRatio();
+    this.w = Math.round(w * pr); this.h = Math.round(h * pr);
+    this.post?.setSize(this.w, this.h);
   }
 
   setCamMode(m: CameraMode): void {
     this.camMode = m;
+    this.controls.enabled = m !== 'hero';
+    this.heroInit = false;
+    if (m !== 'hero' && this.camera.fov !== 55) { this.camera.fov = 55; this.camera.updateProjectionMatrix(); }
     if (m === 'top') {
       const t = this.controls.target;
       this.camera.position.set(t.x + 0.01, t.y + 220, t.z + 0.01);
     }
   }
 
+  /** Saves a PNG of the next frame rendered at `scale` times the screen resolution. */
+  async capture(scale = 2): Promise<void> { this.pendingCapture = Math.max(1, Math.min(4, scale)); }
+
+  private doCapture(): void {
+    const k = this.pendingCapture; this.pendingCapture = 0;
+    const r = this.renderer, pr = r.getPixelRatio(), size = r.getSize(new THREE.Vector2());
+    r.setPixelRatio(pr * k); r.setSize(size.x, size.y, false);
+    this.post?.setSize(Math.round(size.x * pr * k), Math.round(size.y * pr * k));
+    if (this.post) this.post.render(this.clock); else r.render(this.scene, this.camera);
+    r.domElement.toBlob((b) => {
+      if (!b) return;
+      const a = document.createElement('a'); a.href = URL.createObjectURL(b);
+      a.download = `aegis-${new Date().toISOString().replace(/[:.]/g, '-')}.png`; a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    }, 'image/png');
+    r.setPixelRatio(pr); r.setSize(size.x, size.y, false);
+    this.post?.setSize(this.w, this.h);
+  }
+
+  /** Hero chase: low behind the rover, long lens, lagging softly so turns swing the view. */
+  private heroCam(f: Float64Array, dtMs: number): void {
+    this.q.set(f[F.qx]!, f[F.qy]!, f[F.qz]!, f[F.qw]!);
+    this.fwd.set(1, 0, 0).applyQuaternion(this.q); this.fwd.y = 0;
+    if (this.fwd.lengthSq() < 1e-6) this.fwd.set(1, 0, 0); this.fwd.normalize();
+    const x = f[F.x]!, y = f[F.y]!, z = f[F.z]!;
+    const back = G.bodyLength + 10, side = G.bodyWidth * 0.5;
+    this.tmp.set(x - this.fwd.x * back + this.fwd.z * side, 0, z - this.fwd.z * back - this.fwd.x * side);
+    this.tmp.y = Math.max(y + G.deckUnderY + 1.2, this.terrain.heightAt(this.tmp.x, this.tmp.z) + 1.6);
+    this.tmp2.set(x + this.fwd.x * G.bodyLength * 0.6, y + G.deckUnderY * 0.55, z + this.fwd.z * G.bodyLength * 0.6);
+    const a = this.heroInit ? 1 - Math.exp(-dtMs / 450) : 1, b = this.heroInit ? 1 - Math.exp(-dtMs / 160) : 1;
+    this.heroPos.lerp(this.tmp, a); this.heroLook.lerp(this.tmp2, b);
+    if (!this.heroInit) { this.heroPos.copy(this.tmp); this.heroLook.copy(this.tmp2); this.heroInit = true; }
+    this.camera.position.copy(this.heroPos);
+    const shake = Math.min(1, Math.abs(f[F.speed]!) / 2) * 0.025;
+    this.camera.position.y += Math.sin(this.clock * 13.1) * shake + Math.sin(this.clock * 7.3) * shake * 0.6;
+    this.camera.lookAt(this.heroLook);
+    if (this.camera.fov !== 38) { this.camera.fov = 38; this.camera.updateProjectionMatrix(); }
+    this.controls.target.set(x, y + 2, z);
+  }
+
   /** Draws one frame from the blended sim frame `f`. `dtMs` is the wall time since the last frame. */
   render(f: Float64Array, dtMs: number, linked: boolean): void {
     if (this.governor.sample(dtMs)) this.applyTier(TIERS[this.governor.tier]!);
+    const dt = Math.min(0.1, dtMs / 1000);
+    this.clock += dt;
     const night = f[F.night]! > 0.5;
     const sx = f[F.sun]!, sy = f[F.sun + 1]!, sz = f[F.sun + 2]!, frac = f[F.sun + 3]!;
 
     // camera follow: move target and camera by the rover's motion so the orbit offset is kept
     this.focus.set(f[F.x]!, f[F.y]! + 2, f[F.z]!);
-    if (this.camMode !== 'free') {
-      if (!this.followed) { this.lastFocus.copy(this.focus); this.followed = true; }
-      this.tmp.subVectors(this.focus, this.lastFocus);
-      if (this.tmp.lengthSq() > 400 * 400) { // teleport (restart): re-frame
-        this.controls.target.copy(this.focus);
-        this.camera.position.set(this.focus.x - 26, this.focus.y + 11, this.focus.z + 18);
-      } else { this.controls.target.add(this.tmp); this.camera.position.add(this.tmp); }
+    if (this.camMode === 'hero') {
+      this.heroCam(f, dtMs);
+    } else {
+      if (this.camMode !== 'free') {
+        if (!this.followed) { this.lastFocus.copy(this.focus); this.followed = true; }
+        this.tmp.subVectors(this.focus, this.lastFocus);
+        if (this.tmp.lengthSq() > 400 * 400) { // teleport (restart): re-frame
+          this.controls.target.copy(this.focus);
+          this.camera.position.set(this.focus.x - 26, this.focus.y + 11, this.focus.z + 18);
+        } else { this.controls.target.add(this.tmp); this.camera.position.add(this.tmp); }
+      }
+      this.controls.update();
+      // keep the camera above the ground
+      const gy = this.terrain.heightAt(this.camera.position.x, this.camera.position.z) + 1.2;
+      if (this.camera.position.y < gy) this.camera.position.y = gy;
     }
     this.lastFocus.copy(this.focus);
-    this.controls.update();
-    // keep the camera above the ground
-    const gy = this.terrain.heightAt(this.camera.position.x, this.camera.position.z) + 1.5;
-    if (this.camera.position.y < gy) this.camera.position.y = gy;
     this.camera.updateMatrixWorld();
 
-    // sun: light direction, colour by visible fraction, shadow camera centred on the target with texel snapping
+    // sun: light direction, colour by visible fraction, shadow cameras centred on the target with texel snapping
     const fx = this.controls.target.x, fz = this.controls.target.z, fy = this.terrain.heightAt(fx, fz);
     const sunUp = sy > -0.05 && frac > 0.001;
-    this.sun.visible = sunUp;
+    this.sun.visible = sunUp; this.sunFar.visible = sunUp && this.sunFar.castShadow;
     this.sun.intensity = 3.2 * frac;
     const u = this.terrain.uniforms;
     (u.uSunDir!.value as THREE.Vector3).set(sx, sy, sz);
     (u.uSunColor!.value as THREE.Color).setRGB(3.2 * frac, 3.1 * frac, 2.95 * frac);
-    if (sunUp && this.sun.castShadow) {
-      this.tmp.set(sx, sy, sz).normalize();
-      this.lightRot.lookAt(this.origin, this.tmp, this.up.set(0, 1, 0));
-      this.lightInv.copy(this.lightRot).invert();
-      const texel = (2 * this.tier.shadowReach) / this.tier.shadow;
-      this.tmp2.set(fx, fy, fz).applyMatrix4(this.lightInv);
-      this.tmp2.x = Math.round(this.tmp2.x / texel) * texel; this.tmp2.y = Math.round(this.tmp2.y / texel) * texel;
-      this.tmp2.applyMatrix4(this.lightRot);
-      this.sun.target.position.copy(this.tmp2);
-      this.sun.position.copy(this.tmp2).addScaledVector(this.tmp, 1000);
-    } else {
-      this.sun.target.position.set(fx, fy, fz);
-      this.sun.position.set(fx + sx * 1000, fy + sy * 1000, fz + sz * 1000);
-    }
-    this.sun.target.updateMatrixWorld();
+    this.tmp.set(sx, sy, sz).normalize();
+    this.lightRot.lookAt(this.origin, this.tmp, this.up.set(0, 1, 0));
+    this.lightInv.copy(this.lightRot).invert();
+    const place = (l: THREE.DirectionalLight, reach: number, res: number): void => {
+      if (sunUp && l.castShadow) {
+        const texel = (2 * reach) / res;
+        this.tmp2.set(fx, fy, fz).applyMatrix4(this.lightInv);
+        this.tmp2.x = Math.round(this.tmp2.x / texel) * texel; this.tmp2.y = Math.round(this.tmp2.y / texel) * texel;
+        this.tmp2.applyMatrix4(this.lightRot);
+        l.target.position.copy(this.tmp2);
+      } else l.target.position.set(fx, fy, fz);
+      l.position.copy(l.target.position).addScaledVector(this.tmp, 1400);
+      l.target.updateMatrixWorld();
+    };
+    place(this.sun, this.tier.shadowReach, Math.max(1, this.tier.shadow));
+    place(this.sunFar, FAR_REACH, Math.max(1, this.tier.farShadow));
     // horizon mask: new request once the sun has moved ~0.4 deg
     if (this.horizon && this.lastSun.x * sx + this.lastSun.y * sy + this.lastSun.z * sz < 0.99997 && sy > -0.2) {
       this.lastSun.set(sx, sy, sz);
       this.horizon.postMessage({ type: 'sun', res: this.horizonRes, sun: [sx, sy, sz], id: ++this.horizonId });
     }
 
-    // exposure eases toward night levels; a little sky fill so shadowed faces are not pure black
-    const target = frac > 0.05 ? 1.0 : 1.6;
+    // exposure eases toward night levels; earthshine is the night key, bounce follows the sunlit ground
+    const target = frac > 0.05 ? 1.0 : 2.4;
     this.exposure += (target - this.exposure) * Math.min(1, dtMs / 1500);
-    this.renderer.toneMappingExposure = this.exposure;
-    this.hemi.intensity = 0.05 + 0.12 * frac;
+    this.earth.position.copy(this.sky.earthDir).multiplyScalar(1000).add(this.controls.target);
+    this.earth.target.position.copy(this.controls.target); this.earth.target.updateMatrixWorld();
+    this.earth.intensity = 0.06;
+    this.bounce.intensity = 0.03 + 0.32 * frac;
+    const mu = this.massifs.uniforms;
+    (mu.uSunDir!.value as THREE.Vector3).set(sx, sy, sz);
+    (mu.uSunColor!.value as THREE.Color).setRGB(3.2 * frac, 3.1 * frac, 2.95 * frac);
+    (mu.uCam!.value as THREE.Vector3).copy(this.camera.position);
 
     // models
     this.rover.update(f, night);
@@ -212,13 +319,50 @@ export class Scene3D {
     this.sky.update(this.camera.position, sx, sy, sz, frac);
     this.terrain.update(this.camera, fx, fz);
 
-    this.renderer.render(this.scene, this.camera);
+    // wheel contacts drive dust and tracks
+    let onGround = true;
+    for (let i = 0; i < 6; i++) {
+      this.rover.contact(i, this.cv);
+      this.contacts[2 * i] = this.cv.x; this.contacts[2 * i + 1] = this.cv.z;
+      if (this.cv.y > this.terrain.heightAt(this.cv.x, this.cv.z) + 0.25) onGround = false;
+      if (this.haveContacts && dt > 0) {
+        const vx = (this.cv.x - this.lastContacts[2 * i]!) / dt, vz = (this.cv.z - this.lastContacts[2 * i + 1]!) / dt;
+        if (vx * vx + vz * vz < 100) this.dust.emit(this.clock, this.cv.x, this.cv.y, this.cv.z, vx, vz, Math.min(1, Math.abs(f[F.slip + i]!)), dt);
+      }
+    }
+    this.lastContacts.set(this.contacts); this.haveContacts = true;
+    this.dust.update(this.clock, this.h / (2 * Math.tan(THREE.MathUtils.degToRad(this.camera.fov) / 2)), frac);
+    if (this.tracks) {
+      this.tracks.update(this.renderer, this.contacts, G.wheelW, onGround);
+      tuSet(u, this.tracks);
+    }
+
+    if (this.post) {
+      // sun in screen space for the lens flare
+      this.tmp.set(sx, sy, sz).multiplyScalar(5000).add(this.camera.position).project(this.camera);
+      this.camera.getWorldDirection(this.tmp2);
+      const front = sunUp && this.tmp2.x * sx + this.tmp2.y * sy + this.tmp2.z * sz > 0.05;
+      this.post.sun.set(this.tmp.x * 0.5 + 0.5, this.tmp.y * 0.5 + 0.5, front ? 1 : 0);
+      this.post.grade.uniforms.uFlare!.value = Math.min(1, frac * 1.5);
+      this.post.exposure = this.exposure * 0.8;
+      this.renderer.toneMappingExposure = 1;
+      if (this.pendingCapture) this.doCapture(); else this.post.render(this.clock);
+    } else {
+      this.renderer.toneMappingExposure = this.exposure;
+      if (this.pendingCapture) this.doCapture(); else this.renderer.render(this.scene, this.camera);
+    }
     this.calls = this.renderer.info.render.calls; this.tris = this.renderer.info.render.triangles;
   }
 
   dispose(): void {
     this.horizon?.terminate();
     this.controls.dispose();
+    this.post?.dispose(); this.tracks?.dispose();
     this.renderer.dispose();
   }
+}
+
+function tuSet(u: Record<string, THREE.IUniform>, t: Tracks): void {
+  u.uTrack!.value = t.texture;
+  (u.uTrackRect!.value as THREE.Vector4).set(t.origin.x, t.origin.y, t.size, 1.5 / t.res);
 }

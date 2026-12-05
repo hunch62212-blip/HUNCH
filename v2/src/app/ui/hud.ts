@@ -51,7 +51,7 @@ export class Hud {
     $.tier = tierSel;
     const link = el('button', { title: 'Where commands come from: Earth (2.6 s light-time and relay) or the local site radio', onclick: () => this.toggleLink() });
     $.link = link;
-    const cam = el('button', { title: 'Camera: chase / free / top (C)', onclick: () => this.cycleCam() });
+    const cam = el('button', { title: 'Camera: chase / hero / free / top (C)', onclick: () => this.cycleCam() });
     $.cam = cam;
     for (const w of WARPS) {
       const b = el('button', { class: 'mono', text: `${w}×`, title: `Time warp ${w}×`, onclick: () => { ctx.bridge.warp(w); ctx.bridge.pause(false); } });
@@ -154,7 +154,7 @@ export class Hud {
   }
   cycleCam(): void {
     const s = this.ctx.scene; if (!s) return;
-    const order: CameraMode[] = ['chase', 'free', 'top'];
+    const order: CameraMode[] = ['chase', 'hero', 'free', 'top'];
     s.setCamMode(order[(order.indexOf(s.camMode) + 1) % order.length]!);
     this.renderCam();
   }

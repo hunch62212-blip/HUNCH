@@ -95,3 +95,6 @@ pre.report { white-space: pre-wrap; font: 12px var(--mono); margin: 0; }
 .cp-bot { background: rgba(255,255,255,.06); padding: 6px 8px; border-radius: 8px; white-space: pre-wrap; }
 .cp-card { border: 1px solid rgba(255,200,80,.5); padding: 6px 8px; border-radius: 8px; }
 .cp-err { color: #ff8a7a; }
+
+/* U: hide every panel for clean shots */
+body.hide-ui #ui { display: none; }

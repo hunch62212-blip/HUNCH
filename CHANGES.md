@@ -166,3 +166,13 @@ Added `docs/VEX_HARDWARE_PLAN.md` (Pi 4 + V5 Brain + EXP Brain role split, VEX p
 
 ## 2026-12-04 v2 terrain look
 Terrain shader: mid-range relief bends the normal out to the horizon, ejecta rays, warm/cool albedo tint, gentle contrast curve. Render only; sim hashes unchanged.
+
+## 2026-12-04 v2 graphics overhaul (max tier)
+- New `max` quality tier (M4-class GPUs): HDR post chain in `render/post.ts` (MSAA HDR target, GTAO from depth, bloom, AgX grade with split tone, vignette, grain, chromatic fringe, depth-occluded lens flare).
+- Lighting: near + far sun shadow maps, earthshine fill, ground-bounce hemisphere, opposition surge in the lunar-Lambert and massif shading.
+- Horizon massifs ring 1.1 to 8.2 km (`render/massifs.ts`), sun-ray-marched shadows. Camera far plane 12 km.
+- Rocks: 8 procedural variants with near/far LOD, partial burial, per-instance colour, pebble field; scanned rock textures.
+- Terrain: scanned regolith normal and height detail (Poly Haven CC0, `v2/public/textures/polyhaven/`, credit in its README), wheel tracks from a top-down render target (`render/tracks.ts`).
+- Ballistic GPU dust from wheel contacts (`render/dust.ts`); denser star field and Milky Way band; HDR sun.
+- Hero chase camera (C cycle: chase, hero, free, top); U hides the UI; K saves a 2x still.
+- Render only: sim hashes and goldens unchanged. Real M4 frame rate not measured (headless pane only).

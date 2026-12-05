@@ -35,21 +35,28 @@ export class Sky {
   private readonly sun: THREE.Sprite; private readonly glare: THREE.Sprite;
   readonly earthDir: THREE.Vector3;
   private readonly R = 4000;
+  private readonly starMat: THREE.PointsMaterial;
 
   constructor() {
-    // stars: fixed seed, magnitude-like size and colour spread
-    const N = 5000, pos = new Float32Array(N * 3), col = new Float32Array(N * 3);
+    // stars: fixed seed. A power-law brightness spread (few bright, many faint, like a magnitude count), a colour
+    // spread from blue-white to orange, and a denser, fainter Milky Way band tilted across the sky.
+    const NS = 5000, NM = 9000, N = NS + NM, pos = new Float32Array(N * 3), col = new Float32Array(N * 3);
     let s = 987654;
     const rnd = (): number => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296);
+    const gal = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(1.05, 0.4, 0.3));
+    const v = new THREE.Vector3();
     for (let i = 0; i < N; i++) {
-      const u = rnd() * 2 - 1, a = rnd() * Math.PI * 2, r = Math.sqrt(1 - u * u);
-      pos[3 * i] = r * Math.cos(a) * this.R * 0.95; pos[3 * i + 1] = u * this.R * 0.95; pos[3 * i + 2] = r * Math.sin(a) * this.R * 0.95;
-      const b = 0.25 + Math.pow(rnd(), 6) * 1.6, t = rnd();
-      col[3 * i] = b * (t > 0.8 ? 1 : 0.85); col[3 * i + 1] = b * 0.9; col[3 * i + 2] = b * (t < 0.3 ? 1 : 0.8);
+      if (i < NS) { const u = rnd() * 2 - 1, a = rnd() * Math.PI * 2, r = Math.sqrt(1 - u * u); v.set(r * Math.cos(a), u, r * Math.sin(a)); }
+      else { const a = rnd() * Math.PI * 2, w = (rnd() + rnd() + rnd() - 1.5) * 0.16 * (1 + 0.6 * Math.sin(a * 2.0)); v.set(Math.cos(a), w, Math.sin(a)).normalize().applyMatrix4(gal); }
+      v.multiplyScalar(this.R * 0.95); pos[3 * i] = v.x; pos[3 * i + 1] = v.y; pos[3 * i + 2] = v.z;
+      const b = i < NS ? 0.18 + Math.pow(rnd(), 9) * 6 : 0.1 + Math.pow(rnd(), 5) * 0.8, t = rnd();
+      const warm = t > 0.85 ? 1 : 0, cool = t < 0.35 ? 1 : 0;
+      col[3 * i] = b * (warm ? 1.05 : cool ? 0.78 : 0.92); col[3 * i + 1] = b * (warm ? 0.82 : 0.9); col[3 * i + 2] = b * (warm ? 0.6 : cool ? 1.1 : 0.85);
     }
     const sg = new THREE.BufferGeometry();
     sg.setAttribute('position', new THREE.BufferAttribute(pos, 3)); sg.setAttribute('color', new THREE.BufferAttribute(col, 3));
-    const stars = new THREE.Points(sg, new THREE.PointsMaterial({ size: 1.6, sizeAttenuation: false, vertexColors: true, depthWrite: false, toneMapped: false }));
+    this.starMat = new THREE.PointsMaterial({ size: 1.5, sizeAttenuation: false, vertexColors: true, depthWrite: false, toneMapped: false, transparent: true, blending: THREE.AdditiveBlending });
+    const stars = new THREE.Points(sg, this.starMat);
     stars.frustumCulled = false; stars.renderOrder = -2;
     this.root.add(stars);
     const glow = glowTexture('rgba(255,255,250,1)', 'rgba(255,240,215,0.25)');
@@ -61,7 +68,8 @@ export class Sky {
     this.root.add(this.glare, this.sun);
     // Earth: fixed in the sky (azimuth, elevation from params), lit from the sun direction
     this.earthDir = new THREE.Vector3(Math.sin(EARTHV.az) * Math.cos(EARTHV.el), Math.sin(EARTHV.el), -Math.cos(EARTHV.az) * Math.cos(EARTHV.el)).normalize();
-    const earth = new THREE.Mesh(new THREE.SphereGeometry(this.R * 0.017, 48, 24), new THREE.MeshLambertMaterial({ map: earthTexture(), emissive: 0x0a1424 }));
+    const earth = new THREE.Mesh(new THREE.SphereGeometry(this.R * 0.017, 48, 24), new THREE.MeshLambertMaterial({ map: earthTexture(), emissive: 0x0a1424, depthWrite: false }));
+    earth.renderOrder = -1; // sky layer: the far massifs draw over it
     earth.position.copy(this.earthDir).multiplyScalar(this.R * 0.95);
     earth.rotation.z = 0.4;
     this.root.add(earth);
@@ -73,7 +81,10 @@ export class Sky {
     this.sun.position.set(sx, sy, sz).multiplyScalar(this.R * 0.9);
     this.glare.position.copy(this.sun.position);
     this.sun.visible = this.glare.visible = frac > 0.001 || sy > -0.02;
-    (this.sun.material as THREE.SpriteMaterial).opacity = Math.max(0.05, frac);
+    // HDR sun core (well above the bloom threshold) and stars that fade as the eye adapts to daylight
+    const sm = this.sun.material as THREE.SpriteMaterial;
+    sm.opacity = Math.max(0.05, frac); sm.color.setScalar(1 + 24 * frac);
+    this.starMat.opacity = 1 - 0.8 * Math.min(1, frac * 3);
     (this.glare.material as THREE.SpriteMaterial).opacity = 0.6 * frac;
   }
 }

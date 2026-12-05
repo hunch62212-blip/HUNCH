@@ -64,6 +64,7 @@ test('quality: M1 Air starts on high, phones low, Intel UHD medium, discrete ult
   const base = { platform: 'MacIntel', ua: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)', touchPoints: 0, cores: 8 };
   assert.equal(TIERS[detectTier({ ...base, gpu: 'ANGLE (Apple, ANGLE Metal Renderer: Apple M1, Unspecified Version)' })]!.name, 'high');
   assert.equal(TIERS[detectTier({ ...base, gpu: 'ANGLE (Apple, ANGLE Metal Renderer: Apple M3 Max, Unspecified Version)' })]!.name, 'ultra');
+  assert.equal(TIERS[detectTier({ ...base, gpu: 'ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)' })]!.name, 'max');
   assert.equal(TIERS[detectTier({ gpu: 'Apple GPU', platform: 'iPhone', ua: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) Mobile', touchPoints: 5, cores: 6 })]!.name, 'low');
   assert.equal(TIERS[detectTier({ gpu: 'ANGLE (Intel, Intel(R) UHD Graphics 620 Direct3D11)', platform: 'Win32', ua: 'Windows', touchPoints: 0, cores: 4 })]!.name, 'medium');
   assert.equal(TIERS[detectTier({ gpu: 'ANGLE (NVIDIA, NVIDIA GeForce RTX 3060 Direct3D11)', platform: 'Win32', ua: 'Windows', touchPoints: 0, cores: 12 })]!.name, 'ultra');

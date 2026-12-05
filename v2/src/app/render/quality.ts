@@ -3,7 +3,7 @@
 // pixel ratio: text and edges stay sharp on every tier.
 
 export interface Tier {
-  readonly name: 'low' | 'medium' | 'high' | 'ultra';
+  readonly name: 'low' | 'medium' | 'high' | 'ultra' | 'max';
   /** CDLOD grid vertices per node side (even) and finest LOD range as a multiple of the finest node size */
   readonly grid: number; readonly rangeK: number;
   /** sun shadow map size (0 = no shadow map) and half-width of the shadow box around the camera target (m) */
@@ -18,13 +18,36 @@ export interface Tier {
   readonly horizon: number;
   /** MSAA at renderer creation (only the starting tier decides) */
   readonly msaa: boolean;
+  /** HDR post chain (scene into a float target, bloom, AO, AgX grade, lens, vignette, grain); off = direct render */
+  readonly post: boolean;
+  /** MSAA samples of the HDR scene target */
+  readonly samples: number;
+  /** ground-truth AO: 0 off, 1 half resolution, 2 full resolution */
+  readonly ao: 0 | 1 | 2;
+  readonly bloom: boolean;
+  /** ballistic dust particles thrown by the wheels */
+  readonly dust: number;
+  /** wheel-track render target size (0 = no tracks) */
+  readonly tracks: number;
+  /** second, wide sun shadow map for the terrain far field (0 = off) */
+  readonly farShadow: number;
+  /** small pebble instances scattered close to the camera */
+  readonly pebbles: number;
+  /** the governor treats this tier as slow only below this frame rate (heavy tiers accept less than 60) */
+  readonly holdFps?: number;
 }
 
 export const TIERS: readonly Tier[] = [
-  { name: 'low', grid: 32, rangeK: 3.6, shadow: 0, shadowReach: 0, terrainCasts: false, rockRadius: 70, rockMax: 1500, detail: false, horizon: 512, msaa: false },
-  { name: 'medium', grid: 48, rangeK: 4, shadow: 1024, shadowReach: 45, terrainCasts: false, rockRadius: 140, rockMax: 4000, detail: true, horizon: 1024, msaa: true },
-  { name: 'high', grid: 64, rangeK: 4, shadow: 2048, shadowReach: 70, terrainCasts: true, rockRadius: 240, rockMax: 9000, detail: true, horizon: 1024, msaa: true },
-  { name: 'ultra', grid: 64, rangeK: 5.5, shadow: 4096, shadowReach: 110, terrainCasts: true, rockRadius: 400, rockMax: 20000, detail: true, horizon: 2048, msaa: true },
+  { name: 'low', grid: 32, rangeK: 3.6, shadow: 0, shadowReach: 0, terrainCasts: false, rockRadius: 70, rockMax: 1500, detail: false, horizon: 512, msaa: false,
+    post: false, samples: 0, ao: 0, bloom: false, dust: 0, tracks: 0, farShadow: 0, pebbles: 0 },
+  { name: 'medium', grid: 48, rangeK: 4, shadow: 1024, shadowReach: 45, terrainCasts: false, rockRadius: 140, rockMax: 4000, detail: true, horizon: 1024, msaa: true,
+    post: true, samples: 4, ao: 0, bloom: true, dust: 600, tracks: 1024, farShadow: 0, pebbles: 1500 },
+  { name: 'high', grid: 64, rangeK: 4, shadow: 2048, shadowReach: 55, terrainCasts: true, rockRadius: 240, rockMax: 9000, detail: true, horizon: 1024, msaa: true,
+    post: true, samples: 4, ao: 1, bloom: true, dust: 2500, tracks: 1024, farShadow: 0, pebbles: 5000 },
+  { name: 'ultra', grid: 64, rangeK: 5.5, shadow: 4096, shadowReach: 60, terrainCasts: true, rockRadius: 400, rockMax: 20000, detail: true, horizon: 2048, msaa: true,
+    post: true, samples: 4, ao: 1, bloom: true, dust: 6000, tracks: 2048, farShadow: 2048, pebbles: 10000, holdFps: 45 },
+  { name: 'max', grid: 96, rangeK: 6, shadow: 4096, shadowReach: 45, terrainCasts: true, rockRadius: 600, rockMax: 40000, detail: true, horizon: 2048, msaa: true,
+    post: true, samples: 4, ao: 2, bloom: true, dust: 12000, tracks: 2048, farShadow: 4096, pebbles: 20000, holdFps: 40 },
 ];
 export const tierIndex = (name: string): number => Math.max(0, TIERS.findIndex((t) => t.name === name));
 
@@ -42,13 +65,14 @@ export interface DeviceInfo {
 /**
  * Starting tier from what the browser tells us. The governor corrects a wrong guess within seconds, so this only has to
  * be in the right neighbourhood: an M1 Air (8 GB) starts on high, integrated Intel on medium, phones on low,
- * discrete NVIDIA/AMD on ultra.
+ * discrete NVIDIA/AMD and M-series Pro/Max on ultra, M4 and later on max (the heavy cinematic tier, held at 40+ fps).
  */
 export function detectTier(d: DeviceInfo): number {
   const g = d.gpu.toLowerCase(), ua = d.ua.toLowerCase();
   const mobile = /android|iphone|ipad|mobile/.test(ua) || (/mac/i.test(d.platform) && d.touchPoints > 1);
   if (mobile || /mali|adreno|powervr|videocore/.test(g)) return tierIndex('low');
   if (/rtx|gtx [1-9]\d{3}|radeon rx|radeon pro|arc a\d/.test(g)) return tierIndex('ultra');
+  if (/apple m([4-9]|\d{2})/.test(g)) return tierIndex('max');
   if (/apple m\d (pro|max|ultra)/.test(g)) return tierIndex('ultra');
   if (/apple m\d|apple gpu/.test(g) || (/mac/i.test(d.platform) && /apple/.test(g))) return tierIndex('high');
   if (/swiftshader|llvmpipe|software|microsoft basic/.test(g)) return tierIndex('low');
@@ -109,7 +133,8 @@ export class Governor {
     if (!this.enabled) return false;
     if (this.settle > 0) { this.settle--; return false; }
     const c = this.cfg;
-    if (this.fps < c.target * c.slowFrac) { this.slow++; this.fast = 0; } else if (this.fps >= c.target * c.fastFrac) { this.fast++; this.slow = 0; } else { this.slow = 0; this.fast = 0; }
+    const slowAt = Math.min(c.target * c.slowFrac, TIERS[this.tier]?.holdFps ?? Infinity);
+    if (this.fps < slowAt) { this.slow++; this.fast = 0; } else if (this.fps >= c.target * c.fastFrac) { this.fast++; this.slow = 0; } else { this.slow = 0; this.fast = 0; }
     if (this.slow >= c.dropWindows && this.tier > 0) {
       if (this.tier === this.raisedTo && this.now - this.raisedAt < c.bounceS) { this.ceiling = this.tier - 1; this.barUntil = this.now + c.barS; }
       return this.set(this.tier - 1);

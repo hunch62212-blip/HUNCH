@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { CdlodSelector, MORPH_START } from './cdlod.ts';
 import type { Tier } from './quality.ts';
 import type { TerrainData } from '../worker/protocol.ts';
+import { textures, whenReady } from './textures.ts';
 
 const MAX_LEVELS = 10;
 
@@ -67,6 +68,8 @@ uniform float uAlbedo, uDetail, uShowLod, uHasHorizon;
 uniform vec3 uHeadPos, uHeadDir; uniform float uHeadI;
 uniform vec4 uPad; // x, z, radius, brightness
 uniform vec4 uDock;
+uniform sampler2D uGN, uGN2, uGH; uniform float uGround;
+uniform sampler2D uTrack; uniform vec4 uTrackRect; // x, z centre, size (m), texel (uv)
 varying vec3 vWorld;
 varying float vLod;
 
@@ -83,8 +86,12 @@ float lunarLambert(vec3 N, vec3 L, vec3 V) {
   float cosI = max(dot(N, L), 0.0), cosE = max(dot(N, V), 1e-3);
   float a = degrees(acos(clamp(dot(L, V), -1.0, 1.0)));
   float LL = clamp(1.0 - 0.019 * a + 2.42e-4 * a * a - 1.46e-6 * a * a * a, 0.0, 1.0);
-  return 2.0 * LL * cosI / (cosI + cosE) + (1.0 - LL) * cosI;
+  // opposition surge: shadow hiding and coherent backscatter brighten the ground near zero phase (the bright halo
+  // around the camera's own shadow point in Apollo photos)
+  float surge = 1.0 + 0.55 * exp(-a / 5.0) + 0.2 * exp(-a / 20.0);
+  return (2.0 * LL * cosI / (cosI + cosE) + (1.0 - LL) * cosI) * surge;
 }
+float trackH(vec2 uv) { vec4 t = texture2D(uTrack, uv); return 0.6 * t.b - 0.55 * t.r - 0.18 * t.g; }
 void main() {
   vec2 nuv = ((vWorld.xz + uHalf) / uSpacing + 0.5) / uN;
   vec2 nn = texture2D(uNormal, nuv).rg * 2.0 - 1.0;
@@ -109,6 +116,20 @@ void main() {
       vec2 g = n1.yz * 0.10 + n2.yz * 0.05 + n3.yz * 0.012;
       N = normalize(N + vec3(-g.x, 0.0, -g.y) * fade);
       alb *= 1.0 + fade * (0.16 * (n1.x - 0.5) + 0.12 * (n2.x - 0.5) + 0.08 * (n3.x - 0.5));
+      if (uGround > 0.5) {
+        // scanned regolith: two scales, the second rotated and blended by a noise mask so the tiling never reads
+        vec2 p1 = vWorld.xz / 2.6;
+        vec2 p2 = mat2(0.8, -0.6, 0.6, 0.8) * vWorld.xz / 6.3 + 17.3;
+        float mask = smoothstep(0.35, 0.65, n1.x);
+        vec3 t1 = texture2D(uGN, p1).xyz * 2.0 - 1.0, t2 = texture2D(uGN2, p2).xyz * 2.0 - 1.0;
+        vec2 d2 = mat2(0.8, 0.6, -0.6, 0.8) * t2.xy; // rotate the second map's slope back to world axes
+        vec2 tg = mix(t1.xy, d2, mask) + t1.xy * 0.35 * mask;
+        float hgt = mix(texture2D(uGH, p1).r, texture2D(uGH, p2 * 1.3).r, mask * 0.6);
+        float gf = 1.0 - smoothstep(14.0, 60.0, dist);
+        N = normalize(N + vec3(tg.x, 0.0, tg.y) * 0.9 * gf);
+        // cavities hold shadow and fine dark grains, crests catch light
+        alb *= mix(1.0, 0.72 + 0.5 * hgt, gf);
+      }
     }
   }
   // landing pad and dock pad: compacted, lighter regolith
@@ -116,6 +137,20 @@ void main() {
   alb *= 1.0 + uPad.w * (1.0 - smoothstep(uPad.z - 2.0, uPad.z, dp));
   float dd = length(vWorld.xz - uDock.xy);
   alb *= 1.0 + uDock.w * (1.0 - smoothstep(uDock.z - 0.5, uDock.z, dd));
+  // wheel tracks: compacted ruts (darker), chevron tread and raised berms, as albedo and a normal bend
+  if (uTrackRect.z > 0.0) {
+    vec2 tuv = vec2((vWorld.x - uTrackRect.x) / uTrackRect.z + 0.5, 0.5 - (vWorld.z - uTrackRect.y) / uTrackRect.z);
+    if (tuv.x > 0.01 && tuv.y > 0.01 && tuv.x < 0.99 && tuv.y < 0.99 && dist < 120.0) {
+      vec4 tk = texture2D(uTrack, tuv);
+      if (tk.r + tk.b > 0.002) {
+        float e = uTrackRect.w, m = 0.05 / (2.0 * e * uTrackRect.z);
+        float hx = (trackH(tuv + vec2(e, 0.0)) - trackH(tuv - vec2(e, 0.0))) * m;
+        float hz = -(trackH(tuv + vec2(0.0, e)) - trackH(tuv - vec2(0.0, e))) * m;
+        N = normalize(N + vec3(-hx, 0.0, -hz));
+        alb *= 1.0 - 0.2 * tk.r - 0.06 * tk.g + 0.05 * tk.b;
+      }
+    }
+  }
   float sh = 1.0;
   #ifdef USE_SHADOWMAP
   sh = getShadowMask();
@@ -175,10 +210,10 @@ export class TerrainRenderer {
       uHalf: { value: data.half }, uSpacing: { value: data.spacing }, uN: { value: n }, uGrid: { value: 32 }, uMorphStart: { value: MORPH_START },
       uCam: { value: new THREE.Vector3() }, uRanges: { value: ranges },
       uSunDir: { value: new THREE.Vector3(0, 1, 0) }, uSunColor: { value: new THREE.Color(1, 1, 1) },
-      uEarthDir: { value: new THREE.Vector3(0, 0.2, -1).normalize() }, uEarthColor: { value: new THREE.Color(0.004, 0.005, 0.007) },
+      uEarthDir: { value: new THREE.Vector3(0, 0.2, -1).normalize() }, uEarthColor: { value: new THREE.Color(0.016, 0.02, 0.028) },
       uAlbedo: { value: 0.16 }, uDetail: { value: 1 }, uShowLod: { value: 0 }, uHasHorizon: { value: 0 },
       uHeadPos: { value: new THREE.Vector3() }, uHeadDir: { value: new THREE.Vector3(1, 0, 0) }, uHeadI: { value: 0 },
-      uPad: { value: new THREE.Vector4(0, 0, 0, 0) }, uDock: { value: new THREE.Vector4(0, 0, 0, 0) },
+      uPad: { value: new THREE.Vector4(0, 0, 0, 0) }, uTrack: { value: null }, uGN: { value: null }, uGN2: { value: null }, uGH: { value: null }, uGround: { value: 0 }, uTrackRect: { value: new THREE.Vector4(0, 0, 0, 0) }, uDock: { value: new THREE.Vector4(0, 0, 0, 0) },
     }]);
     // merge() clones values: put the shared textures back by reference
     this.uniforms.uHeight!.value = this.heightTex; this.uniforms.uNormal!.value = this.normalTex;
@@ -197,6 +232,13 @@ export class TerrainRenderer {
         .replace('#include <begin_vertex>', 'float _m; vec3 transformed = terrainPos(position.xz, _m);');
     };
     this.mesh.customDepthMaterial = this.depthMat;
+    // scanned regolith detail, switched on once all three maps have arrived
+    const T = textures(Math.min(16, maxAniso));
+    if (T) {
+      const u = this.uniforms; u.uGN!.value = T.groundN; u.uGN2!.value = T.groundN2; u.uGH!.value = T.groundH;
+      let left = 3;
+      for (const t of [T.groundN, T.groundN2, T.groundH]) whenReady(t, () => { if (--left === 0) u.uGround!.value = 1; });
+    }
   }
 
   /** Grid density and LOD ranges for a tier (rebuilds the shared grid when its density changes). */

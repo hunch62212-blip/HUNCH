@@ -1,79 +1,193 @@
-// Rocks: the physics rock field drawn as one instanced mesh of a lumpy icosahedron. Only rocks within the tier's
-// radius of the camera focus are written, and only when the focus has moved a few metres (not every frame).
+// Rocks: the physics rock field drawn as instanced meshes of eight procedural shapes (fractured angular blocks, slabs,
+// rounded breccia, shards), each with a detailed near mesh and a light far mesh, per-instance tint and partial burial.
+// Plus a pebble scatter close to the camera that exists only for the eye (no physics): it gives the foreground the
+// grain and scale that the reference shots have. Instances are rewritten only when the focus moves a few metres.
 import * as THREE from 'three';
 import type { TerrainData } from '../worker/protocol.ts';
+import { textures, whenReady } from './textures.ts';
 
-function rockGeometry(): THREE.BufferGeometry {
-  const g = new THREE.IcosahedronGeometry(1, 2);
+const VARIANTS = 8;
+const NEAR = 45; // m: detailed mesh inside this radius
+
+function rng(seed: number): () => number { let s = seed >>> 0 || 1; return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296); }
+
+/** One rock shape: icosphere, low-frequency lumps, then planar fracture cuts (projected onto the cut plane). */
+function rockGeometry(v: number, detail: number): THREE.BufferGeometry {
+  const r = rng(9001 + v * 7919);
+  const g = new THREE.IcosahedronGeometry(1, detail);
   const p = g.getAttribute('position') as THREE.BufferAttribute;
-  // deterministic lumps: displace by a few low-frequency sines of the direction
+  const kind = v < 3 ? 'angular' : v < 5 ? 'slab' : v < 7 ? 'breccia' : 'shard';
+  const cuts: { n: THREE.Vector3; d: number }[] = [];
+  const nCuts = kind === 'angular' ? 5 + (v % 3) : kind === 'slab' ? 3 : kind === 'shard' ? 4 : 2;
+  for (let i = 0; i < nCuts; i++) {
+    const n = new THREE.Vector3(r() - 0.5, (r() - 0.5) * 1.2, r() - 0.5).normalize();
+    cuts.push({ n, d: 0.55 + r() * 0.3 });
+  }
+  const sx = kind === 'slab' ? 1.3 : kind === 'shard' ? 0.7 : 1 + r() * 0.2, sy = kind === 'slab' ? 0.38 : kind === 'shard' ? 1.5 : 0.7 + r() * 0.2, sz = kind === 'slab' ? 1.1 : 0.85 + r() * 0.3;
+  const ph = [r() * 6, r() * 6, r() * 6];
+  const q = new THREE.Vector3();
   for (let i = 0; i < p.count; i++) {
-    const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
-    const k = 1 + 0.16 * Math.sin(3.1 * x + 1.7 * y) + 0.12 * Math.sin(2.3 * z - 2.9 * y + 0.5) + 0.07 * Math.sin(5.3 * x + 4.1 * z);
-    p.setXYZ(i, x * k, y * k * 0.78, z * k);
+    q.set(p.getX(i), p.getY(i), p.getZ(i));
+    const lump = kind === 'breccia' ? 0.22 : 0.1;
+    const k = 1 + lump * Math.sin(3.1 * q.x + ph[0]! + 1.7 * q.y) + lump * 0.7 * Math.sin(2.3 * q.z - 2.9 * q.y + ph[1]!) + 0.05 * Math.sin(7.3 * q.x + 6.1 * q.z + ph[2]!);
+    q.multiplyScalar(k);
+    for (const c of cuts) { const e = q.dot(c.n) - c.d; if (e > 0) q.addScaledVector(c.n, -e); }
+    p.setXYZ(i, q.x * sx, q.y * sy, q.z * sz);
   }
   g.computeVertexNormals();
   return g;
 }
 
-export class Rocks {
-  readonly mesh: THREE.InstancedMesh;
-  private readonly R: NonNullable<TerrainData['rocks']>;
-  private fx = 1e9; private fz = 1e9; private radius = 0; private max = 0;
-  private readonly m = new THREE.Matrix4(); private readonly q = new THREE.Quaternion();
-  private readonly p = new THREE.Vector3(); private readonly s = new THREE.Vector3(); private readonly up = new THREE.Vector3(0, 1, 0);
-  private n = 0;
-  private readonly visit: (i: number) => void;
-  private cx = 0; private cz = 0;
+/** Speckled basalt and breccia albedo (sRGB), shared by all rocks. */
+function rockTexture(): THREE.Texture | null {
+  if (typeof document === 'undefined') return null;
+  const c = document.createElement('canvas'); c.width = c.height = 256;
+  const g = c.getContext('2d')!, r = rng(77);
+  g.fillStyle = '#8e8a83'; g.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 5000; i++) {
+    const v = (60 + r() * 150) | 0, a = 0.15 + r() * 0.5;
+    g.fillStyle = `rgba(${v},${v - 3},${v - 7},${a})`;
+    const s = r() < 0.08 ? 2 + r() * 5 : 0.6 + r() * 1.6;
+    g.fillRect(r() * 256, r() * 256, s, s);
+  }
+  // pale clasts in breccia
+  for (let i = 0; i < 90; i++) { g.fillStyle = `rgba(210,205,196,${0.25 + r() * 0.35})`; g.beginPath(); g.ellipse(r() * 256, r() * 256, 1 + r() * 4, 1 + r() * 3, r() * 3, 0, 7); g.fill(); }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8;
+  return t;
+}
 
-  constructor(rocks: NonNullable<TerrainData['rocks']>, capacity = 20000) {
-    this.R = rocks;
-    const mat = new THREE.MeshStandardMaterial({ color: 0x8b877f, roughness: 0.95, metalness: 0, flatShading: true });
-    this.mesh = new THREE.InstancedMesh(rockGeometry(), mat, capacity);
-    this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    this.mesh.castShadow = true; this.mesh.receiveShadow = true;
-    this.mesh.count = 0;
-    this.mesh.frustumCulled = false;
-    this.visit = (i: number): void => this.add(i);
+export class Rocks {
+  /** all rock and pebble meshes (add this group to the scene) */
+  readonly mesh = new THREE.Group();
+  private readonly near: THREE.InstancedMesh[] = []; private readonly far: THREE.InstancedMesh[] = [];
+  private readonly nN = new Int32Array(VARIANTS); private readonly nF = new Int32Array(VARIANTS);
+  private readonly R: NonNullable<TerrainData['rocks']>;
+  private fx = 1e9; private fz = 1e9; private radius = 0; private max = 0; private total = 0;
+  private readonly m = new THREE.Matrix4(); private readonly q = new THREE.Quaternion(); private readonly e = new THREE.Euler();
+  private readonly p = new THREE.Vector3(); private readonly s = new THREE.Vector3();
+  private readonly col = new THREE.Color();
+  private cx = 0; private cz = 0;
+  private readonly pebbles: THREE.InstancedMesh;
+  private pebMax = 0; private px = 1e9; private pz = 1e9;
+  private readonly heightAt: (x: number, z: number) => number;
+
+  constructor(rocks: NonNullable<TerrainData['rocks']>, heightAt: (x: number, z: number) => number, capacity = 40000) {
+    this.R = rocks; this.heightAt = heightAt;
+    const map = rockTexture();
+    const angular = new THREE.MeshStandardMaterial({ color: 0xffffff, map, roughness: 0.93, metalness: 0, flatShading: true });
+    const smooth = new THREE.MeshStandardMaterial({ color: 0xffffff, map, roughness: 0.96, metalness: 0 });
+    // scanned rock surface once it loads: albedo, normal and roughness (sphere UVs, repeated so grains stay small)
+    const T = textures();
+    if (T) {
+      for (const m of [angular, smooth]) {
+        whenReady(T.rockMap, () => { m.map = T.rockMap; m.color.setScalar(0.85); m.needsUpdate = true; });
+        whenReady(T.rockN, () => { m.normalMap = T.rockN; m.normalScale.set(1.2, 1.2); m.needsUpdate = true; });
+        whenReady(T.rockR, () => { m.roughnessMap = T.rockR; m.roughness = 1; m.needsUpdate = true; });
+      }
+      for (const t of [T.rockMap, T.rockN, T.rockR]) t.repeat.set(2, 1);
+    }
+    const per = Math.ceil(capacity / VARIANTS * 1.6);
+    for (let v = 0; v < VARIANTS; v++) {
+      const mat = v < 5 || v === 7 ? angular : smooth;
+      const hi = new THREE.InstancedMesh(rockGeometry(v, 3), mat, Math.min(per, 4000));
+      const lo = new THREE.InstancedMesh(rockGeometry(v, 1), mat, per);
+      for (const im of [hi, lo]) {
+        im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+        im.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(im.count * 3), 3);
+        im.castShadow = true; im.receiveShadow = true; im.frustumCulled = false; im.count = 0;
+        this.mesh.add(im);
+      }
+      this.near.push(hi); this.far.push(lo);
+    }
+    const pg = new THREE.IcosahedronGeometry(1, 1);
+    const pp = pg.getAttribute('position') as THREE.BufferAttribute;
+    for (let i = 0; i < pp.count; i++) { const x = pp.getX(i), y = pp.getY(i), z = pp.getZ(i); const k = 1 + 0.18 * Math.sin(4.1 * x + 2.3 * z) + 0.12 * Math.sin(3.3 * y - 1.7 * x); pp.setXYZ(i, x * k, y * k * 0.6, z * k); }
+    pg.computeVertexNormals();
+    this.pebbles = new THREE.InstancedMesh(pg, angular, 24000);
+    this.pebbles.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(24000 * 3), 3);
+    this.pebbles.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.pebbles.receiveShadow = true; this.pebbles.castShadow = false; this.pebbles.frustumCulled = false; this.pebbles.count = 0;
+    this.mesh.add(this.pebbles);
   }
 
-  setTier(radius: number, max: number): void {
-    this.radius = radius; this.max = Math.min(max, this.mesh.instanceMatrix.count);
-    this.fx = 1e9; // force a rebuild
+  setTier(radius: number, max: number, pebbles = 0): void {
+    this.radius = radius; this.max = max; this.pebMax = Math.min(pebbles, 24000);
+    this.pebbles.visible = pebbles > 0;
+    this.fx = 1e9; this.px = 1e9; // force rebuilds
   }
 
   private add(i: number): void {
-    if (this.n >= this.max) return;
-    const R = this.R, dx = R.x[i]! - this.cx, dz = R.z[i]! - this.cz;
-    if (dx * dx + dz * dz > this.radius * this.radius) return;
+    if (this.total >= this.max) return;
+    const R = this.R, dx = R.x[i]! - this.cx, dz = R.z[i]! - this.cz, d2 = dx * dx + dz * dz;
+    if (d2 > this.radius * this.radius) return;
     const r = R.r[i]!, sh = R.shape[i]!;
-    this.q.setFromAxisAngle(this.up, R.yaw[i]!);
-    this.p.set(R.x[i]!, R.y[i]!, R.z[i]!);
-    this.s.set(r * (0.9 + 0.35 * sh), r * (0.75 + 0.35 * (1 - sh)), r * (1.15 - 0.3 * sh));
+    const v = (i * 2654435761 >>> 0) % VARIANTS;
+    const near = d2 < NEAR * NEAR;
+    const im = near ? this.near[v]! : this.far[v]!, cnt = near ? this.nN : this.nF;
+    if (cnt[v]! >= im.instanceMatrix.count) return;
+    const h = ((i * 40503) >>> 0) / 4294967296;
+    this.e.set((h - 0.5) * 0.5, R.yaw[i]!, (((i * 9973) >>> 0) % 1000 / 1000 - 0.5) * 0.5);
+    this.q.setFromEuler(this.e);
+    const sy = r * (0.75 + 0.35 * (1 - sh));
+    this.p.set(R.x[i]!, R.y[i]! - sy * (0.18 + 0.2 * h), R.z[i]!); // partly buried
+    this.s.set(r * (0.9 + 0.35 * sh), sy, r * (1.15 - 0.3 * sh));
     this.m.compose(this.p, this.q, this.s);
-    this.mesh.setMatrixAt(this.n++, this.m);
+    const k = cnt[v]!;
+    im.setMatrixAt(k, this.m);
+    const b = 0.78 + 0.4 * h; this.col.setRGB(b, b * (0.98 + 0.03 * sh), b * (0.95 + 0.05 * h));
+    im.setColorAt(k, this.col);
+    cnt[v] = k + 1; this.total++;
   }
 
-  /** Rebuilds the instance list when the focus moved more than 8 m. */
+  /** Rebuilds the instance lists when the focus moved more than 6 m. */
   update(x: number, z: number): void {
-    if ((x - this.fx) ** 2 + (z - this.fz) ** 2 < 64) return;
-    this.fx = x; this.fz = z; this.cx = x; this.cz = z; this.n = 0;
+    this.updatePebbles(x, z);
+    if ((x - this.fx) ** 2 + (z - this.fz) ** 2 < 36) return;
+    this.fx = x; this.fz = z; this.cx = x; this.cz = z; this.total = 0; this.nN.fill(0); this.nF.fill(0);
     const R = this.R, rad = this.radius;
     const c0x = Math.max(0, Math.floor((x - rad + R.half) / R.cell)), c1x = Math.min(R.cells - 1, Math.floor((x + rad + R.half) / R.cell));
     const c0z = Math.max(0, Math.floor((z - rad + R.half) / R.cell)), c1z = Math.min(R.cells - 1, Math.floor((z + rad + R.half) / R.cell));
-    // nearest cells first so the cap drops the far rocks
     const cxm = Math.floor((x + R.half) / R.cell), czm = Math.floor((z + R.half) / R.cell);
     const ring = Math.max(c1x - c0x, c1z - c0z);
-    for (let d = 0; d <= ring && this.n < this.max; d++) {
+    for (let d = 0; d <= ring && this.total < this.max; d++) {
       for (let cz = czm - d; cz <= czm + d; cz++) for (let cx = cxm - d; cx <= cxm + d; cx++) {
         if (Math.max(Math.abs(cx - cxm), Math.abs(cz - czm)) !== d || cx < c0x || cx > c1x || cz < c0z || cz > c1z) continue;
         const c = cz * R.cells + cx;
-        for (let i = R.start[c]!; i < R.start[c + 1]!; i++) this.visit(i);
+        for (let i = R.start[c]!; i < R.start[c + 1]!; i++) this.add(i);
       }
     }
-    this.mesh.count = this.n;
-    this.mesh.instanceMatrix.clearUpdateRanges();
-    this.mesh.instanceMatrix.addUpdateRange(0, this.n * 16);
-    this.mesh.instanceMatrix.needsUpdate = true;
+    for (let v = 0; v < VARIANTS; v++) for (const [im, n] of [[this.near[v]!, this.nN[v]!], [this.far[v]!, this.nF[v]!]] as const) {
+      im.count = n;
+      im.instanceMatrix.clearUpdateRanges(); im.instanceMatrix.addUpdateRange(0, n * 16); im.instanceMatrix.needsUpdate = true;
+      if (im.instanceColor) { im.instanceColor.clearUpdateRanges(); im.instanceColor.addUpdateRange(0, n * 3); im.instanceColor.needsUpdate = true; }
+    }
+  }
+
+  /** Eye-only pebble field: deterministic per 1 m cell, nearest cells first, ~5 per square metre. */
+  private updatePebbles(x: number, z: number): void {
+    if (this.pebMax <= 0 || (x - this.px) ** 2 + (z - this.pz) ** 2 < 9) return;
+    this.px = x; this.pz = z;
+    const rad = Math.sqrt(this.pebMax / (5 * Math.PI)), ci = Math.floor(x), cj = Math.floor(z), ring = Math.ceil(rad);
+    let n = 0;
+    for (let d = 0; d <= ring && n < this.pebMax; d++) {
+      for (let j = cj - d; j <= cj + d; j++) for (let i = ci - d; i <= ci + d; i++) {
+        if (Math.max(Math.abs(i - ci), Math.abs(j - cj)) !== d) continue;
+        let s = (Math.imul(i, 73856093) ^ Math.imul(j, 19349663)) >>> 0;
+        const rnd = (): number => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296);
+        const k = 3 + Math.floor(rnd() * 5);
+        for (let t = 0; t < k && n < this.pebMax; t++) {
+          const px = i + rnd(), pz = j + rnd(), sz = 0.025 + 0.11 * rnd() ** 3;
+          this.e.set(rnd() * 6, rnd() * 6, rnd() * 6); this.q.setFromEuler(this.e);
+          this.p.set(px, this.heightAt(px, pz) + sz * 0.15, pz); this.s.set(sz, sz, sz);
+          this.m.compose(this.p, this.q, this.s);
+          this.pebbles.setMatrixAt(n, this.m);
+          const b = 0.6 + 0.5 * rnd(); this.col.setRGB(b, b * 0.98, b * 0.95); this.pebbles.setColorAt(n, this.col);
+          n++;
+        }
+      }
+    }
+    this.pebbles.count = n;
+    this.pebbles.instanceMatrix.clearUpdateRanges(); this.pebbles.instanceMatrix.addUpdateRange(0, n * 16); this.pebbles.instanceMatrix.needsUpdate = true;
+    const ic = this.pebbles.instanceColor!; ic.clearUpdateRanges(); ic.addUpdateRange(0, n * 3); ic.needsUpdate = true;
   }
 }
