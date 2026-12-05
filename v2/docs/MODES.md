@@ -130,7 +130,7 @@ Every command returns `{accepted, reason}`; the reason is the text of the first 
 
 | id | title | what it does | preconditions |
 |---|---|---|---|
-| M1 | Drive to staging | Plan and drive from the start area to the staging point (pad + 95 m). | noEstop, noSafe, noSurvival, driveOk, noMission, reserve |
+| M1 | Drive to staging | Plan and drive from the start area to the staging point (pad + 215 m, outside the ejecta ring). | noEstop, noSafe, noSurvival, driveOk, noMission, reserve |
 | M2 | Line up on cargo | Drive to the next module in manifest order, line up on its axis with fiducials and straddle it. | noEstop, noSafe, noSurvival, driveOk, noMission, reserve, empty, cargoLeft |
 | M3 | Pick up cargo | M2, then lower the carriage onto the pins, lift the module and hold for the stability check. | noEstop, noSafe, noSurvival, driveOk, noMission, reserve, empty, cargoLeft, liftOk |
 | M4 | Transport to the habitat | Carry the module to the approach point of the first free port (40 m off the face). | noEstop, noSafe, noSurvival, driveOk, noMission, reserve, carrying, portFree |

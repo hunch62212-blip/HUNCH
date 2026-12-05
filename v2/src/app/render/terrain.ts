@@ -82,6 +82,26 @@ vec3 noised(vec2 x) {
   return vec3(a + (b - a) * u.x + (c - a) * u.y + (a - b - c + d) * u.x * u.y,
               du * (vec2(b - a, c - a) + (a - b - c + d) * u.yx));
 }
+// sum of crater bends over the 3x3 neighbouring cells: (dN.x, dN.z, albedo delta)
+vec2 mcHash(vec2 c) { return fract(sin(vec2(dot(c, vec2(127.1, 311.7)), dot(c, vec2(269.5, 183.3)))) * 43758.5453); }
+vec3 microCraters(vec2 p, float cell, float rMax) {
+  vec2 ci = floor(p / cell); vec3 acc = vec3(0.0);
+  for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+    vec2 c = ci + vec2(float(i), float(j)), h = mcHash(c);
+    if (h.x < 0.35) continue;                                  // ~65 % of the cells hold a crater
+    float r = rMax * (0.08 + 0.92 * pow(fract(h.y * 7.31), 3.0));
+    vec2 d = p - (c + 0.15 + 0.7 * h) * cell;
+    float s = length(d) / r;
+    if (s > 1.6) continue;
+    vec2 u = d / max(length(d), 1e-4);
+    // radial slope of the profile: bowl (s < 1) walls dip inward, the rim (1 < s < 1.6) falls away outward
+    float sl = s < 1.0 ? 0.9 * s : -0.9 * (1.0 - smoothstep(1.0, 1.6, s)) * (1.6 - s) / 0.6;
+    acc.xy -= u * sl * 0.55;
+    acc.z += s < 1.0 ? -0.10 * (1.0 - s) : 0.14 * (1.0 - smoothstep(1.0, 1.5, s)) * smoothstep(0.95, 1.05, s);
+  }
+  return acc;
+}
+
 float lunarLambert(vec3 N, vec3 L, vec3 V) {
   float cosI = max(dot(N, L), 0.0), cosE = max(dot(N, V), 1e-3);
   float a = degrees(acos(clamp(dot(L, V), -1.0, 1.0)));
@@ -116,6 +136,11 @@ void main() {
       vec2 g = n1.yz * 0.10 + n2.yz * 0.05 + n3.yz * 0.012;
       N = normalize(N + vec3(-g.x, 0.0, -g.y) * fade);
       alb *= 1.0 + fade * (0.16 * (n1.x - 0.5) + 0.12 * (n2.x - 0.5) + 0.08 * (n3.x - 0.5));
+      // small fresh craters (0.2-2.4 m, below the physics map's 6 m floor): bowl + raised rim as a normal bend,
+      // bright ejecta on the rim and a darker floor. Two scales of jittered cells, power-law sizes (many small).
+      vec3 mc = microCraters(vWorld.xz, 4.0, 2.4) + microCraters(vWorld.xz + 31.7, 1.4, 0.7) * 0.8;
+      N = normalize(N + vec3(mc.x, 0.0, mc.y) * fade);
+      alb *= 1.0 + mc.z * fade;
       if (uGround > 0.5) {
         // scanned regolith: two scales, the second rotated and blended by a noise mask so the tiling never reads
         vec2 p1 = vWorld.xz / 2.6;
@@ -140,7 +165,7 @@ void main() {
   // wheel tracks: compacted ruts (darker), chevron tread and raised berms, as albedo and a normal bend
   if (uTrackRect.z > 0.0) {
     vec2 tuv = vec2((vWorld.x - uTrackRect.x) / uTrackRect.z + 0.5, 0.5 - (vWorld.z - uTrackRect.y) / uTrackRect.z);
-    if (tuv.x > 0.01 && tuv.y > 0.01 && tuv.x < 0.99 && tuv.y < 0.99 && dist < 120.0) {
+    if (tuv.x > 0.01 && tuv.y > 0.01 && tuv.x < 0.99 && tuv.y < 0.99 && dist < 220.0) {
       vec4 tk = texture2D(uTrack, tuv);
       if (tk.r + tk.b > 0.002) {
         float e = uTrackRect.w, m = 0.05 / (2.0 * e * uTrackRect.z);
@@ -168,7 +193,7 @@ void main() {
     vec3 lc = 0.5 + 0.5 * cos(6.2831 * (l * 0.17 + vec3(0.0, 0.33, 0.67)));
     col = mix(col, lc * 0.4, 0.45) + vec3(fract(vLod) * 0.15, 0.0, 0.0);
   }
-  col = max(col, vec3(0.0));
+  col = clamp(col, vec3(0.0), vec3(3.0e4));
   col = mix(col, col * col * 1.6 + col * 0.15, 0.55); // gentle contrast so shadows are deep and lit faces pop
   gl_FragColor = vec4(col, 1.0);
   #include <tonemapping_fragment>

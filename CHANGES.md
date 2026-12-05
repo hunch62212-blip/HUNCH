@@ -227,3 +227,8 @@ Terrain shader: mid-range relief bends the normal out to the horizon, ejecta ray
 - Site: drop box sized for the 12.19 m module; charge coupler on the dock pad whose plug rises when docked (LED amber -> green); bulldozed ejecta berm (render) around the pad, open toward the haul road; lander moved to pad l = +20 m beside the haul road (`W.landerL`) and added to the planner's site boxes with the relay mast.
 - Sim (goldens re-recorded, M1/M6/NP-real hashes changed): M1 staging pad +95 -> +215 m (outside the 190 m ejecta ring); container laydown moved off the dock approach lane (dock frame l -30 m, own 22 m apron); dock apron 18 -> 35 m; dock and laydown aprons share the habitat apron's height; set-down touchdown tested at both skid ends and the centre. Tried cargo row +140 -> +250 m: the M6 haul tipped (tilt upset) at 220-260 m, so the row stays at +140 behind the berm.
 - Reviews by two Opus agents (render/realism, site/cargo/animation). Not done from them: terrain shader light units and contrast curve, earthshine-only ground fill, denser craters (physics; would move goldens), M11 line-up approach to the drop, persistent tracks, CAD lift screws as a separate turning part.
+
+## 2026-12-05 v2 render: small craters, longer tracks
+- Terrain shader: a jittered-cell layer of fresh small craters (0.2-2.4 m, plus a 0.7 m pit scale) below the physics map's 6 m floor: bowl and rim as a normal bend, bright rim ejecta, darker floors, power-law sizes. Within 90 m of the camera on detail tiers. Render only.
+- Wheel tracks: the track window is 320 m on 2048 tiers (was 160 m) and drawn out to 220 m, so the haul's ruts stay behind the rover longer. Terrain radiance clamped (NaN/Inf guard).
+- M1 description says pad + 215 m (staging moved outside the ejecta ring).

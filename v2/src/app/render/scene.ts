@@ -149,7 +149,7 @@ export class Scene3D {
     this.post?.setTier(t);
     this.dust.setBudget(t.dust);
     this.rover.setDetail(t.post);
-    if (t.tracks > 0 && this.tracks?.res !== t.tracks) { this.tracks?.dispose(); this.tracks = new Tracks(t.tracks, 160); this.haveContacts = false; }
+    if (t.tracks > 0 && this.tracks?.res !== t.tracks) { this.tracks?.dispose(); this.tracks = new Tracks(t.tracks, t.tracks >= 2048 ? 320 : 160); this.haveContacts = false; }
     if (t.tracks === 0 && this.tracks) { this.tracks.dispose(); this.tracks = null; }
     const tu = this.terrain.uniforms;
     tu.uTrack!.value = this.tracks?.texture ?? null;

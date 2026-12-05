@@ -76,7 +76,7 @@ export const COMMAND_PRE: { readonly [K in CommandKind]: readonly PreId[] } = {
 export interface MissionDef { readonly id: MissionId; readonly title: string; readonly text: string; readonly pre: readonly PreId[] }
 
 export const MISSIONS: readonly MissionDef[] = [
-  { id: 'M1', title: 'Drive to staging', text: 'Plan and drive from the start area to the staging point (pad + 95 m).', pre: [...START, 'reserve'] },
+  { id: 'M1', title: 'Drive to staging', text: 'Plan and drive from the start area to the staging point (pad + 215 m, outside the ejecta ring).', pre: [...START, 'reserve'] },
   { id: 'M2', title: 'Line up on cargo', text: 'Drive to the next module in manifest order, line up on its axis with fiducials and straddle it.', pre: [...START, 'reserve', 'empty', 'cargoLeft'] },
   { id: 'M3', title: 'Pick up cargo', text: 'M2, then lower the carriage onto the pins, lift the module and hold for the stability check.', pre: [...START, 'reserve', 'empty', 'cargoLeft', 'liftOk'] },
   { id: 'M4', title: 'Transport to the habitat', text: 'Carry the module to the approach point of the first free port (40 m off the face).', pre: [...START, 'reserve', 'carrying', 'portFree'] },
