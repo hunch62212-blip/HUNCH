@@ -176,3 +176,15 @@ Terrain shader: mid-range relief bends the normal out to the horizon, ejecta ray
 - Ballistic GPU dust from wheel contacts (`render/dust.ts`); denser star field and Milky Way band; HDR sun.
 - Hero chase camera (C cycle: chase, hero, free, top); U hides the UI; K saves a 2x still.
 - Render only: sim hashes and goldens unchanged. Real M4 frame rate not measured (headless pane only).
+
+## 2026-12-05 VEX + Pi 4 rover CAD (cad/fusion/vex, Fusion doc AEGIS_VEX_1_1)
+- Range sensors moved to left, right and rear (the camera covers the front). No lidar anywhere.
+- 2x C-channels are now generated natively (1.6 mm aluminium, 4.6 mm square holes on the 12.7 mm grid). The imported VEX models rendered as floating hole rims because Fusion could not tessellate their web faces.
+- New `60_wiring.py`: 13 swept cables (8 V5 Smart Cables bundled along the rails and zip-tied to the rocker and bogie arms, battery, radio, two USB links, USB-C power, CSI ribbon).
+- New `65_detail.py`: 24 real 8-32 screws on the cross-rail joints, Pi 4 heatsink, GPIO pins, ports and LEDs, a V5 Robot Radio, velcro straps, rod-end balls on the differential, and fillets on every printed suspension link.
+- `99_verify.py` still passes: 24 in envelope, every PLA part fits the 250 mm bed, no interference.
+
+## 2026-12-05 V2 rover model matches the VEX + Pi 4 CAD (render only)
+- `v2/src/app/render/models.ts` `RoverModel` rebuilt to follow `cad/fusion/vex` (AEGIS_VEX_1_1) at 8.16x: perforated aluminium C-channel frame on the 0.5 in grid, printed PLA rocker (blue), bogie (orange) and differential (yellow) links with 608 bearing bosses, V5 motor pods on the four driven wheels, VEX-style wheels, V5 Brain + battery + radio on the rear deck, Pi 4 + EXP Brain + power bank on the front deck, smart cables along the arms and a USB arch over the differential.
+- Sensing drawn as in the CAD: one camera on a nose mast with a CSI ribbon, three range sensors (left, right, rear). LiDAR puck and stereo bar removed from the model.
+- Wheel stations, pivots, deck height and link plane still come from `G`, so physics, hashes and goldens are unchanged.

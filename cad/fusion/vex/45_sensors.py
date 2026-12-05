@@ -1,4 +1,4 @@
-# 45_sensors.py - ASM_SENSORS: ONLY 1 single camera + 3 VEX V5 Distance Sensors (Front, Left, Right).
+# 45_sensors.py - ASM_SENSORS: 1 Pi camera (front) + 3 VEX V5 Distance Sensors (Left, Right, Rear).
 # No LiDAR, no OS1 dummies, no antenna fin, no extra sensors.
 import math
 import aegis_cad as A
@@ -31,12 +31,13 @@ def run(_context: str):
     V.import_part(asm, 'V5 Distance Sensor.f3d', 'V5_DIST_RIGHT',
                   A.mat(10 * V.PITCH, P['rail_y0'] + 12.7, P['rail_outer_z'] + sp_t, rots=[('y', 180.0)]))
 
-    # 3. Front (+X) spacer & sensor on Front Cross Rail (x = +285.75)
-    spF = A.rbox_x(22.5 * V.PITCH, 22.5 * V.PITCH + sp_t, P['rail_y1'] + 0.5, P['deck_y'] - 0.5, -25.0, 25.0, 3.0)
-    A.cut(spF, A.box(22.5 * V.PITCH - 1.0, 22.5 * V.PITCH + sp_t + 1.0, P['rail_y1'] + 3.0, P['deck_y'] - 3.0, -12.0, 12.0))
-    V.add_pla_body(cs, 'DIST_SPACER_F', spF, 'petg', 'PLA 6 mm spacer for Smart Port clearance')
-    V.import_part(asm, 'V5 Distance Sensor.f3d', 'V5_DIST_FRONT',
-                  A.mat(22.5 * V.PITCH + sp_t, P['rail_y1'] + 7.0, 0.0, rots=[('y', -90.0)]))
+    # 3. Rear (-X) spacer & sensor on Rear Cross Rail (x = -285.75). The front is covered by the camera, so the
+    #    three range sensors watch the sides and the rear (backing up to the container and the dock).
+    spB = A.rbox_x(-22.5 * V.PITCH - sp_t, -22.5 * V.PITCH, P['rail_y1'] + 0.5, P['deck_y'] - 0.5, -25.0, 25.0, 3.0)
+    A.cut(spB, A.box(-22.5 * V.PITCH - sp_t - 1.0, -22.5 * V.PITCH + 1.0, P['rail_y1'] + 3.0, P['deck_y'] - 3.0, -12.0, 12.0))
+    V.add_pla_body(cs, 'DIST_SPACER_B', spB, 'petg', 'PLA 6 mm spacer for Smart Port clearance')
+    V.import_part(asm, 'V5 Distance Sensor.f3d', 'V5_DIST_REAR',
+                  A.mat(-22.5 * V.PITCH - sp_t, P['rail_y1'] + 7.0, 0.0, rots=[('y', 90.0)]))
 
     # ---- 1 x Single Pi Camera (OV5647) in 3D-printed PLA mount on Front Cross Rail ----
     # Sits centered at x = +273.0, z = 0, lens center y = 272.0, pitched -12 deg downward (clear above Front Distance Sensor)

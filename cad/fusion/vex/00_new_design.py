@@ -14,6 +14,8 @@ SKELETON = [
     'ASM_LIFT',
     'ASM_CARGO40',
     'ASM_CARGO20',
+    'ASM_WIRING',
+    'ASM_DETAIL',
 ]
 
 

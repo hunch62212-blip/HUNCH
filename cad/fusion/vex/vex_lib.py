@@ -119,8 +119,51 @@ def clear_cache():
     _CACHE.clear()
 
 
+def _gen_c_channel(filename, holes):
+    """VEX 2x C-Channel (1.6 mm aluminium, 25.4 x 12.7 mm, 4.6 mm square holes on the 12.7 mm grid) rebuilt
+    natively, in the same local frame as the VEX .f3d (length along Fusion +Y from -6.35, web at Fusion
+    z = -6.35..-4.75). The imported VEX model's web faces carry hundreds of embossed loops that Fusion's
+    viewport fails to tessellate (the rails render as floating hole rims), so the rails are generated."""
+    t, h = 1.6, 2.3
+    L = holes * PITCH
+    # sim box(x0,x1, y0,y1, z0,z1) == Fusion X, Z, -Y.
+    def fbox(X0, X1, Y0, Y1, Z0, Z1):
+        return A.box(X0, X1, Z0, Z1, -Y1, -Y0)
+    body = fbox(-6.35, 19.05, -6.35, L - 6.35, -6.35, -6.35 + t)
+    A.union(body, fbox(-6.35, -6.35 + t, -6.35, L - 6.35, -6.35, 6.35))
+    A.union(body, fbox(19.05 - t, 19.05, -6.35, L - 6.35, -6.35, 6.35))
+    for k in range(holes):
+        y = k * PITCH
+        for x in (0.0, PITCH):
+            A.cut(body, fbox(x - h, x + h, y - h, y + h, -8.0, -3.0))
+        A.cut(body, fbox(-8.0, 21.0, y - h, y + h, 0.35 - h, 0.35 + h))
+    o = A.root().occurrences.addNewComponent(adsk.core.Matrix3D.create())
+    o.component.name = filename[:-4]
+    b = A.add_body(o.component, 'Body1', body, None, '6061 aluminium')
+    app = A.design().appearances.itemByName('Aluminum - Bead Blasted')
+    if app is None:
+        app = A.design().appearances.addByCopy(A.app.materialLibraries.itemByName('Fusion Appearance Library').appearances.itemByName('Aluminum - Bead Blasted'), 'Aluminum - Bead Blasted')
+    for bb in o.component.bRepBodies:
+        bb.appearance = app
+    return o
+
+
 def import_part(asm_comp, filename, occ_name, m):
-    """Import a VEX .f3d model into asm_comp (via root -> addExistingComponent) at Matrix3D m."""
+    """Import a VEX .f3d model into asm_comp (via root -> addExistingComponent) at Matrix3D m.
+    2x C-Channels are generated natively instead (see _gen_c_channel)."""
+    import re
+    mch = re.match(r'^(\d+) - 2x C-Chan\.f3d$', filename)
+    if mch:
+        comp = _CACHE.get(filename)
+        if comp is None or not comp.isValid:
+            tmp = _gen_c_channel(filename, int(mch.group(1)))
+            comp = tmp.component
+            occ = asm_comp.occurrences.addExistingComponent(comp, m)
+            tmp.deleteMe()
+            _CACHE[filename] = comp
+        else:
+            occ = asm_comp.occurrences.addExistingComponent(comp, m)
+        return occ
     path = os.path.join(VEX_CAD_DIR, filename)
     if not os.path.exists(path):
         raise FileNotFoundError('Missing VEX CAD file: ' + path)

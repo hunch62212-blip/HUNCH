@@ -133,10 +133,103 @@ function beam(o: THREE.Object3D, ax: number, ay: number, az: number, bx: number,
   o.quaternion.setFromUnitVectors(X1, vD.multiplyScalar(1 / Math.max(1e-6, len)));
 }
 
+// ---------------------------------------------------------------------------------------------- VEX + Pi 4 look
+// The full-scale rover is drawn as the team's prototype grown 8.16x (cad/fusion/vex, AEGIS_VEX_1_1): perforated
+// aluminium C-channel frame on the 0.5 in grid, printed PLA rocker/bogie links with bearing bosses, V5 motors in pods
+// on the driven wheels, V5 Brain + battery + radio on the rear deck, Pi 4 + EXP Brain + power bank on the front deck,
+// one camera on the nose, three range sensors (left, right, rear), smart cables along the arms. No LiDAR.
+// Geometry stations (wheels, pivots, deck height, link plane) stay the physics' own, so what is drawn is what is
+// simulated; only the dressing follows the CAD.
+const PITCH = 0.0127 * 8.16; // VEX hole grid at full scale (m)
+
+/** Square-hole perforation (alpha) for the C-channels: one hole per tile, UVs are in grid pitches. */
+function perfTexture(): THREE.CanvasTexture | null {
+  return canvasTex(64, 64, (g) => {
+    g.fillStyle = '#fff'; g.fillRect(0, 0, 64, 64);
+    g.fillStyle = '#000'; g.fillRect(20, 20, 24, 24);
+  }, false);
+}
+const perf = perfTexture();
+const VMAT = {
+  alu: std(0xc9ccd0, 0.34, 0.9, { alphaTest: 0.5, side: THREE.DoubleSide }),
+  aluSolid: std(0xc9ccd0, 0.34, 0.9),
+  plaBlue: std(0x2f6fa8, 0.5, 0.05),
+  plaOrange: std(0xe8621a, 0.5, 0.05),
+  plaYellow: std(0xe8b820, 0.45, 0.05),
+  v5: std(0x1b1c1f, 0.45, 0.2),
+  v5Grey: std(0x5a5e66, 0.5, 0.3),
+  screen: std(0x0b1830, 0.15, 0.2, { emissive: 0x2a5fb0, emissiveIntensity: 0.9 }),
+  pcb: std(0x15703e, 0.45, 0.1),
+  pin: std(0xd4af37, 0.25, 1.0),
+  steel: std(0x9aa0a8, 0.3, 0.95),
+  cable: std(0x0e0e10, 0.32, 0.0),
+  cableRed: std(0x8a1414, 0.35, 0.0),
+  cableGrey: std(0x8c9096, 0.4, 0.0),
+  lens: std(0x05070a, 0.05, 0.9),
+  ledG: new THREE.MeshBasicMaterial({ color: new THREE.Color(0.4, 5, 0.8) }),
+  ledR: new THREE.MeshBasicMaterial({ color: new THREE.Color(6, 0.3, 0.2) }),
+  rubber: std(0x18181a, 0.85, 0.0),
+};
+if (perf) { VMAT.alu.alphaMap = perf; VMAT.alu.map = grime; }
+if (rough) { VMAT.alu.roughnessMap = rough; VMAT.aluSolid.roughnessMap = rough; }
+for (const m of [VMAT.plaBlue, VMAT.plaOrange, VMAT.plaYellow, VMAT.v5]) if (grime) m.map = grime;
+
+/** Box with world-scaled planar UVs (one UV unit = one VEX pitch) so the hole grid never stretches. */
+function gridBox(sx: number, sy: number, sz: number): THREE.BoxGeometry {
+  const g = new THREE.BoxGeometry(sx, sy, sz);
+  const p = g.attributes.position!, n = g.attributes.normal!, uv = g.attributes.uv!;
+  for (let i = 0; i < p.count; i++) {
+    const ax = Math.abs(n.getX(i)), ay = Math.abs(n.getY(i));
+    const x = p.getX(i) + sx / 2 + PITCH / 2, y = p.getY(i) + sy / 2 + PITCH / 2, z = p.getZ(i) + sz / 2 + PITCH / 2;
+    if (ax > 0.5) uv.setXY(i, z / PITCH, y / PITCH);
+    else if (ay > 0.5) uv.setXY(i, x / PITCH, z / PITCH);
+    else uv.setXY(i, x / PITCH, y / PITCH);
+  }
+  return g;
+}
+const mesh = (g: THREE.BufferGeometry, m: THREE.Material, x = 0, y = 0, z = 0): THREE.Mesh => {
+  const o = new THREE.Mesh(g, m); o.position.set(x, y, z); o.castShadow = true; o.receiveShadow = true; return o;
+};
+/** VEX C-channel along x: web (perforated) + two flanges; `up` puts the web on top (cross rails) or the side. */
+function cChannel(len: number, w: number, d: number, webTop: boolean): THREE.Group {
+  const g = new THREE.Group(), t = 0.016 * 8.16 * 0.8;
+  if (webTop) {
+    g.add(mesh(gridBox(len, t, w), VMAT.alu, 0, d / 2 - t / 2, 0));
+    for (const s of [-1, 1]) g.add(mesh(gridBox(len, d, t), VMAT.alu, 0, 0, s * (w / 2 - t / 2)));
+  } else {
+    g.add(mesh(gridBox(len, w, t), VMAT.alu, 0, 0, 0));
+    for (const s of [-1, 1]) g.add(mesh(gridBox(len, t, d), VMAT.alu, 0, s * (w / 2 - t / 2), d / 2));
+  }
+  return g;
+}
+
+const CYLZ = (() => { const g = new THREE.CylinderGeometry(1, 1, 1, 28); g.rotateX(Math.PI / 2); return g; })();
+const CYLX = (() => { const g = new THREE.CylinderGeometry(1, 1, 1, 12); g.rotateZ(Math.PI / 2); return g; })();
+const cylZ = (m: THREE.Material, r: number, len: number, x = 0, y = 0, z = 0): THREE.Mesh => { const o = mesh(CYLZ, m, x, y, z); o.scale.set(r, r, len); return o; };
+
+/** One printed link: flat beam, a bearing boss at each end and a smart cable running alongside. */
+class Link {
+  readonly beam: THREE.Mesh; readonly a: THREE.Mesh; readonly b: THREE.Mesh; readonly ra: THREE.Mesh; readonly rb: THREE.Mesh;
+  constructor(parent: THREE.Object3D, mat: THREE.Material, h: number, t: number, boss: number) {
+    this.beam = box(mat, 1, h, t);
+    this.a = cylZ(mat, boss, t * 1.25); this.b = cylZ(mat, boss, t * 1.25);
+    this.ra = cylZ(VMAT.v5, boss * 0.55, t * 1.4); this.rb = cylZ(VMAT.v5, boss * 0.55, t * 1.4); // 608 bearings
+    parent.add(this.beam, this.a, this.b, this.ra, this.rb);
+  }
+  pose(ax: number, ay: number, bx: number, by: number, z: number): void {
+    beam(this.beam, ax, ay, z, bx, by, z);
+    this.a.position.set(ax, ay, z); this.ra.position.set(ax, ay, z);
+    this.b.position.set(bx, by, z); this.rb.position.set(bx, by, z);
+  }
+}
+
 export class RoverModel {
   readonly root = new THREE.Group();
   private readonly wheels: THREE.Group[] = [];
-  private readonly rockers: THREE.Mesh[] = []; private readonly bogies: THREE.Mesh[] = [];
+  private readonly links: Link[] = [];          // per side: rocker front, rocker rear, bogie mid, bogie rear
+  private readonly motors: THREE.Group[] = [];  // driven wheels 0,1,4,5
+  private readonly axles: THREE.Mesh[] = [];
+  private readonly cables: THREE.Mesh[] = [];   // per side: front motor -> pivot, rear motor -> bogie pivot, bogie -> pivot
   private readonly carriage: THREE.Group;
   private readonly screws: THREE.Mesh[] = [];
   readonly headlight: THREE.SpotLight;
@@ -145,68 +238,143 @@ export class RoverModel {
   constructor() {
     const r = this.root;
     const L = G.bodyLength, Wd = G.bodyWidth, yD = G.deckUnderY, tD = G.deckThick, zF = G.sideFrameZ;
-    // deck: frame box with an avionics vault in gold foil and a white radiator
-    r.add(box(MAT.deck, L, tD, Wd, 0, yD + tD / 2, 0));
-    r.add(box(MAT.gold, 1.6, 0.7, 2.2, -0.9, yD + tD + 0.35, 0));
-    r.add(box(MAT.white, 0.08, 1.6, 2.6, -2.1, yD + tD + 0.8, 0));
-    r.add(box(MAT.panel, 1.4, 0.05, 2.0, 0.9, yD + tD + 0.03, 0)); // keep-alive blanket (stowed)
-    // gantry side frames down to the rocker differential
+    const top = yD + tD;
+    // ---- frame: two 5x side channels standing on edge, 2x cross channels on top, corner gussets
     for (const s of [-1, 1]) {
-      const z = s * zF;
-      r.add(box(MAT.frame, 0.32, yD - G.rockerPivotY + 0.2, 0.32, G.rockerPivotX, (yD + G.rockerPivotY) / 2, z));
-      const br1 = box(MAT.frame, 1, 0.16, 0.16); beam(br1, G.rockerPivotX, G.rockerPivotY + 0.6, z, L / 2 - 0.2, yD, z); r.add(br1);
-      const br2 = box(MAT.frame, 1, 0.16, 0.16); beam(br2, G.rockerPivotX, G.rockerPivotY + 0.6, z, -L / 2 + 0.2, yD, z); r.add(br2);
-      r.add(box(MAT.dark, 0.5, 0.5, 0.5, G.rockerPivotX, G.rockerPivotY, z));
+      const sr = cChannel(L, tD, 0.12, false); sr.position.set(0, yD + tD / 2, s * (Wd / 2 - 0.06)); if (s < 0) sr.rotation.y = Math.PI; r.add(sr);
     }
-    // differential bar across the deck
-    r.add(box(MAT.frame, 0.2, 0.2, 2 * zF + 0.4, 0.6, yD + tD + 0.15, 0));
-    // rocker and bogie beams (posed every frame)
+    const nCross = 7;
+    for (let i = 0; i < nCross; i++) {
+      const x = -L / 2 + 0.12 + (i * (L - 0.24)) / (nCross - 1);
+      const cr = cChannel(Wd, 0.21, 0.11, true); cr.rotation.y = Math.PI / 2; cr.position.set(x, top - 0.055, 0); r.add(cr);
+    }
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) r.add(box(VMAT.aluSolid, 0.55, 0.02, 0.55, sx * (L / 2 - 0.28), top + 0.01, sz * (Wd / 2 - 0.28)));
+    // printed deck trays (front and rear) and their screws on the grid
+    r.add(box(VMAT.plaBlue, 1.5, 0.04, Wd - 0.5, 1.4, top + 0.02, 0));
+    r.add(box(VMAT.plaBlue, 1.5, 0.04, Wd - 0.5, -1.4, top + 0.02, 0));
+    const headG = new THREE.CylinderGeometry(0.035, 0.035, 0.02, 6);
+    for (let i = 0; i < nCross; i++) for (const s of [-1, 1]) for (const k of [-1, 1]) {
+      const x = -L / 2 + 0.12 + (i * (L - 0.24)) / (nCross - 1) + k * PITCH * 0.6;
+      const h = mesh(headG, VMAT.steel, x, top + 0.05, s * (Wd / 2 - 0.06)); r.add(h);
+    }
+    // ---- gantry posts from the deck to the rocker pivots (2x channels + gussets), pivot bosses
+    for (const s of [-1, 1]) {
+      const z = s * zF, hgt = yD - G.rockerPivotY + 0.2;
+      for (const dx of [-0.16, 0.16]) {
+        const post = cChannel(hgt, 0.21, 0.11, true); post.rotation.z = Math.PI / 2; post.position.set(G.rockerPivotX + dx, (yD + G.rockerPivotY) / 2, z); r.add(post);
+      }
+      const br1 = box(VMAT.aluSolid, 1, 0.12, 0.08); beam(br1, G.rockerPivotX, G.rockerPivotY + 0.7, z, L / 2 - 0.25, yD, z); r.add(br1);
+      const br2 = box(VMAT.aluSolid, 1, 0.12, 0.08); beam(br2, G.rockerPivotX, G.rockerPivotY + 0.7, z, -L / 2 + 0.25, yD, z); r.add(br2);
+      r.add(cylZ(VMAT.plaBlue, 0.3, 0.3, G.rockerPivotX, G.rockerPivotY, z));
+      r.add(cylZ(VMAT.steel, 0.07, 0.6, G.rockerPivotX, G.rockerPivotY, z));
+      // cable bundle down the post to the deck
+      const cb = mesh(CYLX, VMAT.cable); beam(cb, G.rockerPivotX + 0.26, G.rockerPivotY + 0.3, z + s * 0.12, G.rockerPivotX + 0.26, top, z + s * 0.12); cb.scale.y = cb.scale.z = 0.045; r.add(cb);
+    }
+    // ---- differential: yellow printed rocker bar on a bridge across the deck, tie rods to the posts
+    r.add(box(VMAT.plaYellow, 0.2, 0.5, 0.22, -0.1, top + 0.25, -Wd / 2 + 0.5));
+    r.add(box(VMAT.plaYellow, 0.2, 0.5, 0.22, -0.1, top + 0.25, Wd / 2 - 0.5));
+    r.add(box(VMAT.plaYellow, 0.22, 0.1, Wd - 0.9, -0.1, top + 0.55, 0));
+    r.add(cylZ(VMAT.v5, 0.12, 0.3, -0.1, top + 0.6, 0));
+    r.add(box(VMAT.plaYellow, 0.14, 0.14, 2 * zF - 0.2, -0.3, top + 0.62, 0));
+    for (const s of [-1, 1]) {
+      const rod = box(VMAT.plaYellow, 1, 0.09, 0.09); beam(rod, -0.3, top + 0.62, s * (zF - 0.1), -0.1, yD - 0.2, s * zF); r.add(rod);
+      const ball = new THREE.Mesh(new THREE.SphereGeometry(0.07, 14, 10), VMAT.steel); ball.position.set(-0.3, top + 0.62, s * (zF - 0.1)); r.add(ball);
+    }
+    // ---- rocker and bogie links (posed every frame)
     for (let s = 0; s < 2; s++) {
-      const rk = box(MAT.frame, 1, 0.34, 0.24); const rk2 = box(MAT.frame, 1, 0.3, 0.22);
-      this.rockers.push(rk, rk2); r.add(rk, rk2);
-      const bg1 = box(MAT.frame, 1, 0.28, 0.2), bg2 = box(MAT.frame, 1, 0.28, 0.2), bp = box(MAT.dark, 0.36, 0.36, 0.36);
-      this.bogies.push(bg1, bg2, bp); r.add(bg1, bg2, bp);
+      this.links.push(new Link(r, VMAT.plaBlue, 0.34, 0.2, 0.22), new Link(r, VMAT.plaBlue, 0.3, 0.2, 0.2),
+        new Link(r, VMAT.plaOrange, 0.28, 0.18, 0.18), new Link(r, VMAT.plaOrange, 0.28, 0.18, 0.18));
+      for (let k = 0; k < 3; k++) { const c = mesh(CYLX, VMAT.cable); c.scale.y = c.scale.z = 0.04; this.cables.push(c); r.add(c); }
     }
-    // wheels: woven hoop tyre, hub drive, spokes
-    const tyreG = new THREE.CylinderGeometry(G.wheelR, G.wheelR, G.wheelW, 40, 1, true); tyreG.rotateX(Math.PI / 2);
-    const rimG = new THREE.TorusGeometry(G.wheelR - 0.02, 0.035, 6, 40);
-    const hubG = new THREE.CylinderGeometry(0.24, 0.24, G.wheelW * 0.9, 16); hubG.rotateX(Math.PI / 2);
-    const spokeG = new THREE.BoxGeometry(G.wheelR * 1.9, 0.05, 0.05);
+    // ---- wheels: 4 in VEX traction wheel look (grey hub, spokes, treaded tyre); axle stub to the link plane
+    const tyreG = new THREE.CylinderGeometry(G.wheelR, G.wheelR, G.wheelW, 48, 1, true); tyreG.rotateX(Math.PI / 2);
+    const rimG = new THREE.TorusGeometry(G.wheelR - 0.03, 0.04, 8, 48);
+    const discG = new THREE.CylinderGeometry(G.wheelR - 0.06, G.wheelR - 0.06, 0.04, 40); discG.rotateX(Math.PI / 2);
+    const hubG = new THREE.CylinderGeometry(0.16, 0.16, G.wheelW * 1.05, 6); hubG.rotateX(Math.PI / 2);
+    const spokeG = new THREE.BoxGeometry(G.wheelR * 1.8, 0.06, 0.05);
     for (let i = 0; i < 6; i++) {
       const w = new THREE.Group();
       const spin = new THREE.Group(); spin.name = 'spin';
-      const ty = new THREE.Mesh(tyreG, MAT.tyre); ty.castShadow = true;
-      spin.add(ty);
-      for (const zz of [-G.wheelW / 2, G.wheelW / 2]) { const rim = new THREE.Mesh(rimG, MAT.frame); rim.position.z = zz; spin.add(rim); }
-      const hub = new THREE.Mesh(hubG, i === 2 || i === 3 ? MAT.frame : MAT.dark); hub.castShadow = true; spin.add(hub);
-      for (let k = 0; k < 3; k++) for (const zz of [-G.wheelW * 0.35, G.wheelW * 0.35]) {
-        const sp = new THREE.Mesh(spokeG, MAT.frame); sp.rotation.z = (k * Math.PI) / 3; sp.position.z = zz; spin.add(sp);
+      const ty = new THREE.Mesh(tyreG, MAT.tyre); ty.castShadow = true; spin.add(ty);
+      for (const zz of [-G.wheelW / 2, G.wheelW / 2]) { const rim = new THREE.Mesh(rimG, VMAT.v5Grey); rim.position.z = zz; rim.castShadow = true; spin.add(rim); }
+      const disc = new THREE.Mesh(discG, VMAT.v5); disc.castShadow = true; spin.add(disc);
+      spin.add(mesh(hubG, VMAT.v5Grey));
+      for (let k = 0; k < 5; k++) for (const zz of [-G.wheelW * 0.3, G.wheelW * 0.3]) {
+        const sp = new THREE.Mesh(spokeG, VMAT.v5Grey); sp.rotation.z = (k * Math.PI) / 5; sp.position.z = zz; sp.castShadow = true; spin.add(sp);
       }
       w.add(spin);
       w.position.z = i % 2 === 0 ? -G.halfTrack : G.halfTrack;
       this.wheels.push(w); r.add(w);
+      const ax = cylZ(VMAT.steel, 0.05, 1); this.axles.push(ax); r.add(ax);
+      if (i === 2 || i === 3) continue;
+      // V5 motor pod outboard of the link (motor body, cap, cartridge ring, port + cable stub)
+      const m = new THREE.Group();
+      m.add(box(VMAT.plaBlue, 0.62, 0.62, 0.12, 0, 0, 0));
+      m.add(box(VMAT.v5, 0.47, 0.6, 0.27, 0, 0, 0.19));
+      m.add(cylZ(VMAT.v5Grey, 0.2, 0.06, 0, 0, 0.34));
+      m.add(box(VMAT.ledR, 0.05, 0.03, 0.02, 0.15, 0.24, 0.33));
+      this.motors.push(m); r.add(m);
     }
-    // belly lift carriage (moves with the lift travel) and its four screws
+    // ---- belly lift carriage (moves with the lift travel) and its four screws
     this.carriage = new THREE.Group();
-    this.carriage.add(box(MAT.dark, 4.6, 0.22, 2.2, 0, -0.11, 0));
-    for (const x of [-1.6, 1.6]) this.carriage.add(box(MAT.orange, 0.5, 0.25, 0.5, x, -0.33, 0)); // pin housings
+    this.carriage.add(box(VMAT.v5, 4.6, 0.22, 2.2, 0, -0.11, 0));
+    for (const x of [-1.6, 1.6]) this.carriage.add(box(VMAT.plaOrange, 0.5, 0.25, 0.5, x, -0.33, 0)); // pin housings
     r.add(this.carriage);
     for (const x of [-2.0, 2.0]) for (const z of [-0.95, 0.95]) {
-      const sc = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 1, 8), MAT.frame); sc.position.set(x, 0, z); this.screws.push(sc); r.add(sc);
+      const sc = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 1, 8), VMAT.steel); sc.position.set(x, 0, z); this.screws.push(sc); r.add(sc);
     }
-    // sensor mast: LiDAR puck, stereo camera bar, Earth-pointing antenna
-    const mx = L / 2 - 0.4, top = yD + tD;
-    r.add(box(MAT.frame, 0.14, 1.9, 0.14, mx, top + 0.95, -1.6));
-    const lid = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.22, 20), MAT.dark); lid.position.set(mx, top + 2.0, -1.6); r.add(lid);
-    r.add(box(MAT.dark, 0.16, 0.14, 0.9, mx + 0.05, top + 1.7, -1.6));
-    const dish = new THREE.Mesh(new THREE.SphereGeometry(0.55, 20, 8, 0, Math.PI * 2, 0, 0.9), MAT.white);
-    dish.position.set(-1.6, top + 1.6, 1.5); dish.rotation.x = -1.2; dish.castShadow = true; r.add(dish);
-    r.add(box(MAT.frame, 0.1, 1.2, 0.1, -1.6, top + 0.6, 1.5));
-    // amber status beacon on the mast and two red tail markers (always on: they bloom in the dark)
-    const bg = new THREE.SphereGeometry(0.07, 10, 8);
-    const beacon = new THREE.Mesh(bg, MAT.beacon); beacon.position.set(mx, top + 2.18, -1.6); r.add(beacon);
+    // ---- rear deck: V5 Brain (screen up), V5 battery in velcro straps, V5 radio
+    r.add(box(VMAT.v5, 1.14, 0.26, 0.82, -1.5, top + 0.17, -0.6));
+    r.add(box(VMAT.screen, 0.78, 0.02, 0.52, -1.52, top + 0.31, -0.6));
+    for (let k = 0; k < 10; k++) r.add(box(VMAT.v5Grey, 0.06, 0.05, 0.04, -1.98 + k * 0.1, top + 0.2, -0.6 - 0.43));
+    r.add(box(VMAT.v5, 1.32, 0.25, 0.38, -1.5, top + 0.165, 0.75));
+    r.add(box(VMAT.cableRed, 0.04, 0.26, 0.4, -1.0, top + 0.17, 0.75));
+    for (const x of [-1.9, -1.2]) r.add(box(VMAT.v5, 0.14, 0.28, 0.42, x, top + 0.17, 0.75));
+    r.add(box(VMAT.v5, 0.3, 0.15, 0.28, -1.5, top + 0.11, 0.1));
+    r.add(box(VMAT.ledG, 0.05, 0.02, 0.05, -1.58, top + 0.19, 0.04));
+    // ---- front deck: Pi 4 on standoffs (heatsink, GPIO header, USB/Ethernet stack), EXP Brain, power bank
+    const px = 1.3, pz = 0.0, py = top + 0.1;
+    r.add(box(VMAT.pcb, 0.69, 0.015, 0.46, px, py, pz));
+    for (const dx of [-0.3, 0.3]) for (const dz of [-0.2, 0.2]) r.add(box(VMAT.pin, 0.03, 0.08, 0.03, px + dx, py - 0.045, pz + dz));
+    r.add(box(VMAT.aluSolid, 0.16, 0.02, 0.14, px - 0.08, py + 0.02, pz));
+    for (let k = 0; k < 6; k++) r.add(box(VMAT.aluSolid, 0.16, 0.08, 0.012, px - 0.08, py + 0.06, pz - 0.06 + k * 0.024));
+    r.add(box(VMAT.v5, 0.42, 0.07, 0.05, px - 0.05, py + 0.04, pz + 0.2));
+    r.add(box(VMAT.pin, 0.41, 0.05, 0.03, px - 0.05, py + 0.09, pz + 0.2));
+    r.add(box(VMAT.steel, 0.18, 0.12, 0.4, px + 0.27, py + 0.07, pz));
+    r.add(box(VMAT.ledR, 0.02, 0.01, 0.015, px - 0.32, py + 0.012, pz - 0.18));
+    r.add(box(VMAT.ledG, 0.02, 0.01, 0.015, px - 0.32, py + 0.012, pz - 0.15));
+    r.add(box(VMAT.v5, 0.83, 0.23, 0.62, 1.3, top + 0.155, -1.0));
+    r.add(box(VMAT.screen, 0.36, 0.02, 0.26, 1.25, top + 0.275, -1.0));
+    r.add(box(VMAT.v5Grey, 0.82, 0.2, 0.53, 1.3, top + 0.14, 1.0));
+    // ---- the one camera: printed mast on the nose, pitched down, CSI ribbon back to the Pi
+    const cx = L / 2 - 0.12;
+    r.add(box(VMAT.plaBlue, 0.12, 0.45, 0.12, cx, top + 0.225, 0));
+    const cam = new THREE.Group(); cam.position.set(cx + 0.02, top + 0.5, 0); cam.rotation.z = -0.21;
+    cam.add(box(VMAT.v5, 0.13, 0.26, 0.26, 0, 0, 0));
+    const lens = cylZ(VMAT.lens, 0.04, 0.06, 0.08, 0, 0); lens.rotation.y = Math.PI / 2; cam.add(lens);
+    r.add(cam);
+    const rib = box(MAT.white, 1, 0.006, 0.13); beam(rib, cx - 0.06, top + 0.45, 0, px + 0.1, py + 0.03, 0); r.add(rib);
+    // ---- three range sensors: left, right, rear (V5 Distance Sensor: black body, two lens windows)
+    const ds = (x: number, z: number, yaw: number): void => {
+      const g = new THREE.Group(); g.position.set(x, yD + 0.28, z); g.rotation.y = yaw;
+      g.add(box(VMAT.v5, 0.19, 0.18, 0.41, 0, 0, 0));
+      for (const dz of [-0.09, 0.09]) { const l = cylZ(VMAT.lens, 0.04, 0.02, 0.1, 0, dz); l.rotation.y = Math.PI / 2; g.add(l); }
+      r.add(g);
+    };
+    ds(1.0, -Wd / 2 - 0.1, Math.PI / 2); ds(1.0, Wd / 2 + 0.1, -Math.PI / 2); ds(-L / 2 - 0.1, 0, Math.PI);
+    // ---- cables on the deck: trunk along each side rail, USB arch from the Pi over the differential to the Brain
+    for (const s of [-1, 1]) { const t = mesh(CYLX, VMAT.cable); beam(t, 0.9, top + 0.06, s * (Wd / 2 - 0.3), -1.0, top + 0.06, s * (Wd / 2 - 0.3)); t.scale.y = t.scale.z = 0.05; r.add(t); }
+    const usbPts = [new THREE.Vector3(px + 0.36, py + 0.07, 0.1), new THREE.Vector3(0.8, top + 0.7, 0.0), new THREE.Vector3(-0.1, top + 0.85, -0.3), new THREE.Vector3(-0.9, top + 0.5, -0.6), new THREE.Vector3(-0.93, top + 0.2, -0.6)];
+    r.add(mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(usbPts), 40, 0.025, 8), VMAT.cableGrey));
+    const batPts = [new THREE.Vector3(-0.84, top + 0.17, 0.75), new THREE.Vector3(-0.75, top + 0.3, 0.3), new THREE.Vector3(-0.9, top + 0.25, -0.1), new THREE.Vector3(-1.0, top + 0.2, -0.2)];
+    r.add(mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(batPts), 24, 0.03, 8), VMAT.cableRed));
+    // ---- comms dish (Earth link) on a short mast, status beacon, tail markers, headlights
+    const dish = new THREE.Mesh(new THREE.SphereGeometry(0.45, 20, 8, 0, Math.PI * 2, 0, 0.9), MAT.white);
+    dish.position.set(-2.0, top + 1.2, 1.6); dish.rotation.x = -1.2; dish.castShadow = true; r.add(dish);
+    r.add(box(VMAT.aluSolid, 0.08, 1.0, 0.08, -2.0, top + 0.5, 1.6));
+    const bg = new THREE.SphereGeometry(0.06, 10, 8);
+    const beacon = new THREE.Mesh(bg, MAT.beacon); beacon.position.set(cx, top + 0.72, 0); r.add(beacon);
     for (const z of [-1.9, 1.9]) { const t = new THREE.Mesh(bg, MAT.beacon); t.position.set(-L / 2 - 0.05, yD + 0.15, z); r.add(t); }
-    // headlights
     for (const z of [-1.9, 1.9]) { const l = box(MAT.lamp, 0.06, 0.18, 0.36, L / 2 + 0.03, yD + 0.15, z); l.castShadow = false; this.lamps.push(l); r.add(l); }
     this.headlight = new THREE.SpotLight(0xfff1d8, 0, 90, 0.55, 0.45, 1.2);
     this.headlight.position.set(L / 2 + 0.2, yD + 0.2, 0);
@@ -225,22 +393,35 @@ export class RoverModel {
     const r = this.root;
     r.position.set(f[F.x]!, f[F.y]!, f[F.z]!);
     r.quaternion.set(f[F.qx]!, f[F.qy]!, f[F.qz]!, f[F.qw]!);
+    let mi = 0;
     for (let i = 0; i < 6; i++) {
       const w = this.wheels[i]!;
-      w.position.x = f[F.wheel + 2 * i]!; w.position.y = f[F.wheel + 2 * i + 1]!;
+      const wx = f[F.wheel + 2 * i]!, wy = f[F.wheel + 2 * i + 1]!, sz = i % 2 === 0 ? -1 : 1;
+      w.position.x = wx; w.position.y = wy;
       w.children[0]!.rotation.z = -f[F.spin + i]!;
+      const ax = this.axles[i]!, z0 = sz * G.halfTrack, z1 = sz * (G.linkZ + 0.16);
+      ax.position.set(wx, wy, (z0 + z1) / 2); ax.scale.z = Math.abs(z1 - z0);
+      if (i === 2 || i === 3) continue;
+      const m = this.motors[mi++]!;
+      m.position.set(wx, wy, sz * (G.linkZ + 0.18)); m.rotation.y = sz < 0 ? Math.PI : 0;
     }
     const prx = G.rockerPivotX, pry = G.rockerPivotY;
     for (let s = 0; s < 2; s++) {
-      const z = (s === 0 ? -1 : 1) * G.linkZ;
+      const sz = s === 0 ? -1 : 1, z = sz * G.linkZ;
       const fx = f[F.wheel + 2 * s]!, fy = f[F.wheel + 2 * s + 1]!;
       const bx = f[F.piv + 2 * s]!, by = f[F.piv + 2 * s + 1]!;
-      beam(this.rockers[2 * s]!, prx, pry, z, fx, fy, z);
-      beam(this.rockers[2 * s + 1]!, prx, pry, z, bx, by, z);
       const mx = f[F.wheel + 2 * (2 + s)]!, my = f[F.wheel + 2 * (2 + s) + 1]!, rx = f[F.wheel + 2 * (4 + s)]!, ry = f[F.wheel + 2 * (4 + s) + 1]!;
-      beam(this.bogies[3 * s]!, bx, by, z, mx, my, z);
-      beam(this.bogies[3 * s + 1]!, bx, by, z, rx, ry, z);
-      this.bogies[3 * s + 2]!.position.set(bx, by, z);
+      const L4 = this.links;
+      L4[4 * s]!.pose(prx, pry, fx, fy, z);
+      L4[4 * s + 1]!.pose(prx, pry, bx, by, z);
+      L4[4 * s + 2]!.pose(bx, by, mx, my, z - sz * 0.2);
+      L4[4 * s + 3]!.pose(bx, by, rx, ry, z - sz * 0.2);
+      // smart cables ride 0.26 m above each link, outboard of it
+      const cz = z + sz * 0.16, c = this.cables;
+      beam(c[3 * s]!, fx, fy + 0.3, cz, prx + 0.1, pry + 0.32, cz);
+      beam(c[3 * s + 1]!, rx, ry + 0.3, cz, bx, by + 0.3, cz);
+      beam(c[3 * s + 2]!, bx, by + 0.3, cz, prx - 0.1, pry + 0.32, cz);
+      for (let k = 0; k < 3; k++) c[3 * s + k]!.scale.y = c[3 * s + k]!.scale.z = 0.04;
     }
     const s = f[F.lift]!, cy = G.deckUnderY - s;
     this.carriage.position.y = cy;
