@@ -17,9 +17,12 @@
     "test:quick": "npm run typecheck && npm run lint:layers && node --expose-gc --test --test-reporter=dot \"tests/fast/**/*.test.ts\"",
     "test:long": "node --expose-gc --test --test-reporter=spec \"tests/slow/**/*.test.ts\"",
     "test": "npm run test:quick && npm run test:long",
-    "test:coverage": "node --expose-gc --test --experimental-test-coverage --test-coverage-include=\"src/core/**\" --test-coverage-include=\"src/physics/**\" --test-coverage-include=\"src/systems/**\" --test-coverage-include=\"src/exec/**\" \"tests/fast/**/*.test.ts\""
+    "test:coverage": "node --expose-gc --test --experimental-test-coverage --test-coverage-include=\"src/core/**\" --test-coverage-include=\"src/physics/**\" --test-coverage-include=\"src/systems/**\" --test-coverage-include=\"src/exec/**\" \"tests/fast/**/*.test.ts\"",
+    "test:status": "node scripts/test-status.ts",
+    "test:status:long": "node scripts/test-status.ts --long"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.17.0",
     "@dimforge/rapier3d-compat": "0.14.0",
     "three": "0.170.0"
   },

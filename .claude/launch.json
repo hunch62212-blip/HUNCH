@@ -26,6 +26,17 @@
         "8080"
       ],
       "port": 8080
+    },
+    {
+      "name": "aegis-v2",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "--prefix",
+        "v2",
+        "run",
+        "dev"
+      ],
+      "port": 5174
     }
   ]
 }

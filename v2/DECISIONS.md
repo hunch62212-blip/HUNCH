@@ -58,6 +58,8 @@ Open decisions from the rebuild brief, each with the choice made and one line on
 
 ## AI copilot
 - **Optional; the API key is entered by the user at run time and kept only in the browser's session storage.** The key is never in the repository or the build.
+- **Proposals, not actions.** The copilot can only call `propose_command`; each proposal is a card the operator sends or dismisses, and a sent proposal goes through the normal command bus (delay, preconditions, refusal reasons). Fault injection and manual drive are not in its tool schema.
+- **SDK loaded on first use** (dynamic import), so the copilot adds nothing to start-up for users who never open it.
 
 ## Executive and missions (phase 4)
 - **Arcs, never pivots.** Pivoting a 5-20 t skid-steer in regolith stalls (lateral scrub beats the drive moment at wheelbase/track 1.02); the planner fillets corners at 6 m empty / 18 m loaded and the yaw loop never asks for a tighter arc.

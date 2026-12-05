@@ -1,0 +1,60 @@
+// Messages between the page and the sim worker. Plain data only (structured clone).
+import type { Command, Source } from '../../exec/commands.ts';
+import type { Result } from '../../exec/executive.ts';
+import type { World } from '../../exec/world.ts';
+import type { Site } from '../../physics/terrain.ts';
+import type { SimEventType } from '../../core/events.ts';
+
+export interface StartOptions { seed: number; sun: 'real' | 'demo'; phase0?: number; rocks?: boolean }
+
+export type ToWorker =
+  | { type: 'init'; opts: StartOptions; sab: SharedArrayBuffer | null }
+  | { type: 'restart'; opts: StartOptions }
+  | { type: 'cmd'; id: number; cmd: Command; source: Source }
+  | { type: 'warp'; warp: number }
+  | { type: 'pause'; paused: boolean }
+  | { type: 'frameAck' }
+  | { type: 'hash'; id: number };
+
+export interface TerrainData {
+  n: number; spacing: number; half: number; seed: number;
+  h: Float32Array; minH: number; maxH: number;
+  rocks: { x: Float32Array; y: Float32Array; z: Float32Array; r: Float32Array; yaw: Float32Array; shape: Float32Array; cell: number; cells: number; half: number; start: Int32Array } | null;
+}
+
+export interface StaticScene {
+  site: Site;
+  ports: { x: number[]; z: number[]; y: number; ax: number; az: number; yaw: number };
+  cargo: { id: string; type: string }[];
+  structures: { id: string; x: number; y: number; z: number; yaw: number; hx: number; hy: number; hz: number }[];
+  armPhases: string[];
+}
+
+export interface LedgerRow { name: string; kwh: number }
+export interface UiState {
+  world: Omit<World, 'fx'>;
+  fx: Record<string, number | boolean>;
+  report: Record<string, number | string | boolean>;
+  warp: number; achieved: number; paused: boolean; macro: number;
+  sun: { elev: number; az: number; phase: number; day: boolean; frac: number };
+  power: { loads: LedgerRow[]; sources: LedgerRow[]; lossKwh: number; clampKwh: number; storedKwh: number; stored0Kwh: number; balanceJ: number; soc: number; survival: boolean; packW: number };
+  dock: { bankKwh: number; bankCapKwh: number; solarW: number; deliveredW: number; coupled: boolean; night: boolean };
+  faults: { key: string; id: string; inst: string; title: string; severity: string; active: boolean; detected: boolean }[];
+  comms: { pending: number; linked: boolean };
+  tip: number; speed: number; lift: number; slip: number[]; loads: number[];
+  thermal: { name: string; c: number }[];
+  scout: { mode: string; x: number; z: number; batt: number };
+  hazards: Float32Array; nHaz: number;
+  path: Float32Array | null; pathVersion: number;
+}
+
+export interface EventRec { t: number; type: SimEventType; data: Record<string, unknown> }
+
+export type FromWorker =
+  | { type: 'ready'; terrain: TerrainData; scene: StaticScene; opts: StartOptions; paramsHash: string }
+  | { type: 'frame'; buf: Float64Array }
+  | { type: 'ui'; ui: UiState; events: EventRec[] }
+  | { type: 'result'; id: number; result: Result }
+  | { type: 'error'; message: string }
+  | { type: 'progress'; text: string }
+  | { type: 'hash'; id: number; hash: string; tick: number; t: number; log: unknown[] };

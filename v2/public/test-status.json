@@ -1,0 +1,10 @@
+{
+  "generated": "2026-12-05T00:07:36.105Z",
+  "typecheck": true,
+  "lint": true,
+  "quick": {
+    "pass": 71,
+    "fail": 0,
+    "ok": true
+  }
+}
