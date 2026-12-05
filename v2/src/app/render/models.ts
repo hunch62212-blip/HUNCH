@@ -178,7 +178,18 @@ function bakeByMaterial(g: THREE.Group): [THREE.BufferGeometry, THREE.Material][
     const mat = m.material as THREE.Material;
     by.set(mat, [...(by.get(mat) ?? []), geo]);
   }
-  return [...by].map(([mat, gs]) => [mergeGeometries(gs)!, mat]);
+  // rounded boxes are non-indexed, primitives are indexed: mergeGeometries needs one kind per set
+  return [...by].map(([mat, gs]) => {
+    const mixed = gs.some((x) => x.index) && gs.some((x) => !x.index);
+    return [mergeGeometries(mixed ? gs.map((x) => (x.index ? x.toNonIndexed() : x)) : gs)!, mat];
+  });
+}
+/** Replace a static group's leaf meshes with one baked mesh per material, in place. */
+function bakeInPlace(g: THREE.Group, receive = true): THREE.Group {
+  const baked = bakeByMaterial(g);
+  g.clear();
+  for (const [bg, bm] of baked) { const m = new THREE.Mesh(bg, bm); m.castShadow = !(bm instanceof THREE.MeshBasicMaterial); m.receiveShadow = receive; g.add(m); }
+  return g;
 }
 const mesh = (g: THREE.BufferGeometry, m: THREE.Material, x = 0, y = 0, z = 0): THREE.Mesh => {
   const o = new THREE.Mesh(g, m); o.position.set(x, y, z); o.castShadow = true; o.receiveShadow = true; return o;
@@ -525,7 +536,7 @@ export class SiteModels {
     hab.add(box(MAT.white, WP.habDepth * 0.9, 0.6, WP.habWidth * 0.9, 0, WP.habHeight + 0.3, 0));
     for (let i = -2; i <= 2; i++) hab.add(box(MAT.panel, 0.1, 2.6, 3.6, WP.habDepth / 2 + 0.05, WP.habHeight * 0.65, i * 5));
     for (let i = -2; i <= 2; i++) hab.add(box(MAT.window, 0.12, 0.5, 2.2, -WP.habDepth / 2 - 0.05, WP.habHeight * 0.55, i * 5)); // lit portholes on the back face
-    this.root.add(hab);
+    this.root.add(bakeInPlace(hab));
     // ports: collar ring at the port centre, vestibule tube back to the face
     const P = sc.ports;
     const yaw = Math.atan2(-P.az, P.ax);
@@ -569,7 +580,7 @@ export class SiteModels {
       v.add(box(MAT.dark, 1.2, 1.6, 0.2, 2.6, 1.2, 1.9));                   // service hatch
       const led = new THREE.Mesh(new THREE.SphereGeometry(0.08, 8, 6), new THREE.MeshBasicMaterial({ color: new THREE.Color(0.4, 4, 0.8) }));
       led.position.set(2.6, 2.2, 2.02); v.add(led);
-      this.root.add(v);
+      this.root.add(bakeInPlace(v));
       for (const m of [...s.dockMasts, s.dock]) {                          // cable trenches (raised regolith strips)
         const tr = box(std(0x7d786f, 0.98, 0), 1, 0.08, 0.5); beam(tr, vx, heightAt(vx, vz) + 0.04, vz, m.x, heightAt(m.x, m.z) + 0.04, m.z); this.root.add(tr);
       }
@@ -584,7 +595,7 @@ export class SiteModels {
         g.add(box(MAT.frame, 0.12, 1.2, 0.12, sx * 4.8, 0.6, sz * 3.5));
         const cap = new THREE.Mesh(new THREE.SphereGeometry(0.1, 8, 6), MAT.beacon); cap.position.set(sx * 4.8, 1.25, sz * 3.5); g.add(cap);
       }
-      this.root.add(g);
+      this.root.add(bakeInPlace(g));
     }
     // comms relay mast with a dish toward Earth
     const ry = heightAt(s.relay.x, s.relay.z);
@@ -604,7 +615,7 @@ export class SiteModels {
       const foot = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.8, 0.2, 12), MAT.frame); foot.position.set(Math.cos(a) * 6, 0.1, Math.sin(a) * 6); lander.add(foot);
     }
     for (let k = 0; k < 4; k++) { const a = (k * Math.PI) / 2; const nl = new THREE.Mesh(new THREE.SphereGeometry(0.12, 10, 8), MAT.beacon); nl.position.set(Math.cos(a) * 2.3, 9.3, Math.sin(a) * 2.3); lander.add(nl); }
-    this.root.add(lander);
+    this.root.add(bakeInPlace(lander));
   }
 
   update(f: Float64Array): void {
