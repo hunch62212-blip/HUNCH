@@ -91,6 +91,178 @@ for (const m of [MAT.deck, MAT.white, MAT.hab, MAT.frame, MAT.orange, MAT.dark])
 MAT.panel.roughness = 0.2; MAT.panel.metalness = 0.85; MAT.panel.envMapIntensity = 1.6;
 MAT.frame.metalness = 0.8; MAT.frame.roughness = 0.38;
 
+// ---------------------------------------------------------------------------------------------- site dressing
+// Hardware detail from a handful of shared canvas textures on world-scaled UVs (a texel is the same size on every
+// face), merged into one draw per material by bakeInPlace: hull panels with seams, rivets and per-panel tone, quilted
+// beta-cloth MLI, solar cells, a decal atlas (markings, hazard stripes), a lattice truss (alpha) and a soft contact
+// shadow that grounds every structure on the regolith.
+const TILE = 6; // metres per hull texture tile (4 x 4 panels of 1.5 m)
+/** Hull panels: seams, rivet rows, a tone per panel, scuffs and streaks (colour, sRGB). */
+function hullMap(): THREE.CanvasTexture | null {
+  return canvasTex(1024, 1024, (g, rnd) => {
+    const P = 256;
+    for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) { const v = 228 + rnd() * 22 | 0; g.fillStyle = `rgb(${v},${v},${v - 3})`; g.fillRect(i * P, j * P, P, P); }
+    for (let i = 0; i < 5000; i++) { const v = 190 + rnd() * 60 | 0; g.fillStyle = `rgba(${v},${v - 3},${v - 8},0.18)`; g.fillRect(rnd() * 1024, rnd() * 1024, 1 + rnd() * 5, 1 + rnd() * 5); }
+    for (let i = 0; i < 70; i++) { // vertical grime streaks under fasteners
+      const x = rnd() * 1024, y = rnd() * 1024, h = 30 + rnd() * 160, gr = g.createLinearGradient(0, y, 0, y + h);
+      gr.addColorStop(0, 'rgba(110,104,96,0.22)'); gr.addColorStop(1, 'rgba(110,104,96,0)'); g.fillStyle = gr; g.fillRect(x, y, 2 + rnd() * 6, h);
+    }
+    g.fillStyle = 'rgba(40,40,42,0.85)';
+    for (let p = 0; p <= 1024; p += P) { g.fillRect(p - 2, 0, 4, 1024); g.fillRect(0, p - 2, 1024, 4); }
+    g.fillStyle = 'rgba(255,255,255,0.5)';
+    for (let p = 0; p <= 1024; p += P) { g.fillRect(p + 2, 0, 1, 1024); g.fillRect(0, p + 2, 1024, 1); }
+    g.fillStyle = 'rgba(70,70,72,0.75)';
+    for (let p = 0; p < 1024; p += P) for (let t = 10; t < 1024; t += 24) { g.fillRect(p + 9, t, 3, 3); g.fillRect(t, p + 9, 3, 3); }
+    for (let i = 0; i < 60; i++) { g.strokeStyle = `rgba(80,76,70,${0.12 + rnd() * 0.25})`; g.lineWidth = 1 + rnd(); g.beginPath(); const x = rnd() * 1024, y = rnd() * 1024; g.moveTo(x, y); g.lineTo(x + (rnd() - 0.5) * 90, y + (rnd() - 0.5) * 30); g.stroke(); }
+  }, true);
+}
+/** Quilted beta-cloth MLI: pillowed squares between stitch lines, as a normal map. */
+function quiltNormal(): THREE.CanvasTexture | null {
+  return canvasTex(256, 256, (g, rnd) => {
+    const N = 256, Q = 64, h = new Float32Array(N * N);
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+      const u = (x % Q) / Q, v = (y % Q) / Q;
+      h[y * N + x] = Math.pow(Math.sin(Math.PI * u) * Math.sin(Math.PI * v), 0.45) * 3 + (rnd() - 0.5) * 0.25;
+    }
+    const img = g.createImageData(N, N);
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+      const dx = h[y * N + ((x + 1) & (N - 1))]! - h[y * N + ((x - 1) & (N - 1))]!, dy = h[((y + 1) & (N - 1)) * N + x]! - h[((y - 1) & (N - 1)) * N + x]!;
+      const nx = -dx * 0.5, ny = dy * 0.5, m = Math.hypot(nx, ny, 1), o = 4 * (y * N + x);
+      img.data[o] = (nx / m * 0.5 + 0.5) * 255; img.data[o + 1] = (ny / m * 0.5 + 0.5) * 255; img.data[o + 2] = (1 / m * 0.5 + 0.5) * 255; img.data[o + 3] = 255;
+    }
+    g.putImageData(img, 0, 0);
+  }, false);
+}
+/** Solar cells (4 x 4 per tile): AR-coated cells, silver fingers and busbars, white backsheet in the gaps. */
+function cellMap(): THREE.CanvasTexture | null {
+  return canvasTex(256, 256, (g, rnd) => {
+    g.fillStyle = '#9da2aa'; g.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) {
+      const x = i * 64 + 1, y = j * 64 + 1, v = rnd() * 6 | 0;
+      g.fillStyle = `rgb(${8 + v},${12 + v},${30 + v * 2})`; g.fillRect(x, y, 62, 62);
+      g.fillStyle = 'rgba(120,130,150,0.18)'; for (let k = 4; k < 62; k += 4) g.fillRect(x, y + k, 62, 1);
+      g.fillStyle = 'rgba(190,196,205,0.75)'; g.fillRect(x + 19, y, 1.5, 62); g.fillRect(x + 41, y, 1.5, 62);
+      g.fillStyle = '#9da2aa'; g.fillRect(x, y, 3, 3); g.fillRect(x + 59, y, 3, 3); g.fillRect(x, y + 59, 3, 3); g.fillRect(x + 59, y + 59, 3, 3);
+    }
+  }, true);
+}
+/** Decal atlas, 4 slots across: [0] stencil "AEGIS" + id band, [1] yellow/black hazard stripes, [2] dock marking, [3] arrows. */
+function decalMap(): THREE.CanvasTexture | null {
+  return canvasTex(1024, 256, (g) => {
+    g.clearRect(0, 0, 1024, 256);
+    g.fillStyle = '#1b1c1f'; g.font = 'bold 120px "Arial Narrow", Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText('AEGIS', 128, 100, 236);
+    g.font = 'bold 44px Arial, sans-serif'; g.fillText('SUPPLY  01', 128, 196, 230);
+    g.fillStyle = '#c8102e'; g.fillRect(16, 228, 224, 10);
+    g.save(); g.beginPath(); g.rect(256, 0, 256, 256); g.clip();
+    g.fillStyle = '#f2c200'; g.fillRect(256, 0, 256, 256); g.fillStyle = '#151515';
+    for (let k = -256; k < 512; k += 64) { g.beginPath(); g.moveTo(256 + k, 0); g.lineTo(256 + k + 32, 0); g.lineTo(256 + k + 32 + 256, 256); g.lineTo(256 + k + 256, 256); g.fill(); }
+    g.restore();
+    g.fillStyle = '#f2f2ee'; g.font = 'bold 110px Arial, sans-serif'; g.fillText('PWR', 640, 90, 236); g.font = 'bold 60px Arial, sans-serif'; g.fillText('DOCK', 640, 190, 236);
+    g.fillStyle = '#f2c200';
+    for (const y of [40, 128, 216]) { g.beginPath(); g.moveTo(800, y - 30); g.lineTo(860, y - 30); g.lineTo(910, y); g.lineTo(860, y + 30); g.lineTo(800, y + 30); g.lineTo(850, y); g.fill(); }
+  }, true);
+}
+/** Lattice truss for masts: chord edges and X bracing in alpha (one bay per tile). */
+function trussAlpha(): THREE.CanvasTexture | null {
+  return canvasTex(64, 64, (g) => {
+    g.fillStyle = '#000'; g.fillRect(0, 0, 64, 64);
+    g.strokeStyle = '#fff'; g.lineWidth = 5;
+    g.strokeRect(2.5, -4, 59, 72); g.beginPath(); g.moveTo(0, 0); g.lineTo(64, 64); g.moveTo(64, 0); g.lineTo(0, 64); g.stroke();
+    g.lineWidth = 6; g.beginPath(); g.moveTo(0, 2); g.lineTo(64, 2); g.stroke();
+  }, false);
+}
+/** Soft contact shadow: a rounded box, fully dark over the central 60 %, fading out to the edge (alpha in G). */
+function aoAlpha(): THREE.CanvasTexture | null {
+  return canvasTex(128, 128, (g) => {
+    const img = g.createImageData(128, 128), sm = (e0: number, e1: number, x: number): number => { const t = Math.min(1, Math.max(0, (x - e0) / (e1 - e0))); return t * t * (3 - 2 * t); };
+    for (let y = 0; y < 128; y++) for (let x = 0; x < 128; x++) {
+      const u = Math.abs(x / 127 - 0.5) * 2, v = Math.abs(y / 127 - 0.5) * 2;
+      const a = (1 - sm(0.55, 1, u)) * (1 - sm(0.55, 1, v)), o = 4 * (y * 128 + x), c = Math.round(255 * a * a);
+      img.data[o] = c; img.data[o + 1] = c; img.data[o + 2] = c; img.data[o + 3] = 255;
+    }
+    g.putImageData(img, 0, 0);
+  }, false);
+}
+const hullTex = hullMap(), quilt = quiltNormal(), cells = cellMap(), decals = decalMap(), truss = trussAlpha(), aoTex = aoAlpha();
+if (aoTex) aoTex.wrapS = aoTex.wrapT = THREE.ClampToEdgeWrapping;
+if (decals) decals.wrapS = decals.wrapT = THREE.ClampToEdgeWrapping;
+const SITE = {
+  hull: std(0xf0efe9, 0.62, 0.0, hullTex ? { map: hullTex } : {}),
+  mli: std(0xe9e6dc, 0.85, 0.0, { ...(hullTex ? { map: hullTex } : {}), ...(quilt ? { normalMap: quilt, normalScale: new THREE.Vector2(0.55, 0.55) } : {}) }),
+  cells: std(0xffffff, 0.12, 0.0, { ...(cells ? { map: cells } : {}), envMapIntensity: 1.4 }),
+  backsheet: std(0xd9d9d4, 0.7, 0.0),
+  truss: std(0x8d9198, 0.42, 0.85, { ...(truss ? { alphaMap: truss } : {}), alphaTest: 0.5, side: THREE.DoubleSide }),
+  rail: std(0xd9a91c, 0.42, 0.35),
+  radiator: std(0xf4f4f0, 0.32, 0.0, { envMapIntensity: 1.2 }),
+  nozzle: std(0x2a2b2e, 0.38, 0.9),
+  regolith: std(0x6f6b64, 0.97, 0.0),
+  decal: std(0xffffff, 0.6, 0.0, { ...(decals ? { map: decals } : {}), alphaTest: 0.4, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
+  ao: new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.6, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4, ...(aoTex ? { alphaMap: aoTex } : {}) }),
+};
+/** Scale a geometry's UVs (cylinders, tori: map 0..1 to metres / tile). */
+function scaleUV<T extends THREE.BufferGeometry>(g: T, su: number, sv: number): T {
+  const uv = g.attributes.uv!;
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * su, uv.getY(i) * sv);
+  return g;
+}
+/** Box with UVs in metres / tile on every face. */
+function worldBoxGeo(sx: number, sy: number, sz: number, tile = TILE): THREE.BoxGeometry {
+  const g = new THREE.BoxGeometry(sx, sy, sz);
+  const p = g.attributes.position!, n = g.attributes.normal!, uv = g.attributes.uv!;
+  for (let i = 0; i < p.count; i++) {
+    const ax = Math.abs(n.getX(i)), ay = Math.abs(n.getY(i));
+    const x = p.getX(i) + sx / 2, y = p.getY(i) + sy / 2, z = p.getZ(i) + sz / 2;
+    if (ax > 0.5) uv.setXY(i, z / tile, y / tile); else if (ay > 0.5) uv.setXY(i, x / tile, z / tile); else uv.setXY(i, x / tile, y / tile);
+  }
+  return g;
+}
+const wbox = (m: THREE.Material, sx: number, sy: number, sz: number, x = 0, y = 0, z = 0, tile = TILE): THREE.Mesh => {
+  const o = new THREE.Mesh(worldBoxGeo(sx, sy, sz, tile), m); o.position.set(x, y, z); o.castShadow = true; o.receiveShadow = true; return o;
+};
+/** A decal plane facing +z (rotate it onto a face) showing atlas slot `slot` (0..3). */
+function decal(w: number, h: number, slot: number): THREE.Mesh {
+  const geo = new THREE.PlaneGeometry(w, h), uv = geo.attributes.uv!;
+  for (let i = 0; i < uv.count; i++) uv.setX(i, (slot + uv.getX(i)) / 4);
+  const o = new THREE.Mesh(geo, SITE.decal); o.receiveShadow = true; return o;
+}
+/** A decal wrapped on a cylinder about x (radius r), facing +z, `w` along the axis, `h` of arc; `phi` raises it
+ * around the barrel (radians, toward +y). Text runs along the axis. */
+function decalCyl(r: number, w: number, h: number, slot: number, phi = 0): THREE.Mesh {
+  const nu = 2, nv = 12, pos: number[] = [], uv: number[] = [], idx: number[] = [], a = h / r;
+  for (let j = 0; j <= nv; j++) for (let i = 0; i < nu; i++) {
+    const s = (i / (nu - 1) - 0.5) * w, f = phi + (j / nv - 0.5) * a;
+    pos.push(s, r * Math.sin(f), r * Math.cos(f)); uv.push((slot + i / (nu - 1)) / 4, j / nv);
+  }
+  for (let j = 0; j < nv; j++) { const b = j * nu; idx.push(b, b + 1, b + 2, b + 1, b + 3, b + 2); }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); geo.setIndex(idx);
+  geo.computeVertexNormals();
+  const o = new THREE.Mesh(geo, SITE.decal); o.receiveShadow = true; return o;
+}
+/** Soft ground contact shadow under a footprint (w along x, d along z), at local height y. */
+function contactAO(w: number, d: number, y = 0.03, x = 0, z = 0): THREE.Mesh {
+  const geo = new THREE.PlaneGeometry(w * 1.7, d * 1.7); geo.rotateX(-Math.PI / 2);
+  const o = new THREE.Mesh(geo, SITE.ao); o.position.set(x, y, z); o.castShadow = false; o.renderOrder = 1; return o;
+}
+/** Handrail: a round bar on two standoffs, from a to b (in the parent frame), standing `off` out along (nx, nz). */
+function handrail(g: THREE.Object3D, ax: number, ay: number, az: number, bx: number, by: number, bz: number, nx: number, nz: number, off = 0.12): void {
+  const bar = new THREE.Mesh(CYLX_R, SITE.rail); beam(bar, ax + nx * off, ay, az + nz * off, bx + nx * off, by, bz + nz * off); bar.scale.y = bar.scale.z = 0.025; g.add(bar);
+  for (const [x, y, z] of [[ax, ay, az], [bx, by, bz]] as const) { const s = new THREE.Mesh(CYLX_R, SITE.rail); beam(s, x, y, z, x + nx * off, y, z + nz * off); s.scale.y = s.scale.z = 0.02; g.add(s); }
+}
+const CYLX_R = (() => { const g = new THREE.CylinderGeometry(1, 1, 1, 8); g.rotateZ(Math.PI / 2); return g; })();
+/** Deterministic lumpy displacement along the normal (soil mounds, berms). */
+function lumpy<T extends THREE.BufferGeometry>(g: T, amp: number, freq: number): T {
+  const p = g.attributes.position!, n = g.attributes.normal!;
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+    const d = amp * (Math.sin(x * freq * 1.7 + z * freq * 0.9) * 0.5 + Math.sin(z * freq * 2.3 - y * freq * 1.3) * 0.3 + Math.sin((x + y + z) * freq * 4.1) * 0.2);
+    p.setXYZ(i, x + n.getX(i) * d, y + Math.max(0, n.getY(i)) * d, z + n.getZ(i) * d);
+  }
+  g.computeVertexNormals();
+  return g;
+}
+
 const BOX = typeof document === 'undefined' ? new THREE.BoxGeometry(1, 1, 1) : new RoundedBoxGeometry(1, 1, 1, 2, 0.05);
 const box = (m: THREE.Material, sx: number, sy: number, sz: number, x = 0, y = 0, z = 0): THREE.Mesh => {
   const o = new THREE.Mesh(BOX, m); o.scale.set(sx, sy, sz); o.position.set(x, y, z); o.castShadow = true; o.receiveShadow = true; return o;
@@ -518,6 +690,7 @@ export class CargoModels {
       // berthed modules stay drawn at the port (the rover still straddles them while it backs out)
       o.visible = true;
       o.position.set(f[b]!, f[b + 1]!, f[b + 2]!);
+      const ao = o.getObjectByName('ao'); if (ao) ao.visible = !(ph === 1 || ph === 3 || ph === 4);
       if (ph === 1 || ph === 3 || ph === 4) {
         // carried: pitches and rolls with the rover, so the 12 m module never clips the gantry on a grade
         o.quaternion.set(f[F.qx]!, f[F.qy]!, f[F.qz]!, f[F.qw]!);
@@ -550,33 +723,65 @@ function spinePad(g: THREE.Group, top: number): void {
   }
 }
 
+const cargoMats = new Map<number, THREE.MeshStandardMaterial>();
+/** Module skin in its paint colour over the hull panel map (seams, rivets, grime), one material per colour. */
+function cargoSkin(color: number): THREE.MeshStandardMaterial {
+  let m = cargoMats.get(color);
+  if (!m) { m = std(color, 0.58, 0.12, hullTex ? { map: hullTex } : {}); cargoMats.set(color, m); }
+  return m;
+}
+
 function cargoMesh(type: string): THREE.Object3D {
   const T = CARGO_TYPES[type];
   const g = new THREE.Group();
   if (!T) return g;
-  const body = std(T.color, 0.55, 0.15);
+  const body = cargoSkin(T.color);
   if (T.shape === 'cylinder') {
-    const L = T.length, R = T.radius;
-    const c = cylX(body, R, L - 1.2, 40); g.add(c);
+    const L = T.length, R = T.radius, circ = 2 * Math.PI * R;
+    const c = new THREE.Mesh(scaleUV((() => { const q = new THREE.CylinderGeometry(R, R, L - 1.2, 48, 1); q.rotateZ(Math.PI / 2); return q; })(), circ / TILE, (L - 1.2) / TILE), body);
+    g.add(c);
     for (const s of [-1, 1]) {
-      const dome = new THREE.Mesh(new THREE.SphereGeometry(R, 32, 12, 0, Math.PI * 2, 0, Math.PI / 2), body);
-      dome.scale.set(1, 0.4, 1); dome.rotation.z = -s * Math.PI / 2; dome.position.x = s * (L / 2 - 0.6); dome.castShadow = true; g.add(dome);
+      const dome = new THREE.Mesh(new THREE.SphereGeometry(R, 40, 12, 0, Math.PI * 2, 0, Math.PI / 2), body);
+      dome.scale.set(1, 0.4, 1); dome.rotation.z = -s * Math.PI / 2; dome.position.x = s * (L / 2 - 0.6); g.add(dome);
     }
-    for (const x of [-L / 2 + 0.9, -L / 6, L / 6, L / 2 - 0.9]) { const ring = cylX(MAT.frame, R + 0.04, 0.25, 40); ring.position.x = x; g.add(ring); }
-    // berthing collar on the leading end, spine pad on top
-    const collar = cylX(MAT.dark, 0.9, 0.4, 24); collar.position.x = L / 2 - 0.1; g.add(collar);
+    // ring frames, longerons between them, MLI patch over the avionics bay
+    for (const x of [-L / 2 + 0.9, -L / 6, L / 6, L / 2 - 0.9]) { const ring = cylX(MAT.frame, R + 0.04, 0.25, 48); ring.position.x = x; g.add(ring); }
+    for (let k = 0; k < 8; k++) {
+      const a = (k / 8) * Math.PI * 2 + Math.PI / 8; if (Math.abs(Math.cos(a)) > 0.85 || (Math.sin(a) < -0.9)) continue; // clear the stencil band and the skids
+      const lg = box(MAT.frame, L - 2.0, 0.07, 0.07, 0, Math.sin(a) * (R + 0.03), Math.cos(a) * (R + 0.03)); g.add(lg);
+    }
+    const mli = new THREE.Mesh(scaleUV(new THREE.CylinderGeometry(R + 0.02, R + 0.02, 2.4, 32, 1, true, 0.3, 1.6), 1.6 * R / 1.5, 2.4 / 1.5), SITE.mli);
+    mli.rotation.z = Math.PI / 2; mli.position.x = -L / 2 + 2.2; g.add(mli);
+    // berthing collar on the leading end (hatch ring + guide petals), spine pad on top
+    const collar = cylX(MAT.dark, 0.9, 0.4, 32); collar.position.x = L / 2 - 0.1; g.add(collar);
+    const hatch = cylX(MAT.frame, 0.7, 0.44, 32); hatch.position.x = L / 2 - 0.1; g.add(hatch);
+    for (let k = 0; k < 4; k++) { const a = (k / 4) * Math.PI * 2 + Math.PI / 4; const pt = box(MAT.frame, 0.35, 0.3, 0.06, L / 2 + 0.15, Math.sin(a) * 0.85, Math.cos(a) * 0.85); pt.rotation.x = -a; g.add(pt); }
     spinePad(g, R);
+    // handrails along both upper flanks, stencil and hazard band on each side
+    for (const z of [-1, 1]) {
+      const yy = R * 0.62, zz = z * R * 0.8;
+      handrail(g, -L / 2 + 1.6, yy, zz, -L / 2 + 4.2, yy, zz, 0, z, 0.14);
+      handrail(g, L / 2 - 4.2, yy, zz, L / 2 - 1.6, yy, zz, 0, z, 0.14);
+      const d = decalCyl(R + 0.012, 2.4, 2.4, 0, 0.03); d.position.x = 1.2; if (z < 0) d.rotation.y = Math.PI; g.add(d);
+      const hz = decalCyl(R + 0.012, 1.1, 0.35, 1, -0.37); hz.position.x = L / 2 - 1.5; if (z < 0) { hz.rotation.y = Math.PI; } g.add(hz);
+    }
     // skids
     for (const z of [-0.9, 0.9]) g.add(box(MAT.frame, L - 2, 0.12, 0.18, 0, -R - 0.04, z));
   } else if (T.shape === 'box' || T.shape === 'podrack') {
     const L = T.length, H = T.height, Wd = T.width;
     if (T.shape === 'box') {
-      g.add(box(body, L, H, Wd, 0, 0, 0));
-      for (let x = -L / 2 + 0.3; x < L / 2; x += 0.6) g.add(box(body, 0.08, H * 0.92, Wd + 0.04, x, 0, 0)); // corrugation
+      g.add(wbox(body, L, H, Wd, 0, 0, 0));
+      for (let x = -L / 2 + 0.3; x < L / 2; x += 0.3) g.add(box(body, 0.1, H * 0.9, Wd + 0.05, x, 0, 0)); // corrugation
+      for (const sx of [-1, 1]) for (const sy of [-1, 1]) for (const sz of [-1, 1]) g.add(box(MAT.dark, 0.18, 0.16, 0.18, sx * (L / 2 - 0.09), sy * (H / 2 - 0.08), sz * (Wd / 2 - 0.09))); // ISO corner castings
+      for (const z of [-1, 1]) { const d = decal(1.8, 1.8, 0); d.position.set(-L / 4, 0.1, z * (Wd / 2 + 0.035)); if (z < 0) d.rotation.y = Math.PI; g.add(d); }
+      for (const sz of [-0.35, 0.35]) g.add(box(MAT.frame, 0.06, H * 0.85, 0.05, L / 2 + 0.04, 0, sz * Wd)); // door locking bars
     } else {
       g.add(box(MAT.frame, L, 0.15, Wd, 0, -H / 2 + 0.1, 0));
-      for (let i = 0; i < 6; i++) for (let j = 0; j < 2; j++) for (let k = 0; k < 2; k++)
-        g.add(box(body, 0.85, 1.1, 1.0, -L / 2 + 0.55 + i * 1.0, -H / 2 + 0.75 + k * 1.15, (j - 0.5) * 1.15));
+      for (const x of [-L / 2 + 0.05, L / 2 - 0.05]) for (const z of [-Wd / 2 + 0.05, Wd / 2 - 0.05]) g.add(box(MAT.frame, 0.1, H, 0.1, x, 0, z)); // rack posts
+      for (let i = 0; i < 6; i++) for (let j = 0; j < 2; j++) for (let k = 0; k < 2; k++) {
+        g.add(wbox(body, 0.85, 1.1, 1.0, -L / 2 + 0.55 + i * 1.0, -H / 2 + 0.75 + k * 1.15, (j - 0.5) * 1.15, 3));
+        g.add(box(SITE.rail, 0.87, 0.05, 1.02, -L / 2 + 0.55 + i * 1.0, -H / 2 + 0.75 + k * 1.15 + 0.3, (j - 0.5) * 1.15)); // tie-down strap
+      }
     }
     // ring-adapter sled
     for (const x of [-L / 2 - 0.6, L / 2 + 0.6]) { const ring = cylX(MAT.frame, T.radius, 0.3, 32, true); ring.position.x = x; g.add(ring); }
@@ -586,11 +791,38 @@ function cargoMesh(type: string): THREE.Object3D {
     g.add(box(MAT.frame, LV.pinPitch + 0.6, T.radius - H / 2, 0.35, 0, (T.radius + H / 2) / 2, 0));
     spinePad(g, T.radius);
   } else {
-    g.add(box(body, T.length, T.height, T.width, 0, 0, 0));
+    g.add(wbox(body, T.length, T.height, T.width, 0, 0, 0, 2));
     g.add(box(MAT.frame, 0.2, 0.2, 0.2, 0, T.height / 2 + 0.1, 0));
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) g.add(box(MAT.dark, 0.12, T.height * 0.96, 0.12, sx * (T.length / 2 - 0.04), 0, sz * (T.width / 2 - 0.04)));
+    for (const z of [-1, 1]) { const d = decal(0.8, 0.8, 0); d.position.set(0, 0, z * (T.width / 2 + 0.005)); if (z < 0) d.rotation.y = Math.PI; g.add(d); }
   }
-  g.traverse((o) => { if ((o as THREE.Mesh).isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+  bakeInPlace(g);
+  // soft contact shadow under the skids while parked (hidden while carried)
+  const bb = new THREE.Box3().setFromObject(g), sz = bb.getSize(new THREE.Vector3());
+  const ao = contactAO(sz.x, sz.z, bb.min.y + 0.02); ao.name = 'ao'; g.add(ao);
   return g;
+}
+
+/** Dock pad top: sintered-regolith concrete with a yellow alignment ring, approach chevrons and the PWR DOCK marking. */
+function dockPadMap(): THREE.CanvasTexture | null {
+  const t = canvasTex(1024, 1024, (g, rnd) => {
+    g.fillStyle = '#9a968f'; g.fillRect(0, 0, 1024, 1024);
+    for (let i = 0; i < 9000; i++) { const v = 120 + rnd() * 70 | 0; g.fillStyle = `rgba(${v},${v - 3},${v - 8},0.35)`; g.fillRect(rnd() * 1024, rnd() * 1024, 1 + rnd() * 4, 1 + rnd() * 4); }
+    // tyre scuffs along the approach (u = along the heading after the slab's rotation)
+    for (let i = 0; i < 60; i++) { g.fillStyle = `rgba(60,58,54,${0.05 + rnd() * 0.08})`; g.fillRect(0, 512 + (rnd() < 0.5 ? -1 : 1) * (230 + rnd() * 30), 1024, 6 + rnd() * 18); }
+    g.strokeStyle = 'rgba(80,78,74,0.35)'; g.lineWidth = 2;                      // slab joints
+    for (let p = 128; p < 1024; p += 128) { g.beginPath(); g.moveTo(p, 0); g.lineTo(p, 1024); g.stroke(); g.beginPath(); g.moveTo(0, p); g.lineTo(1024, p); g.stroke(); }
+    g.strokeStyle = '#d9ad12'; g.lineWidth = 18; g.beginPath(); g.arc(512, 512, 470, 0, Math.PI * 2); g.stroke();
+    g.lineWidth = 8; g.beginPath(); g.arc(512, 512, 150, 0, Math.PI * 2); g.stroke();
+    g.fillStyle = '#d9ad12';
+    for (let k = 0; k < 4; k++) { const x = 120 + k * 70; g.beginPath(); g.moveTo(x, 470); g.lineTo(x + 40, 512); g.lineTo(x, 554); g.lineTo(x + 20, 554); g.lineTo(x + 60, 512); g.lineTo(x + 20, 470); g.fill(); }
+    g.fillStyle = 'rgba(240,240,236,0.92)'; g.font = 'bold 72px Arial, sans-serif'; g.textAlign = 'center';
+    g.save(); g.translate(512, 800); g.fillText('PWR DOCK 1', 0, 0); g.restore();
+    for (let i = 0; i < 20000; i++) { g.fillStyle = `rgba(120,115,108,${rnd() * 0.25})`; g.fillRect(rnd() * 1024, rnd() * 1024, 2, 2); } // dust over the paint
+  }, true);
+  // the cylinder cap maps u mirrored: flip so the marking reads right way round from above
+  if (t) { t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; t.repeat.set(-1, 1); t.offset.set(1, 0); }
+  return t;
 }
 
 const PORT_COLORS = [0x555555, 0xffc400, 0xff7a00, 0x2f7dff, 0x2fd4ff, 0x3ddc84];
@@ -611,20 +843,58 @@ export class SiteModels {
     const hab = new THREE.Group();
     const hy = heightAt(s.hab.x, s.hab.z);
     hab.position.set(s.hab.x, hy, s.hab.z); hab.rotation.y = s.heading;
-    hab.add(box(MAT.hab, WP.habDepth, WP.habHeight, WP.habWidth, 0, WP.habHeight / 2, 0));
-    hab.add(box(MAT.white, WP.habDepth * 0.9, 0.6, WP.habWidth * 0.9, 0, WP.habHeight + 0.3, 0));
-    for (let i = -2; i <= 2; i++) hab.add(box(MAT.panel, 0.1, 2.6, 3.6, WP.habDepth / 2 + 0.05, WP.habHeight * 0.65, i * 5));
-    for (let i = -2; i <= 2; i++) hab.add(box(MAT.window, 0.12, 0.5, 2.2, -WP.habDepth / 2 - 0.05, WP.habHeight * 0.55, i * 5)); // lit portholes on the back face
+    const HD = WP.habDepth, HH = WP.habHeight, HW = WP.habWidth;
+    // quilted MLI-clad shell on a darker plinth, roof parapet, corner posts
+    hab.add(wbox(SITE.mli, HD, HH - 0.6, HW, 0, 0.6 + (HH - 0.6) / 2, 0));
+    hab.add(wbox(SITE.hull, HD + 0.3, 0.6, HW + 0.3, 0, 0.3, 0));
+    hab.add(wbox(SITE.hull, HD + 0.2, 0.35, HW + 0.2, 0, HH + 0.175, 0));
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) hab.add(wbox(SITE.hull, 0.5, HH + 0.2, 0.5, sx * (HD / 2 + 0.05), (HH + 0.2) / 2, sz * (HW / 2 + 0.05)));
+    // front face (+x, toward the ports): solar facade panels in frames, airlock hatch, stencil, handrails
+    for (let i = -2; i <= 2; i++) {
+      if (i === 0) continue;
+      hab.add(box(MAT.frame, 0.12, 2.9, 3.9, HD / 2 + 0.06, HH * 0.65, i * 5));
+      const pnl = new THREE.Mesh(scaleUV(new THREE.PlaneGeometry(3.6, 2.6), 3.6 / 0.6, 2.6 / 0.6), SITE.cells); pnl.rotation.y = Math.PI / 2; pnl.position.set(HD / 2 + 0.125, HH * 0.65, i * 5); hab.add(pnl);
+    }
+    hab.add(box(MAT.frame, 0.5, 3.4, 2.6, HD / 2 + 0.25, 1.9, 0), box(MAT.dark, 0.1, 2.8, 2.0, HD / 2 + 0.52, 1.9, 0));
+    for (const z of [-1.35, 1.35]) handrail(hab, HD / 2 + 0.5, 0.9, z, HD / 2 + 0.5, 3.2, z, 0, Math.sign(z), 0.1);
+    { const d = decal(3.2, 3.2, 0); d.rotation.y = Math.PI / 2; d.position.set(HD / 2 + 0.02, HH * 0.25 + 0.6, -7.5); hab.add(d); }
+    { const d = decal(2.6, 0.5, 1); d.rotation.y = Math.PI / 2; d.position.set(HD / 2 + 0.53, 3.75, 0); hab.add(d); }
+    // side faces: handrail runs and service panels; back face: lit portholes
+    for (const sz of [-1, 1]) {
+      handrail(hab, -HD / 2 + 1.5, 2.2, sz * (HW / 2), HD / 2 - 1.5, 2.2, sz * (HW / 2), 0, sz, 0.12);
+      for (const x of [-4, 4]) hab.add(wbox(SITE.hull, 2.2, 1.6, 0.12, x, 1.6, sz * (HW / 2 + 0.06), 3));
+      const d = decal(3.0, 3.0, 0); d.position.set(0, HH * 0.6, sz * (HW / 2 + 0.02)); if (sz < 0) d.rotation.y = Math.PI; hab.add(d);
+    }
+    for (let i = -2; i <= 2; i++) {
+      hab.add(box(MAT.frame, 0.16, 0.8, 2.5, -HD / 2 - 0.06, HH * 0.55, i * 5));
+      hab.add(box(MAT.window, 0.12, 0.5, 2.2, -HD / 2 - 0.1, HH * 0.55, i * 5)); // lit portholes on the back face
+    }
+    // roof: radiator panels on stand-offs, ECLSS boxes, comms mast and dish, beacon
+    for (let k = 0; k < 4; k++) {
+      const x = -HD / 2 + 2.5 + k * 3.6;
+      hab.add(box(SITE.radiator, 3.0, 0.08, HW * 0.7, x, HH + 1.25, 0));
+      for (const z of [-HW * 0.3, 0, HW * 0.3]) hab.add(box(MAT.frame, 0.12, 0.9, 0.12, x, HH + 0.75, z));
+    }
+    hab.add(wbox(SITE.hull, 2.6, 1.4, 3.2, -HD / 2 + 2.0, HH + 1.05, HW / 2 - 2.6, 3), wbox(SITE.hull, 2.0, 1.0, 2.0, HD / 2 - 2.0, HH + 0.85, -HW / 2 + 2.2, 3));
+    hab.add(box(MAT.frame, 0.2, 3.4, 0.2, HD / 2 - 2.0, HH + 2.05, HW / 2 - 2.0));
+    { const dish = new THREE.Mesh(new THREE.SphereGeometry(0.9, 20, 8, 0, Math.PI * 2, 0, 0.9), MAT.white); dish.position.set(HD / 2 - 2.0, HH + 3.8, HW / 2 - 2.0); dish.rotation.x = -1.1; hab.add(dish); }
+    { const b = new THREE.Mesh(new THREE.SphereGeometry(0.14, 10, 8), MAT.beacon); b.position.set(HD / 2 - 2.0, HH + 3.25, HW / 2 - 2.0); hab.add(b); }
+    hab.add(contactAO(HD + 0.3, HW + 0.3, 0.03));
     this.root.add(bakeInPlace(hab));
     // ports: collar ring at the port centre, vestibule tube back to the face
     const P = sc.ports;
     const yaw = Math.atan2(-P.az, P.ax);
-    const vestG = new THREE.CylinderGeometry(1.75, 1.75, PT.vestibuleLen, 28, 1, false); vestG.rotateZ(Math.PI / 2);
+    // vestibule: quilted MLI tube with two frame rings and a hatch flange, one merged geometry per material
+    const vestG = scaleUV(new THREE.CylinderGeometry(1.75, 1.75, PT.vestibuleLen, 36, 1, false), (2 * Math.PI * 1.75) / 1.5, PT.vestibuleLen / 1.5); vestG.rotateZ(Math.PI / 2);
+    const ribG = mergeGeometries([0.15, PT.vestibuleLen - 0.15, PT.vestibuleLen + 0.02].map((x, k) => {
+      const q = new THREE.CylinderGeometry(k === 2 ? 1.95 : 1.82, k === 2 ? 1.95 : 1.82, k === 2 ? 0.12 : 0.18, 36, 1, true); q.rotateZ(Math.PI / 2); q.translate(x, 0, 0); return q;
+    }))!;
     const ringG = new THREE.TorusGeometry(1.65, 0.16, 10, 36); ringG.rotateY(Math.PI / 2);
     for (let k = 0; k < P.x.length; k++) {
       const g = new THREE.Group();
       g.position.set(P.x[k]!, P.y, P.z[k]!); g.rotation.y = yaw;
-      const v = new THREE.Mesh(vestG, MAT.hab); v.position.x = PT.vestibuleLen / 2; v.castShadow = true; v.receiveShadow = true; g.add(v);
+      const v = new THREE.Mesh(vestG, SITE.mli); v.position.x = PT.vestibuleLen / 2; v.castShadow = true; v.receiveShadow = true; g.add(v);
+      const rb = new THREE.Mesh(ribG, MAT.frame); rb.castShadow = true; rb.receiveShadow = true; g.add(rb);
       const m = std(PORT_COLORS[0]!, 0.4, 0.3, { emissive: PORT_COLORS[0]!, emissiveIntensity: 3.5 });
       const ring = new THREE.Mesh(ringG, m); g.add(ring);
       this.portRings.push(ring); this.portMats.push(m); this.lastState.push(-1);
@@ -633,12 +903,17 @@ export class SiteModels {
     // power dock: pad slab, coupler post, two sun-tracking array masts
     const dz = s.flat.find((f) => f.id === 'dock');
     const dy = heightAt(s.dock.x, s.dock.z);
-    const slab = new THREE.Mesh(new THREE.CylinderGeometry(dz ? Math.min(dz.r * 0.6, 9) : 7, dz ? Math.min(dz.r * 0.6, 9) + 0.3 : 7.3, 0.12, 40), std(0x9d9a94, 0.9));
-    slab.position.set(s.dock.x, dy + 0.02, s.dock.z); slab.receiveShadow = true; this.root.add(slab);
+    const slabR = dz ? Math.min(dz.r * 0.6, 9) : 7;
+    const slabSide = std(0x8f8c86, 0.92, 0.0);
+    const slabTop = std(0xffffff, 0.9, 0.0, { map: dockPadMap(), roughnessMap: rough ?? null });
+    const slab = new THREE.Mesh(new THREE.CylinderGeometry(slabR, slabR + 0.3, 0.12, 64), [slabSide, slabTop, slabSide]);
+    slab.position.set(s.dock.x, dy + 0.02, s.dock.z); slab.rotation.y = s.heading; slab.receiveShadow = true; this.root.add(slab);
     // charge coupler: a housing on the pad centre whose plug rises to meet the rover's belly when it docks
     {
       const g = new THREE.Group(); g.position.set(s.dock.x, dy + 0.08, s.dock.z); g.rotation.y = s.heading;
       g.add(box(MAT.frame, 1.4, 0.5, 1.0, 0, 0.25, 0), box(MAT.dark, 1.0, 0.04, 0.6, 0, 0.51, 0));
+      for (const z of [-1, 1]) { const hz = decal(1.3, 0.22, 1); hz.position.set(0, 0.36, z * 0.505); if (z < 0) hz.rotation.y = Math.PI; g.add(hz); }
+      g.add(box(MAT.frame, 0.08, 0.6, 0.08, 0.62, 0.3, 0.44)); // LED post
       const plug = new THREE.Group();
       plug.add(cylY(MAT.frame, 0.16, 1.2, 0, 0.6, 0), cylY(MAT.gold, 0.22, 0.12, 0, 1.24, 0));
       g.add(plug); this.plug = plug;
@@ -650,11 +925,17 @@ export class SiteModels {
       const g = new THREE.Group();
       const my = heightAt(m.x, m.z);
       g.position.set(m.x, my, m.z);
-      g.add(box(MAT.frame, 0.4, 7, 0.4, 0, 3.5, 0));
+      // lattice mast on a footing, gimbal head; the wing: cell blanket on a white backsheet, frame, back trusses
+      g.add(wbox(SITE.truss, 0.45, 7, 0.45, 0, 3.5, 0, 0.45), box(MAT.frame, 0.06, 7, 0.06, 0, 3.5, 0));
+      g.add(box(MAT.dark, 1.1, 0.4, 1.1, 0, 0.2, 0), cylY(MAT.frame, 0.32, 0.5, 0, 7.0, 0), contactAO(1.4, 1.4, 0.03));
       const arr = new THREE.Group(); arr.position.y = 7.2;
-      arr.add(box(MAT.panel, 0.08, 5.5, 9, 0, 0, 0));
-      arr.add(box(MAT.frame, 0.12, 5.7, 0.12, -0.08, 0, 0));
-      g.add(arr); this.arrays.push(arr);
+      const blanket = new THREE.Mesh(scaleUV(new THREE.PlaneGeometry(9, 5.5), 9 / 0.6, 5.5 / 0.6), SITE.cells); blanket.rotation.y = Math.PI / 2; blanket.position.x = 0.041; arr.add(blanket);
+      arr.add(box(SITE.backsheet, 0.08, 5.5, 9, 0, 0, 0));
+      for (const zz of [-4.55, 4.55]) arr.add(box(MAT.frame, 0.12, 5.7, 0.1, 0, 0, zz));
+      for (const yy of [-2.8, 2.8]) arr.add(box(MAT.frame, 0.12, 0.1, 9.2, 0, yy, 0));
+      arr.add(box(MAT.frame, 0.12, 5.7, 0.14, -0.1, 0, 0), box(MAT.frame, 0.1, 0.12, 9, -0.12, 0, 0));
+      for (const zz of [-3, 3]) { const st = box(MAT.frame, 1, 0.08, 0.08); beam(st, -0.12, 0, 0, -0.1, 2.6, zz); arr.add(st); const sb = box(MAT.frame, 1, 0.08, 0.08); beam(sb, -0.12, 0, 0, -0.1, -2.6, zz); arr.add(sb); }
+      bakeInPlace(g); g.add(bakeInPlace(arr)); this.arrays.push(arr);
       this.root.add(g);
     }
     // battery vault beside the dock: the night bank lives inside a regolith-bermed shelter (thermal mass + dust and
@@ -663,16 +944,19 @@ export class SiteModels {
     {
       const [vx, vz] = at(s.dock, 6, 20), vy = heightAt(vx, vz);
       const v = new THREE.Group(); v.position.set(vx, vy, vz); v.rotation.y = Math.atan2(-s.t.z, s.t.x);
-      const berm = new THREE.Mesh(new THREE.CylinderGeometry(3.2, 5.2, 2.2, 28, 1), std(0x8c877e, 0.97, 0));
+      const berm = new THREE.Mesh(lumpy(new THREE.CylinderGeometry(3.2, 5.2, 2.2, 40, 4), 0.12, 2.2), SITE.regolith);
       berm.scale.set(1.5, 1, 1); berm.position.y = 1.0; berm.castShadow = true; berm.receiveShadow = true; v.add(berm);
-      v.add(box(MAT.white, 5.0, 1.0, 3.4, 0, 2.4, 0));                     // vault lid
-      for (let k = -4; k <= 4; k++) v.add(box(MAT.frame, 0.06, 0.55, 3.0, k * 0.5, 3.2, 0)); // radiator fins
+      v.add(wbox(SITE.hull, 5.0, 1.0, 3.4, 0, 2.4, 0, 3));                // vault lid
+      for (let k = -4; k <= 4; k++) v.add(box(SITE.radiator, 0.05, 0.55, 3.0, k * 0.5, 3.2, 0)); // radiator fins
+      v.add(box(MAT.frame, 4.6, 0.08, 0.1, 0, 3.0, -1.45), box(MAT.frame, 4.6, 0.08, 0.1, 0, 3.0, 1.45));
       v.add(box(MAT.dark, 1.2, 1.6, 0.2, 2.6, 1.2, 1.9));                   // service hatch
+      { const hz = decal(1.2, 0.25, 1); hz.position.set(2.6, 2.1, 2.01); v.add(hz); }
+      handrail(v, 1.9, 0.6, 2.0, 1.9, 1.8, 2.0, 0, 1, 0.1);
       const led = new THREE.Mesh(new THREE.SphereGeometry(0.08, 8, 6), new THREE.MeshBasicMaterial({ color: new THREE.Color(0.4, 4, 0.8) }));
       led.position.set(2.6, 2.2, 2.02); v.add(led);
       this.root.add(bakeInPlace(v));
       for (const m of [...s.dockMasts, s.dock]) {                          // cable trenches (raised regolith strips)
-        const tr = box(std(0x7d786f, 0.98, 0), 1, 0.08, 0.5); beam(tr, vx, heightAt(vx, vz) + 0.04, vz, m.x, heightAt(m.x, m.z) + 0.04, m.z); this.root.add(tr);
+        const tr = box(SITE.regolith, 1, 0.08, 0.5); beam(tr, vx, heightAt(vx, vz) + 0.04, vz, m.x, heightAt(m.x, m.z) + 0.04, m.z); this.root.add(tr);
       }
     }
     // container drop-off next to the dock: a painted set-down box with corner reflector posts
@@ -691,14 +975,27 @@ export class SiteModels {
     // comms relay mast with a dish toward Earth
     const ry = heightAt(s.relay.x, s.relay.z);
     const relay = new THREE.Group(); relay.position.set(s.relay.x, ry, s.relay.z);
-    relay.add(box(MAT.frame, 0.5, 14, 0.5, 0, 7, 0));
-    const rd = new THREE.Mesh(new THREE.SphereGeometry(1.4, 20, 8, 0, Math.PI * 2, 0, 0.9), MAT.white);
-    rd.position.y = 14.4; rd.rotation.x = -1.35; rd.castShadow = true; relay.add(rd);
-    this.root.add(relay);
+    relay.add(wbox(SITE.truss, 0.6, 14, 0.6, 0, 7, 0, 0.6), box(MAT.dark, 1.4, 0.4, 1.4, 0, 0.2, 0));
+    relay.add(wbox(SITE.hull, 1.0, 0.9, 0.8, 0.85, 0.85, 0, 2), box(SITE.radiator, 0.04, 0.8, 0.7, 1.37, 0.85, 0)); // electronics box
+    relay.add(contactAO(2.4, 1.8, 0.03, 0.3, 0));
+    {
+      // dish toward Earth: reflector, back ribs, feed on a tripod, small solar wing, beacon
+      const head = new THREE.Group(); head.position.y = 14.4; head.rotation.x = -1.35;
+      const rd = new THREE.Mesh(new THREE.SphereGeometry(1.4, 32, 10, 0, Math.PI * 2, 0, 0.9), MAT.white); head.add(rd);
+      const yRim = 1.4 * Math.cos(0.9), rRim = 1.4 * Math.sin(0.9), focus = yRim + 0.75;
+      for (let k = 0; k < 3; k++) { const a = (k / 3) * Math.PI * 2, st = box(MAT.frame, 1, 0.04, 0.04); beam(st, Math.cos(a) * rRim * 0.95, yRim, Math.sin(a) * rRim * 0.95, 0, focus, 0); head.add(st); }
+      head.add(cylY(MAT.dark, 0.1, 0.25, 0, focus, 0));
+      for (let k = 0; k < 6; k++) { const a = (k / 6) * Math.PI * 2, rb = box(MAT.frame, 1, 0.06, 0.05); beam(rb, 0, 1.4 - 0.05, 0, Math.cos(a) * rRim * 0.98, yRim - 0.05, Math.sin(a) * rRim * 0.98); head.add(rb); }
+      head.updateMatrix(); for (const c of [...head.children]) { c.applyMatrix4(head.matrix); relay.add(c); }
+      const wing = new THREE.Mesh(scaleUV(new THREE.PlaneGeometry(2.4, 1.2), 2.4 / 0.6, 1.2 / 0.6), SITE.cells); wing.position.set(0, 10.5, 0.35); relay.add(wing);
+      relay.add(box(SITE.backsheet, 2.4, 1.2, 0.04, 0, 10.5, 0.31), box(MAT.frame, 0.08, 0.08, 0.3, 0, 10.5, 0.15));
+      const b = new THREE.Mesh(new THREE.SphereGeometry(0.12, 10, 8), MAT.beacon); b.position.y = 14.15; relay.add(b);
+    }
+    this.root.add(bakeInPlace(relay));
     // ejecta berm around the pad: bulldozed regolith mounds, ~3 m high, outside the graded pad, open toward the haul road
     {
       const pz = s.flat.find((f) => f.id === 'pad'), R = (pz?.r ?? 70) + 8, road = Math.atan2(s.t.z, s.t.x);
-      const g = new THREE.Group(), mound = new THREE.SphereGeometry(1, 14, 7, 0, Math.PI * 2, 0, Math.PI / 2), soil = std(0x6e6a63, 0.97, 0);
+      const g = new THREE.Group(), mound = lumpy(new THREE.SphereGeometry(1, 20, 9, 0, Math.PI * 2, 0, Math.PI / 2), 0.09, 3.0), soil = SITE.regolith;
       const n = Math.round((2 * Math.PI * R) / 5);
       for (let i = 0; i < n; i++) {
         const a = (i / n) * Math.PI * 2, da = Math.atan2(Math.sin(a - road), Math.cos(a - road));
@@ -709,17 +1006,39 @@ export class SiteModels {
       }
       this.root.add(bakeInPlace(g));
     }
-    // lander on the pad
+    // lander on the pad: foil-wrapped octagonal descent stage, white crew/cargo deck, four cantilevered legs with
+    // secondary struts and pads, descent engine bell, RCS quads, tanks peeking from the bays, ladder, nav lights
     const py = heightAt(s.lander.x, s.lander.z);
     const lander = new THREE.Group(); lander.position.set(s.lander.x, py, s.lander.z);
-    const body = new THREE.Mesh(new THREE.CylinderGeometry(3.2, 3.6, 5, 8), MAT.gold); body.position.y = 4.5; body.castShadow = true; lander.add(body);
-    const top = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 3.2, 2.2, 8), MAT.white); top.position.y = 8.1; top.castShadow = true; lander.add(top);
+    const ds = new THREE.Mesh(scaleUV(new THREE.CylinderGeometry(3.2, 3.6, 5, 8), 8, 2.5), MAT.gold); ds.position.y = 4.5; lander.add(ds);
+    for (let k = 0; k < 8; k++) { const a = (k / 8) * Math.PI * 2, e = box(MAT.frame, 0.14, 5.1, 0.14, Math.cos(a) * 3.42, 4.5, Math.sin(a) * 3.42); lander.add(e); } // octagon edge frames
+    lander.add(cylY(MAT.frame, 3.65, 0.18, 0, 2.05, 0), cylY(MAT.frame, 3.25, 0.18, 0, 6.95, 0));
+    const top = new THREE.Mesh(scaleUV(new THREE.CylinderGeometry(2.2, 3.2, 2.2, 8), 4, 1), SITE.hull); top.position.y = 8.1; lander.add(top);
+    lander.add(cylY(MAT.frame, 1.0, 0.5, 0, 9.45, 0), cylY(MAT.dark, 0.75, 0.08, 0, 9.72, 0)); // docking hatch
+    const bell = new THREE.Mesh(new THREE.LatheGeometry([new THREE.Vector2(0.45, 2.0), new THREE.Vector2(0.55, 1.7), new THREE.Vector2(0.85, 1.3), new THREE.Vector2(1.25, 0.85), new THREE.Vector2(1.3, 0.8)], 32), SITE.nozzle);
+    lander.add(bell);
     for (let k = 0; k < 4; k++) {
-      const a = (k * Math.PI) / 2 + Math.PI / 4, lg = box(MAT.frame, 1, 0.25, 0.25);
-      beam(lg, Math.cos(a) * 2.8, 3.5, Math.sin(a) * 2.8, Math.cos(a) * 6, 0.2, Math.sin(a) * 6); lander.add(lg);
-      const foot = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.8, 0.2, 12), MAT.frame); foot.position.set(Math.cos(a) * 6, 0.1, Math.sin(a) * 6); lander.add(foot);
+      const a = (k * Math.PI) / 2 + Math.PI / 4, ca = Math.cos(a), sa = Math.sin(a);
+      const lg = box(MAT.frame, 1, 0.28, 0.28); beam(lg, ca * 3.3, 4.2, sa * 3.3, ca * 6, 0.35, sa * 6); lander.add(lg);
+      for (const off of [-0.7, 0.7]) { const ss = box(MAT.frame, 1, 0.12, 0.12); beam(ss, ca * 3.5 - sa * off * 1.6, 2.2, sa * 3.5 + ca * off * 1.6, ca * 5.2, 1.4, sa * 5.2); lander.add(ss); }
+      lander.add(cylY(SITE.nozzle, 0.12, 1.2, ca * 5.6, 0.95, sa * 5.6)); // shock strut
+      const foot = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.85, 0.22, 16), MAT.frame); foot.position.set(ca * 6, 0.11, sa * 6); lander.add(foot);
+      lander.add(contactAO(1.9, 1.9, 0.025, ca * 6, sa * 6));
+      // RCS quad on the upper deck rim, between legs
+      const b = (k * Math.PI) / 2;
+      const rq = new THREE.Group(); rq.position.set(Math.cos(b) * 2.9, 7.4, Math.sin(b) * 2.9); rq.rotation.y = -b;
+      rq.add(box(MAT.dark, 0.35, 0.35, 0.35, 0, 0, 0));
+      for (const [dx, dy, dz] of [[0.25, 0, 0], [0, 0.25, 0], [0, -0.25, 0], [0, 0, 0.25], [0, 0, -0.25]] as const) rq.add(box(SITE.nozzle, 0.12 + Math.abs(dx) * 0.2, 0.12 + Math.abs(dy) * 0.2, 0.12 + Math.abs(dz) * 0.2, dx, dy, dz));
+      rq.updateMatrix(); for (const c of [...rq.children]) { c.applyMatrix4(rq.matrix); lander.add(c); }
+    }
+    // ladder down the +x leg
+    { const a = Math.PI / 4, ca = Math.cos(a), sa = Math.sin(a);
+      for (const off of [-0.35, 0.35]) { const r = box(MAT.frame, 1, 0.06, 0.06); beam(r, ca * 3.75 - sa * off, 6.9, sa * 3.75 + ca * off, ca * 5.6 - sa * off, 0.5, sa * 5.6 + ca * off); lander.add(r); }
+      for (let k = 1; k < 12; k++) { const t = k / 12, x = ca * (3.75 + 1.85 * t), z = sa * (3.75 + 1.85 * t), y = 6.9 - 6.4 * t; const rg = box(MAT.frame, 1, 0.04, 0.04); beam(rg, x + sa * 0.35, y, z - ca * 0.35, x - sa * 0.35, y, z + ca * 0.35); lander.add(rg); }
     }
     for (let k = 0; k < 4; k++) { const a = (k * Math.PI) / 2; const nl = new THREE.Mesh(new THREE.SphereGeometry(0.12, 10, 8), MAT.beacon); nl.position.set(Math.cos(a) * 2.3, 9.3, Math.sin(a) * 2.3); lander.add(nl); }
+    lander.add(contactAO(4.5, 4.5, 0.03));
+    lander.traverse((o) => { o.castShadow = true; o.receiveShadow = true; });
     this.root.add(bakeInPlace(lander));
   }
 

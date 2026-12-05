@@ -47,7 +47,7 @@ export const TIERS: readonly Tier[] = [
   { name: 'ultra', grid: 64, rangeK: 5.5, shadow: 4096, shadowReach: 60, terrainCasts: true, rockRadius: 400, rockMax: 20000, detail: true, horizon: 2048, msaa: true,
     post: true, samples: 4, ao: 1, bloom: true, dust: 6000, tracks: 2048, farShadow: 2048, pebbles: 10000, holdFps: 45 },
   { name: 'max', grid: 96, rangeK: 6, shadow: 4096, shadowReach: 45, terrainCasts: true, rockRadius: 600, rockMax: 40000, detail: true, horizon: 2048, msaa: true,
-    post: true, samples: 4, ao: 2, bloom: true, dust: 12000, tracks: 2048, farShadow: 4096, pebbles: 20000, holdFps: 40 },
+    post: true, samples: 4, ao: 2, bloom: true, dust: 12000, tracks: 4096, farShadow: 4096, pebbles: 20000, holdFps: 40 },
 ];
 export const tierIndex = (name: string): number => Math.max(0, TIERS.findIndex((t) => t.name === name));
 

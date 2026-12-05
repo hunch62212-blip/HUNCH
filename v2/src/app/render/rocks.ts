@@ -1,41 +1,105 @@
-// Rocks: the physics rock field drawn as instanced meshes of eight procedural shapes (fractured angular blocks, slabs,
-// rounded breccia, shards), each with a detailed near mesh and a light far mesh, per-instance tint and partial burial.
+// Rocks: the physics rock field drawn as instanced meshes of twelve procedural shapes (fractured angular blocks, slabs,
+// breccia, shards, gardened rounded boulders, joint-bounded blocks), each with a detailed near mesh and a light far
+// mesh, per-instance albedo class and partial burial. Shading follows the terrain: no specular lobe (dusty rock),
+// lunar-Lambert photometry for the direct lights, and a dust-coated, occluded base where the rock meets the soil.
 // Plus a pebble scatter close to the camera that exists only for the eye (no physics): it gives the foreground the
 // grain and scale that the reference shots have. Instances are rewritten only when the focus moves a few metres.
 import * as THREE from 'three';
 import type { TerrainData } from '../worker/protocol.ts';
+import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { textures, whenReady } from './textures.ts';
 
-const VARIANTS = 8;
+const VARIANTS = 12;
 const NEAR = 45; // m: detailed mesh inside this radius
 
 function rng(seed: number): () => number { let s = seed >>> 0 || 1; return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296); }
 
-/** One rock shape: icosphere, low-frequency lumps, then planar fracture cuts (projected onto the cut plane). */
+type Kind = 'angular' | 'slab' | 'breccia' | 'shard' | 'rounded' | 'blocky';
+const kindOf = (v: number): Kind => (v < 3 ? 'angular' : v < 5 ? 'slab' : v < 7 ? 'breccia' : v === 7 ? 'shard' : v < 10 ? 'rounded' : 'blocky');
+/** smooth-shaded kinds (the rest are faceted fracture faces) */
+const isSmooth = (v: number): boolean => { const k = kindOf(v); return k === 'breccia' || k === 'rounded'; };
+
+/**
+ * One rock shape: icosphere, low-frequency lumps, then planar fracture cuts (projected onto the cut plane). Smooth
+ * kinds get welded vertices so their normals are continuous. `aH` is each vertex's height within the rock (0 at the
+ * bottom, 1 at the top), which the material uses for the dusty, occluded base.
+ */
 function rockGeometry(v: number, detail: number): THREE.BufferGeometry {
   const r = rng(9001 + v * 7919);
-  const g = new THREE.IcosahedronGeometry(1, detail);
+  let g: THREE.BufferGeometry = new THREE.IcosahedronGeometry(1, detail);
   const p = g.getAttribute('position') as THREE.BufferAttribute;
-  const kind = v < 3 ? 'angular' : v < 5 ? 'slab' : v < 7 ? 'breccia' : 'shard';
+  const kind = kindOf(v);
   const cuts: { n: THREE.Vector3; d: number }[] = [];
-  const nCuts = kind === 'angular' ? 5 + (v % 3) : kind === 'slab' ? 3 : kind === 'shard' ? 4 : 2;
-  for (let i = 0; i < nCuts; i++) {
-    const n = new THREE.Vector3(r() - 0.5, (r() - 0.5) * 1.2, r() - 0.5).normalize();
-    cuts.push({ n, d: 0.55 + r() * 0.3 });
+  if (kind === 'blocky') {
+    // joint-bounded block: three near-orthogonal joint sets, both faces of each
+    const e = new THREE.Euler(r() * 0.5, r() * 6, r() * 0.5), m = new THREE.Matrix4().makeRotationFromEuler(e);
+    for (const ax of [[1, 0, 0], [0, 1, 0], [0, 0, 1]] as const) for (const sgn of [1, -1]) {
+      const n = new THREE.Vector3(ax[0] * sgn + (r() - 0.5) * 0.25, ax[1] * sgn + (r() - 0.5) * 0.25, ax[2] * sgn + (r() - 0.5) * 0.25).normalize().applyMatrix4(m);
+      cuts.push({ n, d: 0.5 + r() * 0.25 });
+    }
+  } else {
+    const nCuts = kind === 'angular' ? 5 + (v % 3) : kind === 'slab' ? 3 : kind === 'shard' ? 4 : kind === 'rounded' ? 3 : 2;
+    for (let i = 0; i < nCuts; i++) {
+      const n = new THREE.Vector3(r() - 0.5, (r() - 0.5) * 1.2, r() - 0.5).normalize();
+      cuts.push({ n, d: (kind === 'rounded' ? 0.72 : 0.55) + r() * 0.3 });
+    }
   }
-  const sx = kind === 'slab' ? 1.3 : kind === 'shard' ? 0.7 : 1 + r() * 0.2, sy = kind === 'slab' ? 0.38 : kind === 'shard' ? 1.5 : 0.7 + r() * 0.2, sz = kind === 'slab' ? 1.1 : 0.85 + r() * 0.3;
-  const ph = [r() * 6, r() * 6, r() * 6];
+  const sx = kind === 'slab' ? 1.3 : kind === 'shard' ? 0.7 : 1 + r() * 0.2;
+  const sy = kind === 'slab' ? 0.38 : kind === 'shard' ? 1.5 : kind === 'rounded' ? 0.62 + r() * 0.15 : 0.7 + r() * 0.2;
+  const sz = kind === 'slab' ? 1.1 : 0.85 + r() * 0.3;
+  const ph = [r() * 6, r() * 6, r() * 6, r() * 6];
+  const lump = kind === 'breccia' ? 0.22 : kind === 'rounded' ? 0.18 : kind === 'blocky' ? 0.05 : 0.1;
+  const fine = detail >= 3 ? 1 : 0; // pits and knobs only on the near mesh
   const q = new THREE.Vector3();
   for (let i = 0; i < p.count; i++) {
     q.set(p.getX(i), p.getY(i), p.getZ(i));
-    const lump = kind === 'breccia' ? 0.22 : 0.1;
-    const k = 1 + lump * Math.sin(3.1 * q.x + ph[0]! + 1.7 * q.y) + lump * 0.7 * Math.sin(2.3 * q.z - 2.9 * q.y + ph[1]!) + 0.05 * Math.sin(7.3 * q.x + 6.1 * q.z + ph[2]!);
+    const k = 1 + lump * Math.sin(3.1 * q.x + ph[0]! + 1.7 * q.y) + lump * 0.7 * Math.sin(2.3 * q.z - 2.9 * q.y + ph[1]!) + 0.05 * Math.sin(7.3 * q.x + 6.1 * q.z + ph[2]!)
+      + fine * (isSmooth(v) ? 0.045 : 0.025) * Math.sin(13.7 * q.x + ph[3]!) * Math.sin(11.9 * q.z - 9.3 * q.y)
+      + fine * (isSmooth(v) ? 0.02 : 0) * Math.sin(23.1 * q.y + 17.3 * q.x - ph[0]!) * Math.sin(19.7 * q.z + ph[2]!);
     q.multiplyScalar(k);
     for (const c of cuts) { const e = q.dot(c.n) - c.d; if (e > 0) q.addScaledVector(c.n, -e); }
     p.setXYZ(i, q.x * sx, q.y * sy, q.z * sz);
   }
+  if (isSmooth(v)) { g.deleteAttribute('normal'); g = mergeVertices(g); }
   g.computeVertexNormals();
+  addHeight(g);
   return g;
+}
+
+/** Per-vertex height within the shape, 0 (bottom) .. 1 (top), as attribute aH. */
+function addHeight(g: THREE.BufferGeometry): void {
+  const p = g.getAttribute('position') as THREE.BufferAttribute;
+  let y0 = Infinity, y1 = -Infinity;
+  for (let i = 0; i < p.count; i++) { const y = p.getY(i); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+  const a = new Float32Array(p.count);
+  for (let i = 0; i < p.count; i++) a[i] = (p.getY(i) - y0) / Math.max(1e-6, y1 - y0);
+  g.setAttribute('aH', new THREE.BufferAttribute(a, 1));
+}
+
+/**
+ * Lunar look for MeshStandard rocks: specular off (rock under a dust coat has no gloss), the direct diffuse term
+ * uses the terrain's lunar-Lambert law (a weaker limb-flattening, rock is less porous than regolith) so a boulder
+ * and the soil around it respond alike to a grazing sun, and the base darkens where the rock is dusted and occluded
+ * by the soil it sits in.
+ */
+function lunarRock(m: THREE.MeshStandardMaterial): void {
+  m.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader.replace('void main() {', 'attribute float aH;\nvarying float vRockH;\nvoid main() {')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRockH = aH;');
+    const pars = `float rockLunar(vec3 N, vec3 L, vec3 V) {
+  float cosI = max(dot(N, L), 0.0), cosE = max(dot(N, V), 1e-3);
+  float a = degrees(acos(clamp(dot(L, V), -1.0, 1.0)));
+  float LL = 0.6 * clamp(1.0 - 0.019 * a + 2.42e-4 * a * a - 1.46e-6 * a * a * a, 0.0, 1.0);
+  return (2.0 * LL * cosI / (cosI + cosE) + (1.0 - LL) * cosI) * (1.0 + 0.4 * exp(-a / 5.0) + 0.15 * exp(-a / 20.0));
+}
+` + THREE.ShaderChunk.lights_physical_pars_fragment.replace(
+      'reflectedLight.directDiffuse += irradiance * BRDF_Lambert( material.diffuseColor );',
+      'reflectedLight.directDiffuse += directLight.color * rockLunar( geometryNormal, directLight.direction, geometryViewDir ) * BRDF_Lambert( material.diffuseColor );');
+    sh.fragmentShader = sh.fragmentShader.replace('void main() {', 'varying float vRockH;\nvoid main() {')
+      .replace('#include <lights_physical_pars_fragment>', pars)
+      .replace('#include <map_fragment>', '#include <map_fragment>\n  diffuseColor.rgb *= mix(0.5, 1.0, smoothstep(0.04, 0.38, vRockH));')
+      .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n  material.specularColor = vec3(0.0); material.specularF90 = 0.0;');
+  };
 }
 
 /** Speckled basalt and breccia albedo (sRGB), shared by all rocks. */
@@ -74,13 +138,16 @@ export class Rocks {
   constructor(rocks: NonNullable<TerrainData['rocks']>, heightAt: (x: number, z: number) => number, capacity = 40000) {
     this.R = rocks; this.heightAt = heightAt;
     const map = rockTexture();
-    const angular = new THREE.MeshStandardMaterial({ color: 0xffffff, map, roughness: 0.93, metalness: 0, flatShading: true });
-    const smooth = new THREE.MeshStandardMaterial({ color: 0xffffff, map, roughness: 0.96, metalness: 0 });
+    // procedural map mean ~0.27 linear: x 0.75 matches the scan's ~0.2 below
+    const angular = new THREE.MeshStandardMaterial({ color: new THREE.Color(0.75, 0.75, 0.75), map, roughness: 0.93, metalness: 0, flatShading: true });
+    const smooth = new THREE.MeshStandardMaterial({ color: new THREE.Color(0.75, 0.75, 0.75), map, roughness: 0.96, metalness: 0 });
+    lunarRock(angular); lunarRock(smooth);
     // scanned rock surface once it loads: albedo, normal and roughness (sphere UVs, repeated so grains stay small)
     const T = textures();
     if (T) {
       for (const m of [angular, smooth]) {
-        whenReady(T.rockMap, () => { m.map = T.rockMap; m.color.setScalar(0.85); m.needsUpdate = true; });
+        // scan mean ~0.33 linear: x 0.6 gives ~0.2, a little above mature soil (~0.15) as fresher rock is
+        whenReady(T.rockMap, () => { m.map = T.rockMap; m.color.setScalar(0.6); m.needsUpdate = true; });
         whenReady(T.rockN, () => { m.normalMap = T.rockN; m.normalScale.set(1.2, 1.2); m.needsUpdate = true; });
         whenReady(T.rockR, () => { m.roughnessMap = T.rockR; m.roughness = 1; m.needsUpdate = true; });
       }
@@ -88,7 +155,7 @@ export class Rocks {
     }
     const per = Math.ceil(capacity / VARIANTS * 1.6);
     for (let v = 0; v < VARIANTS; v++) {
-      const mat = v < 5 || v === 7 ? angular : smooth;
+      const mat = isSmooth(v) ? smooth : angular;
       const hi = new THREE.InstancedMesh(rockGeometry(v, 3), mat, Math.min(per, 4000));
       const lo = new THREE.InstancedMesh(rockGeometry(v, 1), mat, per);
       for (const im of [hi, lo]) {
@@ -103,6 +170,7 @@ export class Rocks {
     const pp = pg.getAttribute('position') as THREE.BufferAttribute;
     for (let i = 0; i < pp.count; i++) { const x = pp.getX(i), y = pp.getY(i), z = pp.getZ(i); const k = 1 + 0.18 * Math.sin(4.1 * x + 2.3 * z) + 0.12 * Math.sin(3.3 * y - 1.7 * x); pp.setXYZ(i, x * k, y * k * 0.6, z * k); }
     pg.computeVertexNormals();
+    addHeight(pg);
     this.pebbles = new THREE.InstancedMesh(pg, angular, 24000);
     this.pebbles.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(24000 * 3), 3);
     this.pebbles.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -134,7 +202,9 @@ export class Rocks {
     this.m.compose(this.p, this.q, this.s);
     const k = cnt[v]!;
     im.setMatrixAt(k, this.m);
-    const b = 0.78 + 0.4 * h; this.col.setRGB(b, b * (0.98 + 0.03 * sh), b * (0.95 + 0.05 * h));
+    // albedo classes: most rocks are breccia close to the soil, some fresh anorthosite (bright), some basalt (dark)
+    const cls = ((i * 2246822519) >>> 0) / 4294967296;
+    const b = (0.78 + 0.4 * h) * (cls < 0.12 ? 1.35 : cls > 0.85 ? 0.65 : 1); this.col.setRGB(b, b * (0.98 + 0.03 * sh), b * (0.95 + 0.05 * h));
     im.setColorAt(k, this.col);
     cnt[v] = k + 1; this.total++;
   }
@@ -178,7 +248,7 @@ export class Rocks {
         for (let t = 0; t < k && n < this.pebMax; t++) {
           const px = i + rnd(), pz = j + rnd(), sz = 0.025 + 0.11 * rnd() ** 3;
           this.e.set(rnd() * 6, rnd() * 6, rnd() * 6); this.q.setFromEuler(this.e);
-          this.p.set(px, this.heightAt(px, pz) + sz * 0.15, pz); this.s.set(sz, sz, sz);
+          this.p.set(px, this.heightAt(px, pz) - sz * 0.12, pz); this.s.set(sz, sz, sz); // sunk into the soil
           this.m.compose(this.p, this.q, this.s);
           this.pebbles.setMatrixAt(n, this.m);
           const b = 0.6 + 0.5 * rnd(); this.col.setRGB(b, b * 0.98, b * 0.95); this.pebbles.setColorAt(n, this.col);

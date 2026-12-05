@@ -61,14 +61,14 @@ const FRAG = /* glsl */ `
 #include <lights_pars_begin>
 #include <shadowmap_pars_fragment>
 #include <shadowmask_pars_fragment>
-uniform sampler2D uNormal, uHorizon;
+uniform sampler2D uNormal, uHorizon, uMature;
 uniform float uHalf, uSpacing, uN;
 uniform vec3 uCam, uSunDir, uSunColor, uEarthDir, uEarthColor;
 uniform float uAlbedo, uDetail, uShowLod, uHasHorizon;
 uniform vec3 uHeadPos, uHeadDir; uniform float uHeadI;
 uniform vec4 uPad; // x, z, radius, brightness
 uniform vec4 uDock;
-uniform sampler2D uGN, uGN2, uGH; uniform float uGround;
+uniform sampler2D uGN, uGN2, uGH, uGH2; uniform float uGround;
 uniform sampler2D uTrack; uniform vec4 uTrackRect; // x, z centre, size (m), texel (uv)
 varying vec3 vWorld;
 varying float vLod;
@@ -82,6 +82,9 @@ vec3 noised(vec2 x) {
   return vec3(a + (b - a) * u.x + (c - a) * u.y + (a - b - c + d) * u.x * u.y,
               du * (vec2(b - a, c - a) + (a - b - c + d) * u.yx));
 }
+// weight of a detail layer of f cycles per metre at a pixel footprint of fw metres: it fades out before it can alias
+// (shimmer), and the layer is skipped entirely once its weight is zero
+float band(float f, float fw) { return 1.0 - smoothstep(0.18, 0.45, f * fw); }
 // sum of crater bends over the 3x3 neighbouring cells: (dN.x, dN.z, albedo delta)
 vec2 mcHash(vec2 c) { return fract(sin(vec2(dot(c, vec2(127.1, 311.7)), dot(c, vec2(269.5, 183.3)))) * 43758.5453); }
 vec3 microCraters(vec2 p, float cell, float rMax) {
@@ -91,15 +94,34 @@ vec3 microCraters(vec2 p, float cell, float rMax) {
     if (h.x < 0.35) continue;                                  // ~65 % of the cells hold a crater
     float r = rMax * (0.08 + 0.92 * pow(fract(h.y * 7.31), 3.0));
     vec2 d = p - (c + 0.15 + 0.7 * h) * cell;
-    float s = length(d) / r;
-    if (s > 1.6) continue;
-    vec2 u = d / max(length(d), 1e-4);
-    // radial slope of the profile: bowl (s < 1) walls dip inward, the rim (1 < s < 1.6) falls away outward
-    float sl = s < 1.0 ? 0.9 * s : -0.9 * (1.0 - smoothstep(1.0, 1.6, s)) * (1.6 - s) / 0.6;
-    acc.xy -= u * sl * 0.55;
-    acc.z += s < 1.0 ? -0.10 * (1.0 - s) : 0.14 * (1.0 - smoothstep(1.0, 1.5, s)) * smoothstep(0.95, 1.05, s);
+    float l = length(d);
+    if (l > 1.7 * r) continue;
+    vec2 u = d / max(l, 1e-4);
+    float s = l / r * (1.0 + 0.06 * sin(dot(u, vec2(5.0, 3.0)) + h.y * 6.28)); // not a perfect circle
+    // radial slope of the profile, continuous: the bowl wall steepens outward, rounds over the rim crest (s ~ 1)
+    // and the outer flank falls away to the plain by s = 1.6. Most small craters are degraded (shallow, soft);
+    // a few are fresh: full depth and a bright ejecta ring.
+    float fresh = step(0.78, fract(h.y * 5.13));
+    float dep = mix(0.3 + 0.5 * fract(h.x * 3.7), 1.0, fresh);
+    float sl = 0.9 * s * (1.0 - smoothstep(0.72, 1.02, s)) - 0.45 * smoothstep(0.98, 1.12, s) * (1.0 - smoothstep(1.12, 1.6, s));
+    acc.xy -= u * sl * 0.55 * dep;
+    acc.z += -0.06 * dep * (1.0 - smoothstep(0.2, 1.0, s)) + fresh * 0.14 * smoothstep(0.85, 1.0, s) * (1.0 - smoothstep(1.0, 1.6, s));
   }
   return acc;
+}
+// regolith clasts below the pebble meshes' size: at most one per 12 cm cell, a 0.6-2 cm low dome kept inside its
+// cell (one lookup, no neighbours), slightly brighter (anorthosite) or darker (impact glass) than the soil.
+// (dN.x, dN.z, albedo delta)
+vec3 grains(vec2 p) {
+  vec2 ci = floor(p / 0.12), h = mcHash(ci + 71.3);
+  if (h.x < 0.45) return vec3(0.0);
+  float r = 0.12 * (0.05 + 0.12 * h.y * h.y);
+  vec2 d = p - (ci + 0.3 + 0.4 * mcHash(ci + 13.1)) * 0.12;
+  float s = length(d) / r;
+  if (s >= 1.0) return vec3(0.0);
+  vec2 g = d / max(length(d), 1e-4) * s * 0.7 * (1.0 - smoothstep(0.75, 1.0, s));
+  float a = fract(h.y * 13.7) < 0.3 ? -0.22 : 0.06 + 0.14 * fract(h.x * 5.3);
+  return vec3(g, a * (1.0 - smoothstep(0.6, 1.0, s)));
 }
 
 float lunarLambert(vec3 N, vec3 L, vec3 V) {
@@ -112,48 +134,89 @@ float lunarLambert(vec3 N, vec3 L, vec3 V) {
   return (2.0 * LL * cosI / (cosI + cosE) + (1.0 - LL) * cosI) * surge;
 }
 float trackH(vec2 uv) { vec4 t = texture2D(uTrack, uv); return 0.6 * t.b - 0.55 * t.r - 0.18 * t.g; }
+const mat2 ROT2 = mat2(0.8, -0.6, 0.6, 0.8);
+// scanned regolith height (0..1) with the same two-map blend as the normals, explicit gradients (safe in branches)
+float regH(vec2 w, float mask, vec2 gx, vec2 gy) {
+  return mix(textureGrad(uGH, w / 2.6, gx / 2.6, gy / 2.6).r,
+             textureGrad(uGH2, ROT2 * w / 6.3 + 17.3, ROT2 * gx / 6.3, ROT2 * gy / 6.3).r, mask);
+}
 void main() {
   vec2 nuv = ((vWorld.xz + uHalf) / uSpacing + 0.5) / uN;
-  vec2 nn = texture2D(uNormal, nuv).rg * 2.0 - 1.0;
+  // 16-bit normal (x, z) split over two bytes each: filtering is linear, so filtering the halves filters the value
+  vec4 nt = texture2D(uNormal, nuv);
+  vec2 nn = vec2(nt.r * 65280.0 + nt.g * 255.0, nt.b * 65280.0 + nt.a * 255.0) / 65535.0 * 2.0 - 1.0;
   vec3 N = normalize(vec3(nn.x, sqrt(max(0.0, 1.0 - dot(nn, nn))), nn.y));
   vec3 V = normalize(uCam - vWorld);
   float dist = length(uCam - vWorld);
+  vec2 wdx = dFdx(vWorld.xz), wdy = dFdy(vWorld.xz);
+  float fw = max(length(wdx), length(wdy)) + 1e-5; // pixel footprint on the ground (m), long axis
   float alb = uAlbedo;
   // large-scale albedo variation, streaky ejecta rays and a warm/cool tint so the surface is not one flat grey
   vec3 big = noised(vWorld.xz / 140.0), mid = noised(vWorld.xz / 23.0), rays = noised(vec2(vWorld.x + vWorld.z * 0.35, vWorld.z - vWorld.x * 0.2) / 55.0);
   alb *= 0.62 + 0.55 * big.x + 0.30 * (mid.x - 0.5) + 0.22 * (rays.x - 0.5);
-  vec3 tint = mix(vec3(0.92, 0.95, 1.04), vec3(1.08, 1.02, 0.92), big.x);
+  vec3 tint = mix(vec3(0.94, 0.96, 1.03), vec3(1.06, 1.02, 0.94), big.x);
+  // soil maturity from the relief (CPU map): steep walls and crater rims expose fresh, less space-weathered regolith,
+  // and ejecta haloes surround the rims. Only some regions are young, so freshness varies at a few hundred metres.
+  float fresh = smoothstep(0.35, 0.75, noised(vWorld.xz / 260.0 + 5.3).x);
+  alb *= 1.0 + (texture2D(uMature, nuv).r - 0.5) * (0.5 + 1.2 * fresh);
   // mid-range relief (visible out to the horizon): bends the normal so the sun rakes across small ridges and dips
-  float far = smoothstep(8.0, 60.0, dist);
-  vec3 m1 = noised(vWorld.xz * 0.21), m2 = noised(vWorld.xz * 0.63);
-  vec2 gm = m1.yz * 0.55 + m2.yz * 0.18;
-  N = normalize(N + vec3(-gm.x, 0.0, -gm.y) * 0.42 * mix(1.0, 0.7, far));
-  alb *= 1.0 + 0.30 * (m1.x - 0.5) + 0.14 * (m2.x - 0.5);
-  if (uDetail > 0.5) {
-    float fade = 1.0 - smoothstep(25.0, 90.0, dist);
-    if (fade > 0.0) {
-      vec3 n1 = noised(vWorld.xz * 1.7), n2 = noised(vWorld.xz * 6.3), n3 = noised(vWorld.xz * 19.0);
-      vec2 g = n1.yz * 0.10 + n2.yz * 0.05 + n3.yz * 0.012;
-      N = normalize(N + vec3(-g.x, 0.0, -g.y) * fade);
-      alb *= 1.0 + fade * (0.16 * (n1.x - 0.5) + 0.12 * (n2.x - 0.5) + 0.08 * (n3.x - 0.5));
-      // small fresh craters (0.2-2.4 m, below the physics map's 6 m floor): bowl + raised rim as a normal bend,
-      // bright ejecta on the rim and a darker floor. Two scales of jittered cells, power-law sizes (many small).
-      vec3 mc = microCraters(vWorld.xz, 4.0, 2.4) + microCraters(vWorld.xz + 31.7, 1.4, 0.7) * 0.8;
-      N = normalize(N + vec3(mc.x, 0.0, mc.y) * fade);
-      alb *= 1.0 + mc.z * fade;
-      if (uGround > 0.5) {
-        // scanned regolith: two scales, the second rotated and blended by a noise mask so the tiling never reads
-        vec2 p1 = vWorld.xz / 2.6;
-        vec2 p2 = mat2(0.8, -0.6, 0.6, 0.8) * vWorld.xz / 6.3 + 17.3;
-        float mask = smoothstep(0.35, 0.65, n1.x);
-        vec3 t1 = texture2D(uGN, p1).xyz * 2.0 - 1.0, t2 = texture2D(uGN2, p2).xyz * 2.0 - 1.0;
-        vec2 d2 = mat2(0.8, 0.6, -0.6, 0.8) * t2.xy; // rotate the second map's slope back to world axes
-        vec2 tg = mix(t1.xy, d2, mask) + t1.xy * 0.35 * mask;
-        float hgt = mix(texture2D(uGH, p1).r, texture2D(uGH, p2 * 1.3).r, mask * 0.6);
-        float gf = 1.0 - smoothstep(14.0, 60.0, dist);
-        N = normalize(N + vec3(tg.x, 0.0, tg.y) * 0.9 * gf);
-        // cavities hold shadow and fine dark grains, crests catch light
-        alb *= mix(1.0, 0.72 + 0.5 * hgt, gf);
+  // three octaves on rotated, warped domains (a power-law spectrum, so no single bump size shows under a grazing sun)
+  float w1 = band(0.13, fw), w2 = band(0.31, fw), w3 = band(0.7, fw);
+  vec3 m1 = noised(vWorld.xz * 0.13 + 3.7), m2 = vec3(0.5, 0.0, 0.0), m3 = vec3(0.5, 0.0, 0.0);
+  if (w2 > 0.0) m2 = noised(ROT2 * vWorld.xz * 0.31 + m1.x * 1.7 + 11.1);
+  if (w3 > 0.0) m3 = noised(ROT2 * ROT2 * vWorld.xz * 0.7 + m2.x * 1.3 - 5.3);
+  vec2 gm = m1.yz * 0.55 * w1 + m2.yz * 0.3 * w2 + m3.yz * 0.15 * w3;
+  N = normalize(N + vec3(-gm.x, 0.0, -gm.y) * 0.3 * mix(1.0, 0.75, smoothstep(8.0, 60.0, dist)));
+  alb *= 1.0 + 0.24 * (m1.x - 0.5) * w1 + 0.16 * (m2.x - 0.5) * w2 + 0.1 * (m3.x - 0.5) * w3;
+  float microSh = 1.0;
+  float b1 = band(1.7, fw) * (1.0 - smoothstep(70.0, 110.0, dist)); // footprint, plus a hard cost cap
+  if (uDetail > 0.5 && b1 > 0.0) {
+    float b2 = band(6.3, fw), b3 = band(19.0, fw);
+    vec3 n1 = noised(vWorld.xz * 1.7);
+    vec2 g = n1.yz * 0.10 * b1;
+    float da = 0.16 * (n1.x - 0.5) * b1;
+    if (b2 > 0.0) { vec3 n2 = noised(vWorld.xz * 6.3); g += n2.yz * 0.05 * b2; da += 0.12 * (n2.x - 0.5) * b2; }
+    if (b3 > 0.0) { vec3 n3 = noised(vWorld.xz * 19.0); g += n3.yz * 0.012 * b3; da += 0.08 * (n3.x - 0.5) * b3; }
+    N = normalize(N + vec3(-g.x, 0.0, -g.y));
+    alb *= 1.0 + da;
+    // small fresh craters (0.2-2.4 m, below the physics map's 6 m floor): bowl + raised rim as a normal bend,
+    // bright ejecta on the rim and a darker floor. Two scales of jittered cells, power-law sizes (many small).
+    float c1 = band(0.8, fw), c2 = band(2.8, fw);
+    vec3 mc = microCraters(vWorld.xz, 4.0, 2.4) * c1;
+    if (c2 > 0.0) mc += microCraters(vWorld.xz + 31.7, 1.4, 0.7) * 0.8 * c2;
+    N = normalize(N + vec3(mc.x, 0.0, mc.y));
+    alb *= 1.0 + mc.z;
+    float gf = band(1.5, fw);
+    if (uGround > 0.5 && gf > 0.0) {
+      vec3 Nm = N; // surface the micro-relief sits on (for the micro-shadow elevation)
+      // scanned regolith: two maps at two scales, the second rotated and blended by a noise mask so tiling never reads
+      vec2 p1 = vWorld.xz / 2.6, p2 = ROT2 * vWorld.xz / 6.3 + 17.3;
+      float mask = smoothstep(0.35, 0.65, n1.x);
+      vec3 t1 = textureGrad(uGN, p1, wdx / 2.6, wdy / 2.6).xyz * 2.0 - 1.0;
+      vec3 t2 = textureGrad(uGN2, p2, ROT2 * wdx / 6.3, ROT2 * wdy / 6.3).xyz * 2.0 - 1.0;
+      vec2 d2 = mat2(0.8, 0.6, -0.6, 0.8) * t2.xy; // rotate the second map's slope back to world axes
+      vec2 tg = mix(t1.xy, d2, mask) + t1.xy * 0.35 * mask;
+      float hgt = regH(vWorld.xz, mask, wdx, wdy);
+      N = normalize(N + vec3(tg.x, 0.0, tg.y) * 0.9 * gf);
+      // cavities hold fine dark grains, crests catch light
+      alb *= mix(1.0, 0.72 + 0.5 * hgt, gf);
+      // clasts on the surface
+      float cg = band(30.0, fw);
+      if (cg > 0.0) { vec3 gr = grains(vWorld.xz); N = normalize(N + vec3(gr.x, 0.0, gr.y) * cg); alb *= 1.0 + gr.z * cg; }
+      // micro-shadows: march the regolith height toward the sun (horizon mapping). Under the grazing polar sun every
+      // grain and ripple throws a shadow, which is most of what makes the ground read as rough at close range.
+      float ms = band(9.0, fw);
+      float cI = dot(Nm, uSunDir); float sl = length(uSunDir.xz);
+      if (uDetail > 1.5 && ms > 0.0 && cI > 0.0 && sl > 1e-3) {
+        const float HS = 0.03; // m: relief of the scanned regolith [ASSUMED]
+        vec2 dir = uSunDir.xz / sl;
+        float tanE = cI / sqrt(max(1.0 - cI * cI, 1e-4)), h0 = hgt * HS, occ = 0.0;
+        for (int i = 1; i <= 6; i++) {
+          float t = 0.012 * float(i * i); // 1.2 cm .. 43 cm
+          float hs = regH(vWorld.xz + dir * t, mask, wdx, wdy) * HS;
+          occ = max(occ, (hs - h0 - tanE * t) / (0.002 + 0.03 * t));
+        }
+        microSh = 1.0 - ms * clamp(occ, 0.0, 1.0);
       }
     }
   }
@@ -181,8 +244,17 @@ void main() {
   sh = getShadowMask();
   #endif
   if (uHasHorizon > 0.5) sh = min(sh, texture2D(uHorizon, (vWorld.xz + uHalf) / (2.0 * uHalf)).r);
-  vec3 col = tint * alb * uSunColor * lunarLambert(N, uSunDir, V) * sh;
-  col += alb * uEarthColor * (0.35 + 0.65 * max(dot(N, uEarthDir), 0.0));
+  vec3 a3 = tint * alb;
+  vec3 col = a3 * uSunColor * lunarLambert(N, uSunDir, V) * sh * microSh;
+  // shadow fill, no omni floor: earthshine from Earth's direction with the same photometry, plus light scattered by
+  // the sunlit regolith around the point (radiance ~ albedo x E x sin(elevation)). A face sees more lit ground the
+  // more it tilts, and regolith backscatters, so faces turned away from the sun (they see lit ground at low phase)
+  // get the most. Shadows stay near-black but keep their shapes readable.
+  col += a3 * uEarthColor * lunarLambert(N, uEarthDir, V);
+  vec2 lh = uSunDir.xz / max(length(uSunDir.xz), 1e-4);
+  vec2 nh = N.xz / max(length(N.xz), 1e-4);
+  float vf = (0.16 + 0.5 * (1.0 - N.y)) * (0.65 - 0.35 * dot(nh, lh) * min(length(N.xz) * 4.0, 1.0));
+  col += a3 * uSunColor * (0.13 * (0.03 + max(uSunDir.y, 0.0)) * vf);
   if (uHeadI > 0.0) {
     vec3 Lh = uHeadPos - vWorld; float d2 = dot(Lh, Lh); Lh *= inversesqrt(d2);
     float cone = smoothstep(0.80, 0.93, dot(-Lh, uHeadDir));
@@ -193,9 +265,8 @@ void main() {
     vec3 lc = 0.5 + 0.5 * cos(6.2831 * (l * 0.17 + vec3(0.0, 0.33, 0.67)));
     col = mix(col, lc * 0.4, 0.45) + vec3(fract(vLod) * 0.15, 0.0, 0.0);
   }
-  col = clamp(col, vec3(0.0), vec3(3.0e4));
-  col = mix(col, col * col * 1.6 + col * 0.15, 0.55); // gentle contrast so shadows are deep and lit faces pop
-  gl_FragColor = vec4(col, 1.0);
+  // linear radiance out: contrast and the toe belong to the tone map and grade, not to the surface
+  gl_FragColor = vec4(clamp(col, vec3(0.0), vec3(3.0e4)), 1.0);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }
@@ -205,7 +276,7 @@ export class TerrainRenderer {
   readonly mesh: THREE.Mesh<THREE.InstancedBufferGeometry, THREE.ShaderMaterial>;
   readonly selector: CdlodSelector;
   readonly uniforms: Record<string, THREE.IUniform>;
-  readonly heightTex: THREE.DataTexture; readonly normalTex: THREE.DataTexture;
+  readonly heightTex: THREE.DataTexture; readonly normalTex: THREE.DataTexture; readonly matureTex: THREE.DataTexture;
   horizonTex: THREE.DataTexture | null = null;
   private nodeAttr: THREE.InstancedBufferAttribute;
   private grid = 0;
@@ -223,25 +294,29 @@ export class TerrainRenderer {
     this.heightTex.internalFormat = 'R32F';
     this.heightTex.minFilter = THREE.NearestFilter; this.heightTex.magFilter = THREE.NearestFilter;
     this.heightTex.generateMipmaps = false; this.heightTex.needsUpdate = true;
-    this.normalTex = new THREE.DataTexture(normalMap(data) as Uint8Array<ArrayBuffer>, n, n, THREE.RGFormat, THREE.UnsignedByteType);
+    this.normalTex = new THREE.DataTexture(normalMap(data) as Uint8Array<ArrayBuffer>, n, n, THREE.RGBAFormat, THREE.UnsignedByteType);
     this.normalTex.minFilter = THREE.LinearMipmapLinearFilter; this.normalTex.magFilter = THREE.LinearFilter;
     this.normalTex.generateMipmaps = true; this.normalTex.anisotropy = Math.min(8, maxAniso); this.normalTex.needsUpdate = true;
+    const mm = maturityMap(data);
+    this.matureTex = new THREE.DataTexture(mm.data as Uint8Array<ArrayBuffer>, mm.size, mm.size, THREE.RedFormat, THREE.UnsignedByteType);
+    this.matureTex.minFilter = THREE.LinearMipmapLinearFilter; this.matureTex.magFilter = THREE.LinearFilter;
+    this.matureTex.generateMipmaps = true; this.matureTex.anisotropy = Math.min(8, maxAniso); this.matureTex.needsUpdate = true;
     // the root covers the whole map; 5 levels below it gives ~80 m finest nodes on the 2.56 km map
     const levels = Math.max(1, Math.round(Math.log2((2 * data.half) / 80)));
     this.selector = new CdlodSelector({ half: data.half, levels, finestRange: 320, minY: data.minH - 1, maxY: data.maxH + 1, maxNodes: 2048 });
     const ranges = new Array<number>(MAX_LEVELS).fill(1e9);
     this.uniforms = THREE.UniformsUtils.merge([THREE.UniformsLib.lights, {
-      uHeight: { value: null }, uNormal: { value: null }, uHorizon: { value: null },
+      uHeight: { value: null }, uNormal: { value: null }, uMature: { value: null }, uHorizon: { value: null },
       uHalf: { value: data.half }, uSpacing: { value: data.spacing }, uN: { value: n }, uGrid: { value: 32 }, uMorphStart: { value: MORPH_START },
       uCam: { value: new THREE.Vector3() }, uRanges: { value: ranges },
       uSunDir: { value: new THREE.Vector3(0, 1, 0) }, uSunColor: { value: new THREE.Color(1, 1, 1) },
       uEarthDir: { value: new THREE.Vector3(0, 0.2, -1).normalize() }, uEarthColor: { value: new THREE.Color(0.016, 0.02, 0.028) },
       uAlbedo: { value: 0.16 }, uDetail: { value: 1 }, uShowLod: { value: 0 }, uHasHorizon: { value: 0 },
       uHeadPos: { value: new THREE.Vector3() }, uHeadDir: { value: new THREE.Vector3(1, 0, 0) }, uHeadI: { value: 0 },
-      uPad: { value: new THREE.Vector4(0, 0, 0, 0) }, uTrack: { value: null }, uGN: { value: null }, uGN2: { value: null }, uGH: { value: null }, uGround: { value: 0 }, uTrackRect: { value: new THREE.Vector4(0, 0, 0, 0) }, uDock: { value: new THREE.Vector4(0, 0, 0, 0) },
+      uPad: { value: new THREE.Vector4(0, 0, 0, 0) }, uTrack: { value: null }, uGN: { value: null }, uGN2: { value: null }, uGH: { value: null }, uGH2: { value: null }, uGround: { value: 0 }, uTrackRect: { value: new THREE.Vector4(0, 0, 0, 0) }, uDock: { value: new THREE.Vector4(0, 0, 0, 0) },
     }]);
     // merge() clones values: put the shared textures back by reference
-    this.uniforms.uHeight!.value = this.heightTex; this.uniforms.uNormal!.value = this.normalTex;
+    this.uniforms.uHeight!.value = this.heightTex; this.uniforms.uNormal!.value = this.normalTex; this.uniforms.uMature!.value = this.matureTex;
     const mat = new THREE.ShaderMaterial({ uniforms: this.uniforms, vertexShader: VERT, fragmentShader: FRAG, lights: true });
     const geo = new THREE.InstancedBufferGeometry();
     this.nodeAttr = new THREE.InstancedBufferAttribute(this.selector.nodes, 4);
@@ -260,15 +335,17 @@ export class TerrainRenderer {
     // scanned regolith detail, switched on once all three maps have arrived
     const T = textures(Math.min(16, maxAniso));
     if (T) {
-      const u = this.uniforms; u.uGN!.value = T.groundN; u.uGN2!.value = T.groundN2; u.uGH!.value = T.groundH;
-      let left = 3;
-      for (const t of [T.groundN, T.groundN2, T.groundH]) whenReady(t, () => { if (--left === 0) u.uGround!.value = 1; });
+      const u = this.uniforms; u.uGN!.value = T.groundN; u.uGN2!.value = T.groundN2; u.uGH!.value = T.groundH; u.uGH2!.value = T.groundH2;
+      const maps = [T.groundN, T.groundN2, T.groundH, T.groundH2];
+      let left = maps.length;
+      for (const t of maps) whenReady(t, () => { if (--left === 0) u.uGround!.value = 1; });
     }
   }
 
   /** Grid density and LOD ranges for a tier (rebuilds the shared grid when its density changes). */
   setTier(t: Tier): void {
-    this.uniforms.uDetail!.value = t.detail ? 1 : 0;
+    // 1: procedural and scanned close-up detail; 2 adds the regolith micro-shadow march (ultra and max only)
+    this.uniforms.uDetail!.value = !t.detail ? 0 : t.name === 'max' || t.name === 'ultra' ? 2 : 1;
     this.mesh.castShadow = t.terrainCasts;
     const finestSize = (2 * this.data.half) / 2 ** this.selector.cfg.levels;
     this.selector.setRange(finestSize * t.rangeK);
@@ -342,18 +419,71 @@ function gridGeometry(N: number): THREE.BufferGeometry {
   return g;
 }
 
-/** RG8 normal map (x and z of the unit normal) from central differences of the heightfield. */
+/**
+ * Normal map (x and z of the unit normal) from central differences of the heightfield, 16 bits per component split
+ * over two bytes (RGBA8: x hi, x lo, z hi, z lo). 8 bits alone band visibly under a grazing sun (one step tilts the
+ * normal by ~0.45 deg, several % of cos i at 5 deg elevation); the split stays exact under linear filtering and mips.
+ */
 export function normalMap(d: TerrainData): Uint8Array {
-  const n = d.n, h = d.h, out = new Uint8Array(n * n * 2), s2 = 2 * d.spacing;
+  const n = d.n, h = d.h, out = new Uint8Array(n * n * 4), s2 = 2 * d.spacing;
   for (let j = 0; j < n; j++) {
     const jm = j > 0 ? j - 1 : 0, jp = j < n - 1 ? j + 1 : n - 1;
     for (let i = 0; i < n; i++) {
       const im = i > 0 ? i - 1 : 0, ip = i < n - 1 ? i + 1 : n - 1;
       const gx = (h[j * n + ip]! - h[j * n + im]!) / s2, gz = (h[jp * n + i]! - h[jm * n + i]!) / s2;
       const m = 1 / Math.sqrt(gx * gx + 1 + gz * gz);
-      const o = 2 * (j * n + i);
-      out[o] = Math.round((-gx * m * 0.5 + 0.5) * 255); out[o + 1] = Math.round((-gz * m * 0.5 + 0.5) * 255);
+      const qx = Math.round((-gx * m * 0.5 + 0.5) * 65535), qz = Math.round((-gz * m * 0.5 + 0.5) * 65535);
+      const o = 4 * (j * n + i);
+      out[o] = qx >> 8; out[o + 1] = qx & 255; out[o + 2] = qz >> 8; out[o + 3] = qz & 255;
     }
   }
   return out;
+}
+
+/**
+ * Soil maturity at half the height-grid resolution (R8, 0.5 = mature regolith): steep slopes and crests (crater rims)
+ * are brighter because downslope creep keeps exposing fresh soil, and a blurred copy of the rim signal makes the
+ * ejecta halo around each crater. Box filters come from summed-area tables, so the cost is a few passes over the map.
+ */
+export function maturityMap(d: TerrainData): { data: Uint8Array; size: number } {
+  const n = d.n, h = d.h, m = (n + 1) >> 1;
+  // summed-area table: S[(j + 1) W + i + 1] = sum of src over [0, i] x [0, j]
+  const sat = (src: ArrayLike<number>, w: number): Float64Array => {
+    const W = w + 1, S = new Float64Array(W * W);
+    for (let j = 0; j < w; j++) {
+      let row = 0; const o = (j + 1) * W, p = j * W, q = j * w;
+      for (let i = 0; i < w; i++) { row += src[q + i]!; S[o + i + 1] = S[p + i + 1]! + row; }
+    }
+    return S;
+  };
+  const box = (S: Float64Array, w: number, i: number, j: number, r: number): number => {
+    const W = w + 1;
+    const i0 = i > r ? i - r : 0, i1 = (i + r < w - 1 ? i + r : w - 1) + 1, j0 = j > r ? j - r : 0, j1 = (j + r < w - 1 ? j + r : w - 1) + 1;
+    return (S[j1 * W + i1]! - S[j0 * W + i1]! - S[j1 * W + i0]! + S[j0 * W + i0]!) / ((i1 - i0) * (j1 - j0));
+  };
+  const clamp01 = (x: number): number => (x < 0 ? 0 : x > 1 ? 1 : x);
+  // everything on the half-resolution grid (2x2 means): a quarter of the memory traffic for the box filters
+  const hh = new Float32Array(m * m);
+  for (let y = 0; y < m; y++) for (let x = 0; x < m; x++) {
+    const i = Math.min(n - 1, 2 * x), j = Math.min(n - 1, 2 * y), i1 = Math.min(n - 1, i + 1), j1 = Math.min(n - 1, j + 1);
+    hh[y * m + x] = 0.25 * (h[j * n + i]! + h[j * n + i1]! + h[j1 * n + i]! + h[j1 * n + i1]!);
+  }
+  const Sh = sat(hh, m);
+  // crest signal at two scales (small craters ~6-20 m, larger ones ~30-100 m)
+  const rim = new Float32Array(m * m), slope = new Float32Array(m * m), s2 = 4 * d.spacing;
+  for (let y = 0; y < m; y++) for (let x = 0; x < m; x++) {
+    const b1 = box(Sh, m, x, y, 1), b2 = box(Sh, m, x, y, 4), b3 = box(Sh, m, x, y, 12);
+    rim[y * m + x] = Math.min(1, clamp01((b1 - b2) / 0.35) * 0.7 + clamp01((b2 - b3) / 1.4) * 0.7);
+    const xp = Math.min(m - 1, x + 1), xm = Math.max(0, x - 1), yp = Math.min(m - 1, y + 1), ym = Math.max(0, y - 1);
+    const gx = (hh[y * m + xp]! - hh[y * m + xm]!) / s2, gz = (hh[yp * m + x]! - hh[ym * m + x]!) / s2;
+    slope[y * m + x] = Math.sqrt(gx * gx + gz * gz);
+  }
+  const Sr = sat(rim, m);
+  const out = new Uint8Array(m * m);
+  for (let y = 0; y < m; y++) for (let x = 0; x < m; x++) {
+    const k = y * m + x, t = clamp01((slope[k]! - 0.12) / 0.38);
+    const v = 0.5 + 0.2 * t * t * (3 - 2 * t) + 0.28 * box(Sr, m, x, y, 4) + 0.08 * rim[k]!;
+    out[k] = Math.round(clamp01(v) * 255);
+  }
+  return { data: out, size: m };
 }

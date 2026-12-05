@@ -9,7 +9,7 @@ import { G } from '../../params/vehicle.ts';
 import { CARGO_STRIDE, F } from '../worker/frame.ts';
 import type { StaticScene, TerrainData } from '../worker/protocol.ts';
 import { Dust } from './dust.ts';
-import { lunarEnvironment } from './envmap.ts';
+import { LunarEnvironment } from './envmap.ts';
 import { Massifs } from './massifs.ts';
 import { CargoModels, RoverModel, ScoutModel, SiteModels } from './models.ts';
 import { Overlays } from './overlays.ts';
@@ -58,6 +58,8 @@ export class Scene3D {
   private readonly dust = new Dust(12000);
   private tracks: Tracks | null = null;
   private post: Post | null = null; private postSamples = -1;
+  /** sun-aware reflection map (re-rendered when the sun moves ~2 deg) */
+  private readonly env: LunarEnvironment;
   private readonly horizon: Worker | null;
   private horizonId = 0; private horizonRes = 0;
   private readonly lastSun = new THREE.Vector3(0, -1, 0);
@@ -83,7 +85,8 @@ export class Scene3D {
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.info.autoReset = false; // summed over every pass of a frame (shadow, tracks, post), reset after reading
     this.scene.background = new THREE.Color(0x000000);
-    this.scene.environment = lunarEnvironment(this.renderer);
+    this.env = new LunarEnvironment(this.renderer);
+    this.scene.environment = this.env.texture;
 
     this.camera = new THREE.PerspectiveCamera(55, 1, 0.5, 12000);
     this.controls = new OrbitControls(this.camera, canvas);
@@ -149,7 +152,7 @@ export class Scene3D {
     this.post?.setTier(t);
     this.dust.setBudget(t.dust);
     this.rover.setDetail(t.post);
-    if (t.tracks > 0 && this.tracks?.res !== t.tracks) { this.tracks?.dispose(); this.tracks = new Tracks(t.tracks, t.tracks >= 2048 ? 320 : 160); this.haveContacts = false; }
+    if (t.tracks > 0 && this.tracks?.res !== t.tracks) { this.tracks?.dispose(); this.tracks = new Tracks(t.tracks, t.tracks >= 4096 ? 160 : t.tracks >= 2048 ? 320 : 160); this.haveContacts = false; }
     if (t.tracks === 0 && this.tracks) { this.tracks.dispose(); this.tracks = null; }
     const tu = this.terrain.uniforms;
     tu.uTrack!.value = this.tracks?.texture ?? null;
@@ -207,8 +210,10 @@ export class Scene3D {
   async capture(scale = 2): Promise<void> { this.pendingCapture = Math.max(1, Math.min(4, scale)); }
 
   private doCapture(): void {
-    const k = this.pendingCapture; this.pendingCapture = 0;
     const r = this.renderer, pr = r.getPixelRatio(), size = r.getSize(new THREE.Vector2());
+    // cap the supersampled buffer at the GPU's texture limit (8K): a bigger HDR MSAA target runs out of memory
+    const k = Math.max(1, Math.min(this.pendingCapture, Math.min(r.capabilities.maxTextureSize, 8192) / (Math.max(size.x, size.y) * pr)));
+    this.pendingCapture = 0;
     r.setPixelRatio(pr * k); r.setSize(size.x, size.y, false);
     this.post?.setSize(Math.round(size.x * pr * k), Math.round(size.y * pr * k));
     if (this.post) this.post.render(this.clock); else r.render(this.scene, this.camera);
@@ -310,11 +315,16 @@ export class Scene3D {
     this.exposure += (target - this.exposure) * Math.min(1, dtMs / 1500);
     this.earth.position.copy(this.sky.earthDir).multiplyScalar(1000).add(this.controls.target);
     this.earth.target.position.copy(this.controls.target); this.earth.target.updateMatrixWorld();
-    this.earth.intensity = 0.06;
     // fill on the models follows the sunlit ground: regolith radiance ~ albedo x E x sin(elevation); sun-facing
     // slopes nearby keep a floor at the grazing polar sun
     const ground = 0.12 * 3.2 * frac * Math.max(0.1, sy);
     this.scene.environmentIntensity = 0.015 + ground / 0.36;
+    if (this.env.update(sx, sy, sz)) this.scene.environment = this.env.texture;
+    // earthshine follows Earth's phase as seen from the Moon (full Earth when the Sun is behind the Moon's horizon)
+    const ed = this.sky.earthDir, ePhase = (1 - (sx * ed.x + sy * ed.y + sz * ed.z) / Math.hypot(sx, sy, sz)) / 2;
+    (u.uEarthColor!.value as THREE.Color).setRGB(0.032 * ePhase, 0.04 * ePhase, 0.056 * ePhase);
+    (this.massifs.uniforms.uEarthColor!.value as THREE.Color).setRGB(0.032 * ePhase, 0.04 * ePhase, 0.056 * ePhase);
+    this.earth.intensity = 0.06 * ePhase;
     this.bounce.intensity = 0.01 + ground * 0.4;
     const mu = this.massifs.uniforms;
     (mu.uSunDir!.value as THREE.Vector3).set(sx, sy, sz);
@@ -373,11 +383,11 @@ export class Scene3D {
       const front = sunUp && this.tmp2.x * sx + this.tmp2.y * sy + this.tmp2.z * sz > 0.05;
       this.post.sun.set(this.tmp.x * 0.5 + 0.5, this.tmp.y * 0.5 + 0.5, front ? 1 : 0);
       this.post.grade.uniforms.uFlare!.value = Math.min(1, frac * 1.5);
-      this.post.exposure = this.exposure * 0.8;
+      this.post.exposure = this.exposure * 0.6; // terrain writes plain linear radiance now (no contrast curve)
       this.renderer.toneMappingExposure = 1;
       if (this.pendingCapture) this.doCapture(); else this.post.render(this.clock);
     } else {
-      this.renderer.toneMappingExposure = this.exposure * 0.8; // same as the post path: no jump across low <-> medium
+      this.renderer.toneMappingExposure = this.exposure * 0.6; // same as the post path: no jump across low <-> medium
       if (this.pendingCapture) this.doCapture(); else this.renderer.render(this.scene, this.camera);
     }
     this.calls = this.renderer.info.render.calls; this.tris = this.renderer.info.render.triangles;
@@ -387,7 +397,7 @@ export class Scene3D {
   dispose(): void {
     this.horizon?.terminate();
     this.controls.dispose();
-    this.post?.dispose(); this.tracks?.dispose();
+    this.post?.dispose(); this.tracks?.dispose(); this.env.dispose();
     this.renderer.dispose();
   }
 }

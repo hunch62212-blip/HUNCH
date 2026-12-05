@@ -58,12 +58,23 @@ float lunarLambert(vec3 N, vec3 L, vec3 V) {
   return (2.0 * LL * cosI / (cosI + cosE) + (1.0 - LL) * cosI) * (1.0 + 0.55 * exp(-a / 5.0) + 0.2 * exp(-a / 20.0));
 }
 void main() {
-  vec3 N = normalize(vN);
+  vec3 N0 = normalize(vN), N = N0;
+  // pixel footprint (m): detail layers fade out before they alias, so the far ranges never shimmer
+  float fw = max(length(dFdx(vWorld.xz)), length(dFdy(vWorld.xz))) + 1e-3;
   // broad albedo: highland anorthosite is bright, with darker slumped patches
   float n1 = vnoise(vWorld.xz / 380.0), n2 = vnoise(vWorld.xz / 90.0);
   vec3 g = vec3(vnoise(vWorld.xz / 41.0 + 3.1), 0.0, vnoise(vWorld.xz / 41.0 - 7.7)) - 0.5;
-  N = normalize(N + g * 0.35);
+  float k2 = 1.0 - smoothstep(0.18, 0.45, fw / 13.0);
+  vec3 g2 = vec3(vnoise(vWorld.xz / 13.0 + 9.4), 0.0, vnoise(vWorld.xz / 13.0 - 2.2)) - 0.5;
+  N = normalize(N + g * 0.35 + g2 * 0.22 * k2);
   float alb = uAlbedo * (0.7 + 0.45 * n1 + 0.25 * (n2 - 0.5));
+  // steep walls stay fresh (downslope creep exposes immature soil): brighter than the gardened domes, in streaks
+  // that run down the fall line (noise stretched along the downslope direction), as on the Apollo 17 massifs
+  float steep = smoothstep(0.93, 0.62, N0.y);
+  vec2 dn = N0.xz / max(length(N0.xz), 1e-4);
+  vec2 q = vec2(dot(vWorld.xz, vec2(-dn.y, dn.x)) / 26.0, dot(vWorld.xz, dn) / 260.0);
+  float streak = vnoise(q) * 0.65 + vnoise(q * 2.7 + 4.1) * 0.35;
+  alb *= 1.0 + steep * (0.2 + 0.45 * (streak - 0.5) * (1.0 - smoothstep(0.18, 0.45, fw / 26.0)));
   vec3 V = normalize(uCam - vWorld);
   // march toward the sun through the ring for long, soft-edged self shadows
   float sh = 1.0;
@@ -81,7 +92,11 @@ void main() {
     }
   }
   vec3 col = alb * uSunColor * lunarLambert(N, uSunDir, V) * sh;
-  col += alb * uEarthColor * (0.35 + 0.65 * max(dot(N, uEarthDir), 0.0));
+  // fill as on the near terrain: earthshine from Earth's direction and bounce from the sunlit plains (no omni floor)
+  col += alb * uEarthColor * lunarLambert(N, uEarthDir, V);
+  vec2 lh = uSunDir.xz / max(length(uSunDir.xz), 1e-4), nh = N.xz / max(length(N.xz), 1e-4);
+  float vf = (0.16 + 0.5 * (1.0 - N.y)) * (0.65 - 0.35 * dot(nh, lh) * min(length(N.xz) * 4.0, 1.0));
+  col += alb * uSunColor * (0.13 * (0.03 + max(uSunDir.y, 0.0)) * vf);
   gl_FragColor = vec4(col, 1.0);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
@@ -139,7 +154,7 @@ export class Massifs {
     this.uniforms = {
       uH: { value: tex }, uR0: { value: R0 }, uR1: { value: R1 }, uAlbedo: { value: 0.15 },
       uSunDir: { value: new THREE.Vector3(0, 1, 0) }, uSunColor: { value: new THREE.Color() },
-      uEarthDir: { value: new THREE.Vector3(0, 0.2, -1) }, uEarthColor: { value: new THREE.Color(0.02, 0.024, 0.032) },
+      uEarthDir: { value: new THREE.Vector3(0, 0.2, -1) }, uEarthColor: { value: new THREE.Color(0.016, 0.02, 0.028) },
       uCam: { value: new THREE.Vector3() },
     };
     this.mesh = new THREE.Mesh(geo, new THREE.ShaderMaterial({ uniforms: this.uniforms, vertexShader: VERT, fragmentShader: FRAG }));

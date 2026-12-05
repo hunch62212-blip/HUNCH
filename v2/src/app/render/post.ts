@@ -19,7 +19,7 @@ const GRADE_FRAG = /* glsl */ `
 #include <common>
 #include <tonemapping_pars_fragment>
 uniform sampler2D tDiffuse, tDepth, tAO;
-uniform float uExposure, uTime, uAO, uAspect, uFlare, uGrain, uVignette, uCA;
+uniform float uExposure, uTime, uAO, uAspect, uFlare, uGrain, uVignette, uCA, uSharpen;
 uniform vec3 uSun; // xy = sun in uv, z = 1 when in front of the camera
 uniform vec2 uTexel;
 varying vec2 vUv;
@@ -75,6 +75,17 @@ void main() {
   // or the tone map: there it spreads into a hard-edged black box
   if (any(isnan(hdr)) || any(isinf(hdr))) hdr = vec3(0.0);
   hdr = clamp(hdr, 0.0, 6.0e4);
+  // contrast-adaptive sharpening (AMD CAS style) on the HDR image: crisp regolith grain and hardware edges at any
+  // resolution, weighted down where local contrast is already high so edges do not ring
+  if (uSharpen > 0.0) {
+    vec3 a = texture2D(tDiffuse, uv + vec2(0.0, uTexel.y)).rgb, b = texture2D(tDiffuse, uv - vec2(0.0, uTexel.y)).rgb;
+    vec3 c2 = texture2D(tDiffuse, uv + vec2(uTexel.x, 0.0)).rgb, d = texture2D(tDiffuse, uv - vec2(uTexel.x, 0.0)).rgb;
+    vec3 mn = min(hdr, min(min(a, b), min(c2, d))), mx = max(hdr, max(max(a, b), max(c2, d)));
+    vec3 amp = sqrt(clamp(min(mn, 2.0 * max(mx, 1e-4) - mx) / max(mx, 1e-4), 0.0, 1.0));
+    vec3 w = -amp * uSharpen * 0.2;
+    vec3 sh = (hdr + w * (a + b + c2 + d)) / (1.0 + 4.0 * w);
+    if (!(any(isnan(sh)) || any(isinf(sh)))) hdr = clamp(sh, mn, mx);
+  }
   if (uAO > 0.0) {
     float ao = texture2D(tAO, uv).r;
     if (isnan(ao)) ao = 1.0;
@@ -142,7 +153,7 @@ export class Post {
       uniforms: {
         tDiffuse: { value: this.target.texture }, tDepth: { value: depth }, tAO: { value: this.gtao.gtaoMap },
         uExposure: { value: 1 }, uTime: { value: 0 }, uAO: { value: 0 }, uAspect: { value: 1 }, uFlare: { value: 1 },
-        uGrain: { value: 0.035 }, uVignette: { value: 0.38 }, uCA: { value: 0.006 },
+        uGrain: { value: 0.035 }, uVignette: { value: 0.38 }, uCA: { value: 0.006 }, uSharpen: { value: 0 },
         uSun: { value: this.sun }, uTexel: { value: new THREE.Vector2() },
       },
       vertexShader: GRADE_VERT, fragmentShader: GRADE_FRAG, depthTest: false, depthWrite: false, toneMapped: false, // own AgX call below
@@ -153,6 +164,7 @@ export class Post {
   setTier(t: Tier): void {
     this.aoMode = t.ao; this.bloomOn = t.bloom;
     this.grade.uniforms.uAO!.value = t.ao > 0 ? 0.9 : 0;
+    this.grade.uniforms.uSharpen!.value = t.name === 'max' || t.name === 'ultra' ? 0.7 : t.name === 'high' ? 0.45 : 0;
     this.setSize(this.w, this.h);
   }
 

@@ -1,5 +1,6 @@
-// Black lunar sky: a fixed star field (one draw), the sun disc with a soft glare, and Earth low over the horizon at a
-// polar site. Everything rides with the camera so it sits at infinity.
+// Black lunar sky: a fixed star field (one draw), the hard sun disc, and Earth low over the horizon at a polar site,
+// lit from the sun's direction so it shows its true phase. Everything rides with the camera beyond the far massifs
+// (which end at 8.2 km), so ridges occlude the sky by depth.
 import * as THREE from 'three';
 import { EARTHV } from '../../params/env.ts';
 
@@ -18,11 +19,11 @@ function earthTexture(): THREE.Texture | null {
   if (typeof document === 'undefined') return null;
   const c = document.createElement('canvas'); c.width = 256; c.height = 128;
   const g = c.getContext('2d')!;
-  g.fillStyle = '#1d4f91'; g.fillRect(0, 0, 256, 128);
+  g.fillStyle = '#0d2c5e'; g.fillRect(0, 0, 256, 128); // open ocean is dark (albedo ~0.06); clouds carry the brightness
   // deterministic blotches: continents and cloud bands
   let s = 12345;
   const rnd = (): number => ((s = (s * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff);
-  g.fillStyle = '#5b7a3a';
+  g.fillStyle = '#66683f'; // land from orbit: muted olive and tan
   for (let i = 0; i < 40; i++) { g.beginPath(); g.ellipse(rnd() * 256, 20 + rnd() * 88, 6 + rnd() * 22, 4 + rnd() * 12, rnd() * 3, 0, 7); g.fill(); }
   g.fillStyle = 'rgba(255,255,255,0.75)';
   for (let i = 0; i < 70; i++) { g.beginPath(); g.ellipse(rnd() * 256, rnd() * 128, 8 + rnd() * 30, 1.5 + rnd() * 4, rnd() * 0.4, 0, 7); g.fill(); }
@@ -31,12 +32,40 @@ function earthTexture(): THREE.Texture | null {
   return t;
 }
 
+// Earth: Lambert day side lit by the sun (constant irradiance: Earth is in sunlight whatever the local horizon
+// does), a narrow twilight band at the terminator, black night side (it hides the stars behind it) and a thin
+// Rayleigh-blue limb on the lit side. Radiance in the terrain's units (albedo x E, sun E = 3.2).
+const EARTH_VERT = /* glsl */ `
+varying vec3 vN; varying vec3 vV; varying vec2 vUv;
+void main() {
+  vec4 w = modelMatrix * vec4(position, 1.0);
+  vN = normalize(mat3(modelMatrix) * normal); vV = normalize(cameraPosition - w.xyz); vUv = uv;
+  gl_Position = projectionMatrix * viewMatrix * w;
+}
+`;
+const EARTH_FRAG = /* glsl */ `
+uniform sampler2D uMap; uniform vec3 uSun; uniform float uE, uHasMap;
+varying vec3 vN; varying vec3 vV; varying vec2 vUv;
+void main() {
+  vec3 N = normalize(vN), V = normalize(vV);
+  float c = dot(N, uSun);
+  vec3 alb = uHasMap > 0.5 ? texture2D(uMap, vUv).rgb : vec3(0.3);
+  vec3 col = alb * max(c, 0.0) + vec3(0.016, 0.007, 0.003) * smoothstep(-0.05, 0.0, c) * smoothstep(0.06, 0.0, c);
+  float limb = pow(1.0 - max(dot(N, V), 0.0), 3.0);
+  col += vec3(0.12, 0.24, 0.6) * limb * smoothstep(-0.15, 0.35, c);
+  gl_FragColor = vec4(col * uE, 1.0);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+}
+`;
+
 export class Sky {
   readonly root = new THREE.Group();
   private readonly sun: THREE.Sprite; private readonly glare: THREE.Sprite;
   readonly earthDir: THREE.Vector3;
-  private readonly R = 4000;
+  private readonly R = 10000;
   private readonly starMat: THREE.PointsMaterial;
+  private readonly earthU: Record<string, THREE.IUniform>;
 
   constructor() {
     // stars: fixed seed. A power-law brightness spread (few bright, many faint, like a magnitude count), a colour
@@ -69,8 +98,15 @@ export class Sky {
     this.root.add(this.glare, this.sun);
     // Earth: fixed in the sky (azimuth, elevation from params), lit from the sun direction
     this.earthDir = new THREE.Vector3(Math.sin(EARTHV.az) * Math.cos(EARTHV.el), Math.sin(EARTHV.el), -Math.cos(EARTHV.az) * Math.cos(EARTHV.el)).normalize();
-    const earth = new THREE.Mesh(new THREE.SphereGeometry(this.R * 0.017, 48, 24), new THREE.MeshLambertMaterial({ map: earthTexture(), emissive: 0x000000, depthWrite: false }));
-    earth.renderOrder = -1; // sky layer: the far massifs draw over it
+    // true size: 12 742 km at 384 400 km is 1.90 deg across, so radius = distance x tan(0.95 deg)
+    const map = earthTexture();
+    this.earthU = { uMap: { value: map }, uHasMap: { value: map ? 1 : 0 }, uSun: { value: new THREE.Vector3(0, 1, 0) }, uE: { value: 3.2 } };
+    // transparent only for the draw order: after the additive stars, so its night side covers them; the massifs and
+    // terrain (opaque, drawn first) still hide it by depth
+    const earth = new THREE.Mesh(new THREE.SphereGeometry(this.R * 0.95 * Math.tan(0.95 * Math.PI / 180), 64, 32),
+      new THREE.ShaderMaterial({ uniforms: this.earthU, vertexShader: EARTH_VERT, fragmentShader: EARTH_FRAG, transparent: true, depthWrite: false }));
+    earth.renderOrder = -1;
+    earth.frustumCulled = false;
     earth.position.copy(this.earthDir).multiplyScalar(this.R * 0.95);
     earth.rotation.z = 0.4;
     this.root.add(earth);
@@ -82,6 +118,7 @@ export class Sky {
     this.sun.position.set(sx, sy, sz).multiplyScalar(this.R * 0.9);
     this.glare.position.copy(this.sun.position);
     this.sun.visible = frac > 0.001 || sy > -0.02;
+    (this.earthU.uSun!.value as THREE.Vector3).set(sx, sy, sz).normalize();
     this.glare.visible = false; // an aureole is an atmosphere cue
     // HDR sun core (well above the bloom threshold) and stars that fade as the eye adapts to daylight
     const sm = this.sun.material as THREE.SpriteMaterial;

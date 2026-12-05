@@ -5,10 +5,12 @@
 import * as THREE from 'three';
 
 const VERT = /* glsl */ `
+#include <packing>
 attribute vec4 aP0; // xyz spawn, w spawn time
 attribute vec4 aV;  // xyz velocity, w size (m)
 uniform float uTime, uPx, uLife;
-varying float vA; varying float vLit;
+uniform sampler2D uShadow; uniform mat4 uShadowM; uniform float uHasShadow; uniform float uBias;
+varying float vA; varying float vLit; varying float vSun;
 void main() {
   float t = uTime - aP0.w;
   vec3 p = aP0.xyz + aV.xyz * t + vec3(0.0, -0.81, 0.0) * t * t;
@@ -16,22 +18,34 @@ void main() {
   bool alive = t >= 0.0 && t < uLife && p.y > aP0.y - 0.35;
   vA = alive ? (1.0 - smoothstep(uLife * 0.6, uLife, t)) * smoothstep(0.0, 0.05, t) : 0.0;
   vLit = fract(aV.w * 97.0);
+  // sun visibility from the sun's shadow map (the grain flies through the rover's and the rocks' shadows)
+  vSun = 1.0;
+  if (uHasShadow > 0.5 && alive) {
+    vec4 sc = uShadowM * vec4(p, 1.0); sc.xyz /= sc.w;
+    if (sc.x > 0.0 && sc.x < 1.0 && sc.y > 0.0 && sc.y < 1.0 && sc.z < 1.0)
+      vSun = step(sc.z - uBias, unpackRGBAToDepth(texture2D(uShadow, sc.xy)));
+  }
   gl_PointSize = alive ? min(max(1.0, aV.w * uPx / max(-mv.z, 0.5)), 64.0) : 0.0;
   gl_Position = alive ? projectionMatrix * mv : vec4(2.0, 2.0, 2.0, 1.0);
 }
 `;
 
 const FRAG = /* glsl */ `
-uniform vec3 uColor;
-varying float vA; varying float vLit;
+uniform vec3 uColor; uniform vec3 uAmb; uniform vec3 uSunV;
+varying float vA; varying float vLit; varying float vSun;
 void main() {
   if (vA <= 0.0) discard;
   vec2 c = gl_PointCoord - 0.5; float d = dot(c, c);
   if (d > 0.25) discard;
-  float a = vA * (1.0 - d * 4.0);
-  gl_FragColor = vec4(uColor * (0.7 + 0.6 * vLit), a * 0.85);
+  // each grain is a little lit sphere: lambert from the sun's view-space direction, hard terminator (no air)
+  vec3 n = vec3(c.x * 2.0, -c.y * 2.0, sqrt(max(0.0, 1.0 - d * 4.0)));
+  float lam = max(dot(n, uSunV), 0.0) * 0.8 + 0.2 * max(uSunV.z, 0.0);
+  vec3 col = uColor * (0.7 + 0.6 * vLit) * lam * vSun + uAmb;
+  gl_FragColor = vec4(col, vA * smoothstep(0.25, 0.12, d) * 0.9);
 }
 `;
+
+const _dir = new THREE.Vector3();
 
 export class Dust {
   readonly points: THREE.Points;
@@ -50,13 +64,37 @@ export class Dust {
     this.p0.setUsage(THREE.DynamicDrawUsage); this.v.setUsage(THREE.DynamicDrawUsage);
     geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(capacity * 3), 3));
     geo.setAttribute('aP0', this.p0); geo.setAttribute('aV', this.v);
-    this.uniforms = { uTime: { value: 0 }, uPx: { value: 800 }, uLife: { value: 2.4 }, uColor: { value: new THREE.Color(0.5, 0.48, 0.45) } };
+    this.uniforms = {
+      uTime: { value: 0 }, uPx: { value: 800 }, uLife: { value: 2.4 }, uColor: { value: new THREE.Color(0.5, 0.48, 0.45) },
+      uAmb: { value: new THREE.Color(0.02, 0.02, 0.022) }, uSunV: { value: new THREE.Vector3(0, 0, 1) },
+      uShadow: { value: null }, uShadowM: { value: new THREE.Matrix4() }, uHasShadow: { value: 0 }, uBias: { value: 0.001 },
+    };
     this.points = new THREE.Points(geo, new THREE.ShaderMaterial({
       uniforms: this.uniforms, vertexShader: VERT, fragmentShader: FRAG, transparent: true, depthWrite: false,
     }));
     this.points.frustumCulled = false;
     this.points.renderOrder = 3;
+    // the sun is found once in the scene (the brightest directional light); its shadow map and direction are read
+    // every frame just before the draw, after the shadow pass has run
+    this.points.onBeforeRender = (_r, scene, camera) => {
+      if (!this.sun || this.sun.parent === null) {
+        this.sun = null;
+        scene.traverse((o) => { const l = o as THREE.DirectionalLight; if (l.isDirectionalLight && (!this.sun || l.intensity > this.sun.intensity)) this.sun = l; });
+      }
+      const u = this.uniforms, l = this.sun;
+      if (!l) return;
+      _dir.subVectors(l.position, l.target.position).normalize().transformDirection(camera.matrixWorldInverse);
+      (u.uSunV!.value as THREE.Vector3).copy(_dir);
+      const map = l.castShadow ? l.shadow.map : null;
+      u.uHasShadow!.value = map ? 1 : 0;
+      u.uShadow!.value = map ? map.texture : null;
+      if (map) {
+        (u.uShadowM!.value as THREE.Matrix4).copy(l.shadow.matrix);
+        const c = l.shadow.camera; u.uBias!.value = 0.25 / Math.max(1, c.far - c.near); // 25 cm along the light
+      }
+    };
   }
+  private sun: THREE.DirectionalLight | null = null;
 
   /** Active particle budget from the tier (0 hides the system). */
   setBudget(n: number): void { this.cap = Math.min(n, this.p0.count); this.points.visible = n > 0; if (this.head >= this.cap) this.head = 0; }
@@ -86,7 +124,9 @@ export class Dust {
   /** Uploads what changed and advances the clock. `px` is the drawing-buffer height over 2 tan(fov/2). */
   update(t: number, px: number, sunFrac: number): void {
     this.uniforms.uTime!.value = t; this.uniforms.uPx!.value = px;
-    (this.uniforms.uColor!.value as THREE.Color).setRGB(0.04 + 0.55 * sunFrac, 0.04 + 0.53 * sunFrac, 0.045 + 0.5 * sunFrac);
+    // lit grains match sunlit regolith (albedo x E); the shadowed side only sees earthshine and the ground's bounce
+    (this.uniforms.uColor!.value as THREE.Color).setRGB(0.6 * sunFrac, 0.58 * sunFrac, 0.55 * sunFrac);
+    (this.uniforms.uAmb!.value as THREE.Color).setRGB(0.018 + 0.03 * sunFrac, 0.018 + 0.029 * sunFrac, 0.021 + 0.027 * sunFrac);
     if (this.hi >= this.lo) {
       for (const a of [this.p0, this.v]) { a.clearUpdateRanges(); a.addUpdateRange(this.lo * 4, (this.hi - this.lo + 1) * 4); a.needsUpdate = true; }
       this.lo = Infinity; this.hi = -1;

@@ -1,6 +1,7 @@
 // Scanned PBR textures (Poly Haven, CC0, in public/textures/polyhaven). Loaded once, shared, created lazily so the
-// headless tests never touch them. Ground: the "moon dusted" regolith scans (normal + height carry the detail; their
-// albedo is almost flat, so the terrain keeps its own albedo field). Rock: a dry boulder scan, desaturated to basalt
+// headless tests never touch them. Ground: the "moon dusted" regolith scans, two sets of normal + height (the height
+// maps also drive the micro-shadow march, so each normal map is paired with its own height; their albedo is almost
+// flat, so the terrain keeps its own albedo field). Rock: a dry boulder scan, desaturated to basalt
 // grey at load because lunar rock has no iron-oxide warmth.
 import * as THREE from 'three';
 
@@ -8,7 +9,7 @@ const BASE = `${import.meta.env?.BASE_URL ?? '/'}textures/polyhaven/`;
 let cache: Textures | null = null;
 
 export interface Textures {
-  groundN: THREE.Texture; groundN2: THREE.Texture; groundH: THREE.Texture;
+  groundN: THREE.Texture; groundN2: THREE.Texture; groundH: THREE.Texture; groundH2: THREE.Texture;
   rockMap: THREE.Texture; rockN: THREE.Texture; rockR: THREE.Texture;
 }
 
@@ -50,6 +51,7 @@ export function textures(aniso = 8): Textures | null {
     groundN: load('moon_dusted_04_nor_gl_2k.jpg', false, aniso),
     groundN2: load('moon_dusted_02_nor_gl_2k.jpg', false, aniso),
     groundH: load('moon_dusted_04_disp_2k.jpg', false, aniso),
+    groundH2: load('moon_dusted_02_disp_2k.jpg', false, aniso),
     rockMap: load('rock_boulder_dry_diff_2k.jpg', true, aniso, desat),
     rockN: load('rock_boulder_dry_nor_gl_2k.jpg', false, aniso),
     rockR: load('rock_boulder_dry_rough_2k.jpg', false, aniso),

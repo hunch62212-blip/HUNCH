@@ -24,62 +24,149 @@ const ROCK0 = Math.atan2(WF0.y - P.y, WF0.x - P.x), BOG0 = Math.atan2(WR0.y - B0
 type Entry = { mat: string; vtx: number; pos: number; nrm: number; idx: number; count: number; u32: boolean; min: number[]; ext: number[] };
 type Manifest = { K: number; groups: Record<string, Entry[]> };
 
-/** Object-space dust and wear: regolith on up-facing faces, broken up by a value noise, rougher where dusty. */
-function dusty(m: THREE.MeshStandardMaterial, amount: number): THREE.MeshStandardMaterial {
+/** Surface families the shader dresses differently (one program, a uniform picks the branch). */
+const KIND = { paint: 0, metal: 1, pla: 2, tyre: 3, foil: 4, moulded: 5 } as const;
+type Kind = (typeof KIND)[keyof typeof KIND];
+
+/** Shared by every CAD material: the rover root (world) and its up axis, for height-above-ground grime. */
+const ROOT = { pos: { value: new THREE.Vector3() }, up: { value: new THREE.Vector3(0, 1, 0) } };
+
+/**
+ * Game-style surface dressing in object space (the CAD carries no UVs):
+ *  - regolith dust that settles on world-up faces and cakes the lower body where the wheels throw it;
+ *  - edge wear from screen-space curvature (anodise worn to bright bare metal, paint and plastic scuffed lighter);
+ *  - micro-normals: PLA layer lines, crinkled foil, the woven-steel tyre with its chevron grousers;
+ *  - roughness breakup everywhere so highlights never read as flat plastic.
+ * Every high-frequency term fades out by its own screen footprint, so nothing shimmers at distance.
+ */
+function dusty(m: THREE.MeshStandardMaterial, amount: number, kind: Kind, wheel: boolean): THREE.MeshStandardMaterial {
   m.onBeforeCompile = (sh) => {
     sh.uniforms.uDust = { value: amount };
+    sh.uniforms.uKind = { value: kind };
+    sh.uniforms.uWheel = { value: wheel ? 1 : 0 };
+    sh.uniforms.uRootPos = ROOT.pos; sh.uniforms.uRootUp = ROOT.up;
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vOP; varying vec3 vON;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvOP = position; vON = objectNormal;');
+      .replace('#include <common>', '#include <common>\nvarying vec3 vOP; varying vec3 vON; varying vec3 vWN; varying float vHg; uniform vec3 uRootPos; uniform vec3 uRootUp;')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+vOP = position; vON = objectNormal;
+vWN = normalize(mat3(modelMatrix) * objectNormal);
+vHg = dot((modelMatrix * vec4(position, 1.0)).xyz - uRootPos, uRootUp);`);
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
-varying vec3 vOP; varying vec3 vON; uniform float uDust;
+varying vec3 vOP; varying vec3 vON; varying vec3 vWN; varying float vHg; uniform float uDust; uniform float uKind; uniform float uWheel;
 float dh(vec3 p){ return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
 float dn(vec3 p){ vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(mix(dh(i), dh(i + vec3(1,0,0)), f.x), mix(dh(i + vec3(0,1,0)), dh(i + vec3(1,1,0)), f.x), f.y),
              mix(mix(dh(i + vec3(0,0,1)), dh(i + vec3(1,0,1)), f.x), mix(dh(i + vec3(0,1,1)), dh(i + vec3(1,1,1)), f.x), f.y), f.z); }
-float gDust = 0.0; float gN = 0.5;`)
+float gDust = 0.0; float gN = 0.5; float gF = 0.5; float gWear = 0.0; float gHt = 0.0; float gCav = 1.0; float gPx = 1.0;`)
       .replace('#include <color_fragment>', `#include <color_fragment>
-gN = dn(vOP * 9.0) * 0.6 + dn(vOP * 37.0) * 0.4;
-gDust = uDust * smoothstep(0.35, 0.95, normalize(vON + vec3(0.0, 1e-4, 0.0)).y) * smoothstep(0.25, 0.75, gN + 0.15);
-gDust += uDust * 0.18 * smoothstep(0.55, 0.9, dn(vOP * 4.0));
-diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.42, 0.40, 0.37), clamp(gDust, 0.0, 0.85));`)
+{
+  gPx = length(fwidth(vOP)) + 1e-6;                     // metres per pixel here
+  gN = dn(vOP * 9.0) * 0.6 + dn(vOP * 37.0) * 0.4;
+  float fine = dn(vOP * 160.0); gF = fine;
+  // edge wear: curvature = normal change per metre in screen space; only where triangles are bigger than pixels
+  vec3 vn = normalize(vNormal);
+  float curv = length(fwidth(vn)) / max(length(fwidth(vViewPosition)), 1e-5);
+  gWear = smoothstep(18.0, 70.0, curv) * smoothstep(0.3, 0.7, dn(vOP * 21.0) * 0.7 + fine * 0.3) * (1.0 - smoothstep(0.004, 0.02, gPx));
+  if (uWheel > 0.5) {
+    // wheels: dust packed into the tyre (object space, it turns with the wheel), lighter on the hub
+    float r = length(vOP.xy);
+    gDust = uDust * (0.15 + 0.45 * smoothstep(0.38, 0.5, r)) * smoothstep(0.2, 0.75, gN + 0.15 * fine);
+  } else {
+    float up = smoothstep(0.35, 0.9, normalize(vWN).y);
+    // spray from the wheels films the lower body: a soft height gradient, streaked a little, no blotches
+    float low = 1.0 - smoothstep(0.15, 1.5, vHg + 0.25 * (dn(vec3(vOP.x * 6.0, vOP.y * 0.8, vOP.z * 6.0)) - 0.5));
+    // a settled film on every up face, thicker in drifts (low-frequency), broken by fine grain
+    float drift = dn(vOP * 2.3);
+    gDust = uDust * (up * (0.5 + 0.35 * drift + 0.15 * fine) * 0.85
+          + 0.32 * low * (0.75 + 0.25 * fine)
+          + 0.08 * smoothstep(0.6, 0.9, dn(vOP * 3.0)));
+  }
+  if (uKind > 2.5 && uKind < 3.5) {
+    // woven steel hoop tyre: diamond weave on the running surface, chevron grousers, dark gaps into the carcass
+    float r = length(vOP.xy);
+    if (r > 0.46 && abs(vON.z) < 0.6) {
+      float u = atan(vOP.y, vOP.x) * 0.52, w = vOP.z, p = 0.045;
+      float w1 = 1.0 - abs(fract((u + w) / p) - 0.5) * 2.0, w2 = 1.0 - abs(fract((u - w) / p) - 0.5) * 2.0;
+      float wire = max(smoothstep(0.55, 0.95, w1), smoothstep(0.55, 0.95, w2));
+      float chev = fract(u / 0.2 + abs(w) * 1.2);
+      float gr = smoothstep(0.0, 0.03, chev) * (1.0 - smoothstep(0.12, 0.15, chev));
+      float aa = 1.0 - smoothstep(0.006, 0.018, gPx);
+      gCav = mix(1.0, mix(0.3, 1.0, max(wire, gr)), aa);
+      gHt = (wire * 0.0025 + gr * 0.006) * aa;
+      gWear = max(gWear, gr * 0.6 * aa);
+    }
+  } else if (uKind > 1.5 && uKind < 2.5) {
+    // printed PLA: 0.2 mm layers at 8.16x = 1.63 mm, along the part's build axis (object y)
+    float ph = vOP.y / 0.00163;
+    float aa = 1.0 - smoothstep(0.25, 0.6, fwidth(ph));
+    gHt = (sin(ph * 6.2831853) * 0.00012 + (fine - 0.5) * 0.0001) * aa;
+  } else if (uKind > 3.5 && uKind < 4.5) {
+    // crinkled foil: ridged noise
+    float c = abs(dn(vOP * 34.0) - 0.5) + 0.5 * abs(dn(vOP * 91.0) - 0.5);
+    gHt = c * 0.004 * (1.0 - smoothstep(0.004, 0.015, gPx));
+  } else if (uKind > 4.5) {
+    // moulded V5 plastic: fine stipple texture
+    gHt = (fine - 0.5) * 0.00025 * (1.0 - smoothstep(0.002, 0.008, gPx));
+  }
+  gWear *= 1.0 - smoothstep(0.2, 0.6, gDust);
+  vec3 bare = uKind > 0.5 && uKind < 1.5 ? vec3(0.93, 0.93, 0.92) : diffuseColor.rgb * 1.35 + 0.05;
+  diffuseColor.rgb = mix(diffuseColor.rgb, bare, gWear * (uKind > 0.5 && uKind < 1.5 ? 0.8 : 0.45));
+  diffuseColor.rgb *= gCav * (0.95 + 0.1 * gN);
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.2, 0.192, 0.178) * (0.88 + 0.24 * fine), clamp(gDust, 0.0, 0.9));
+}`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
-roughnessFactor = clamp(mix(roughnessFactor * (0.85 + 0.3 * gN), 0.95, gDust), 0.12, 1.0);`)
+roughnessFactor = roughnessFactor * (0.93 + 0.14 * gF) - gWear * 0.15;
+roughnessFactor = clamp(mix(roughnessFactor, 0.96, clamp(gDust, 0.0, 1.0)), 0.14, 1.0);`)
       .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>
-metalnessFactor *= 1.0 - clamp(gDust * 1.2, 0.0, 1.0);`);
+metalnessFactor *= 1.0 - clamp(gDust * 1.15, 0.0, 1.0);`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+if (gHt != 0.0) {
+  // derivative bump (Mikkelsen): height in metres over the view-space surface
+  vec3 dpx = dFdx(-vViewPosition), dpy = dFdy(-vViewPosition);
+  float hx = dFdx(gHt), hy = dFdy(gHt);
+  vec3 r1 = cross(dpy, normal), r2 = cross(normal, dpx);
+  float det = dot(dpx, r1);
+  vec3 grad = sign(det) * (hx * r1 + hy * r2);
+  normal = normalize(abs(det) * normal - grad);
+}`);
   };
-  m.customProgramCacheKey = () => 'dusty'; // same source for every amount (it is a uniform)
+  m.customProgramCacheKey = () => 'dusty2'; // same source for every material (amount, kind, wheel are uniforms)
   return m;
 }
 
-const pbr = (color: number, roughness: number, metalness: number, dust = 0.55, extra: THREE.MeshStandardMaterialParameters = {}): THREE.MeshStandardMaterial =>
-  dusty(new THREE.MeshStandardMaterial({ color, roughness, metalness, ...extra }), dust);
+const pbr = (color: number, roughness: number, metalness: number, dust: number, kind: Kind, extra: THREE.MeshStandardMaterialParameters = {}) =>
+  (wheel: boolean): THREE.Material => dusty(new THREE.MeshStandardMaterial({ color, roughness, metalness, ...extra }), dust, kind, wheel);
 
-const MATS: Record<string, () => THREE.Material> = {
-  alu: () => pbr(0xc4c9cf, 0.34, 0.92, 0.6),
-  steel: () => pbr(0x9ea4ac, 0.28, 1.0, 0.4),
-  v5: () => pbr(0x1c1e21, 0.48, 0.05, 0.6),
-  v5grey: () => pbr(0x55595d, 0.5, 0.1, 0.5),
-  v5cap: () => pbr(0xd6d2bc, 0.5, 0.0, 0.4),
-  orange: () => pbr(0xe35a12, 0.42, 0.0, 0.55, { emissive: 0x000000 }),
-  white: () => pbr(0xe8e8e2, 0.5, 0.0, 0.5),
-  darkgrey: () => pbr(0x3e3f44, 0.62, 0.1, 0.65),
-  black: () => pbr(0x151517, 0.5, 0.05, 0.5),
-  grey: () => pbr(0x8c8c91, 0.5, 0.2, 0.5),
-  gold: () => pbr(0xd9b24a, 0.26, 1.0, 0.3),
-  red: () => pbr(0xb8161a, 0.38, 0.0, 0.35),
-  yellow: () => pbr(0xf2c200, 0.4, 0.0, 0.45),
-  pcb: () => pbr(0x13643a, 0.45, 0.1, 0.2),
+const K_ = KIND;
+// Albedos are linear and physically plausible (anodised Al ~0.6-0.7 F0, PLA 0.3-0.6, V5 black ~0.03).
+const MATS: Record<string, (wheel: boolean) => THREE.Material> = {
+  alu: pbr(0xc2c6cc, 0.55, 1.0, 0.55, K_.metal),         // bead-blasted clear anodise
+  steel: pbr(0xa4a9b0, 0.3, 1.0, 0.4, K_.metal),
+  v5: pbr(0x1a1b1e, 0.56, 0.0, 0.6, K_.moulded),
+  v5grey: pbr(0x50545a, 0.55, 0.0, 0.5, K_.moulded),
+  v5cap: pbr(0xcfcab4, 0.52, 0.0, 0.4, K_.moulded),
+  orange: pbr(0xe0581a, 0.5, 0.0, 0.55, K_.pla),
+  white: pbr(0xe4e4de, 0.55, 0.0, 0.5, K_.pla),
+  darkgrey: pbr(0x3b3c41, 0.66, 0.0, 0.65, K_.pla),
+  black: pbr(0x141416, 0.6, 0.0, 0.5, K_.moulded),
+  grey: pbr(0x8c8c91, 0.5, 0.2, 0.5, K_.paint),
+  gold: pbr(0xe0b85a, 0.24, 1.0, 0.3, K_.foil),
+  red: pbr(0xb0141a, 0.42, 0.0, 0.35, K_.moulded),
+  yellow: pbr(0xf0c000, 0.48, 0.0, 0.45, K_.pla),
+  pcb: pbr(0x13643a, 0.45, 0.1, 0.2, K_.paint),
   green: () => new THREE.MeshBasicMaterial({ color: new THREE.Color(0.3, 4.5, 0.8) }),
-  blue: () => new THREE.MeshStandardMaterial({ color: 0x0b1838, roughness: 0.18, metalness: 0.7, envMapIntensity: 2 }),
+  c255_0_0: () => new THREE.MeshBasicMaterial({ color: new THREE.Color(5.5, 0.25, 0.12) }), // V5 motor status LEDs
+  blue: () => new THREE.MeshStandardMaterial({ color: 0x0b1838, roughness: 0.12, metalness: 0.7, envMapIntensity: 2 }),
 };
-function material(key: string): THREE.Material {
+function material(key: string, wheel: boolean): THREE.Material {
+  // the hoop tyre is the aluminium-tagged body of the wheel: woven steel, heavier dust
+  if (wheel && key === 'alu') return pbr(0xb4b8bc, 0.42, 1.0, 0.6, K_.tyre)(true);
   const mk = MATS[key];
-  if (mk) return mk();
+  if (mk) return mk(wheel);
   const m = /^c(\d+)_(\d+)_(\d+)$/.exec(key);
   const c = m ? (Number(m[1]) << 16) | (Number(m[2]) << 8) | Number(m[3]) : 0x888888;
-  return pbr(c, 0.5, 0.05, 0.45);
+  return pbr(c, 0.52, 0.0, 0.45, K_.pla)(wheel);
 }
 
 /** Decodes one packed entry (u16 positions over a box, i8 normals, u16/u32 indices) into a geometry. */
@@ -104,6 +191,8 @@ export class CadRover {
   private readonly spin: THREE.Object3D[] = [];
   readonly lamps: THREE.Mesh[] = [];
   private beacon: THREE.Mesh | null = null;
+  private readonly lampM = new THREE.MeshBasicMaterial({ color: new THREE.Color(0.035, 0.036, 0.04) });
+  private readonly q = new THREE.Quaternion();
   private lastLift = 0;
   ready = false;
 
@@ -115,11 +204,14 @@ export class CadRover {
         fetch(`${url}.bin`).then((r) => { if (!r.ok) throw new Error(String(r.status)); return r.arrayBuffer(); }),
       ]);
       const mats = new Map<string, THREE.Material>();
-      const mat = (k: string): THREE.Material => { let m = mats.get(k); if (!m) { m = material(k); mats.set(k, m); } return m; };
+      const mat = (k: string, wheel: boolean): THREE.Material => {
+        const key = (wheel ? 'w:' : '') + k;
+        let m = mats.get(key); if (!m) { m = material(k, wheel); mats.set(key, m); } return m;
+      };
       const build = (name: string): THREE.Group => {
         const g = new THREE.Group(); g.name = name;
         for (const e of man.groups[name] ?? []) {
-          const m = new THREE.Mesh(decode(bin, e), mat(e.mat));
+          const m = new THREE.Mesh(decode(bin, e), mat(e.mat, name.startsWith('wheel')));
           const emissive = m.material instanceof THREE.MeshBasicMaterial;
           m.castShadow = !emissive; m.receiveShadow = !emissive;
           g.add(m);
@@ -148,13 +240,14 @@ export class CadRover {
   /** Emissive bits the CAD carries only as plain colours: headlight lenses, amber beacon, V5 Brain screen. */
   private dress(): void {
     const body = this.part.get('body')!;
-    const lampM = new THREE.MeshBasicMaterial({ color: new THREE.Color(9, 8.6, 7.6) });
+    // headlight lenses: always there (dark glass by day), lit at night; nudged off the bezel so they never z-fight
+    this.lampM.polygonOffset = true; this.lampM.polygonOffsetFactor = -2; this.lampM.polygonOffsetUnits = -2;
     const lg = new THREE.CircleGeometry(11.2 * MM, 24); lg.rotateY(Math.PI / 2);
-    for (const sz of [-1, 1]) { const l = new THREE.Mesh(lg, lampM); l.position.set(301.2 * MM, 484 * MM, sz * 150 * MM); l.visible = false; this.lamps.push(l); body.add(l); }
+    for (const sz of [-1, 1]) { const l = new THREE.Mesh(lg, this.lampM); l.position.set(301.6 * MM, 484 * MM, sz * 150 * MM); this.lamps.push(l); body.add(l); }
     const yt = 551.5;
     this.beacon = new THREE.Mesh(new THREE.CylinderGeometry(11.3 * MM, 11.3 * MM, 22.4 * MM, 20), new THREE.MeshBasicMaterial({ color: new THREE.Color(6, 1.6, 0.2) }));
     this.beacon.position.set(-90 * MM, (yt + 23) * MM, 230 * MM); body.add(this.beacon);
-    const scr = new THREE.Mesh(new THREE.PlaneGeometry(88 * MM, 66 * MM), new THREE.MeshStandardMaterial({ color: 0x050a14, roughness: 0.08, metalness: 0.2, emissive: 0x2a64c8, emissiveIntensity: 1.3 }));
+    const scr = new THREE.Mesh(new THREE.PlaneGeometry(88 * MM, 66 * MM), new THREE.MeshStandardMaterial({ color: 0x050a14, roughness: 0.08, metalness: 0.2, emissive: 0x2a64c8, emissiveIntensity: 1.3, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
     scr.rotation.x = -Math.PI / 2; scr.position.set(176 * MM, (yt + 8 + 31.9) * MM, -75 * MM); body.add(scr);
   }
 
@@ -183,7 +276,11 @@ export class CadRover {
     df.rotation.x = Math.asin(Math.max(-1, Math.min(1, (dy[0]! - dy[1]!) / (2 * TIE_Z))));
     // the CAD plate underside sits 82 mm high (3.918 m); seat it on deckUnderY so it meets the pad at engagement
     this.part.get('carriage')!.position.y = G.deckUnderY - CAD_PLATE_Y - f[F.lift]!;
-    for (const l of this.lamps) l.visible = night;
+    this.lampM.color.setRGB(night ? 9 : 0.035, night ? 8.6 : 0.036, night ? 7.6 : 0.04);
+    // dust and grime reference: the rover root in world space and its up axis
+    ROOT.pos.value.set(f[F.x]!, f[F.y]!, f[F.z]!);
+    this.q.set(f[F.qx]!, f[F.qy]!, f[F.qz]!, f[F.qw]!);
+    ROOT.up.value.set(0, 1, 0).applyQuaternion(this.q);
     if (this.beacon) {
       // beacon by state: E-stop solid red, lift moving fast amber, carrying slow amber, docked green breathing,
       // driving amber rotating, idle dim amber
