@@ -39,7 +39,7 @@ Open http://127.0.0.1:5174. Quality starts at the tier that fits the machine and
 | Speed empty / loaded | 5 / 2.5 m/s | cited (V1 operator decision) |
 | Lift stroke / carried axis height | 0.88 m / 2.282 m | derived |
 | Prototype scale | 1:8.16 | cited |
-| Assumed values | 315 of 484 | see docs/ASSUMPTIONS.md |
+| Assumed values | 317 of 486 | see docs/ASSUMPTIONS.md |
 <!-- /GEN:key-numbers -->
 
 ## Documents

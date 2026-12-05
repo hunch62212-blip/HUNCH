@@ -33,6 +33,15 @@ test('M9 scout lead: hazards reach the rover map and the planner replans', async
   assert.ok(Number(r!.report.scoutHazards) > 0, why(r!));
 });
 
+test('M11 container haul: deadlift CC-20B, set it down at the drop-off, return to the start', async () => {
+  const { sim, runs: [r] } = await runMissions(['M11'], 3000);
+  assert.equal(r!.report.result, 'done', why(r!));
+  const c = sim.phys.cargo.find((q) => q.id === 'CC-20B')!;
+  assert.equal(c.phase, 'ground');
+  const d = sim.site.drop;
+  assert.ok(Math.hypot(c.x - d.x, c.z - d.z) < 6, `container ${Math.hypot(c.x - d.x, c.z - d.z).toFixed(1)} m from the drop-off`);
+});
+
 test('M10 hub controller lost on the move: detected, responded to, the rover arrives', async () => {
   const { runs: [r] } = await runMissions(['M10'], 2000);
   assert.equal(r!.report.faultDetected, true, why(r!));

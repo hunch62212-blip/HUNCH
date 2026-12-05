@@ -25,6 +25,7 @@ const SCENARIOS: { id: string; title: string; opts: Partial<StartOptions>; missi
   { id: 'M8', title: 'Box cargo cycle', opts: {}, missions: ['M8'] },
   { id: 'M9', title: 'Scout lead', opts: {}, missions: ['M9'] },
   { id: 'M10', title: 'Fault on the move', opts: {}, missions: ['M10'] },
+  { id: 'M11', title: 'Container haul to the drop-off', opts: {}, missions: ['M11'] },
   { id: 'NP', title: 'Night park (demo sun, near sunset)', opts: { sun: 'demo', phase0: 0.45 }, missions: ['NP'] },
   { id: 'free', title: 'Free drive, real sun', opts: {} },
 ];

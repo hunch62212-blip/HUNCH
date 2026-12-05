@@ -2,17 +2,19 @@
 // Targets are named, not precomputed, so a program reads the world when its task starts (which cargo is next, which
 // port is free) and a program snapshot is just JSON.
 import { CARGO_MANIFEST } from '../params/cargo.ts';
+import { MI } from '../params/mission.ts';
 import type { Site, XZ } from '../physics/terrain.ts';
 import type { MissionId } from './commands.ts';
 
 /** Where a goto ends: a fixed map point, or the approach point of the current cargo / port / dock. */
-export type Goal = { at: 'point'; x: number; z: number } | { at: 'cargo' } | { at: 'port' } | { at: 'dock' };
+export type Goal = { at: 'point'; x: number; z: number } | { at: 'cargo' } | { at: 'port' } | { at: 'dock' } | { at: 'drop' } | { at: 'start' };
 
 export type Task =
   | { k: 'goto'; goal: Goal; speed?: number; inject?: { atM: number; id: string; inst: string } }
   | { k: 'select'; cargo: string } // pick the cargo for the next line-up ('next' = manifest order)
   | { k: 'line' } | { k: 'straddle' } | { k: 'pick' } | { k: 'exit' }
   | { k: 'berth' }
+  | { k: 'place' } | { k: 'clear' } // set the carried module down on the ground; reverse off it
   | { k: 'park' }
   | { k: 'sleep' } | { k: 'strand' }
   | { k: 'act'; op: 'scout-lead' | 'scout-recall' | 'scan-off' | 'scan-on' | 'mark' | 'report' }
@@ -62,6 +64,8 @@ export function program(id: MissionId, c: ProgramContext): Task[] {
     case 'M9': return [{ k: 'act', op: 'mark' }, { k: 'act', op: 'scout-lead' }, { k: 'goto', goal: along(here, s, 400, 0), speed: 2 },
       { k: 'act', op: 'scout-recall' }, { k: 'act', op: 'report' }];
     case 'M10': return [{ k: 'act', op: 'mark' }, { k: 'goto', goal: along(here, s, 300, 0), inject: { atM: 100, id: 'mc', inst: 'FL' } }, { k: 'act', op: 'report' }];
+    case 'M11': return [...pickup('CC-20B'), { k: 'exit' }, { k: 'goto', goal: { at: 'drop' } },
+      { k: 'place' }, { k: 'clear' }, { k: 'goto', goal: { at: 'start' }, speed: MI.returnSpeed }];
     case 'NP': return c.docked ? [{ k: 'sleep' }] : c.stranded ? [{ k: 'strand' }] : [...toDock(), { k: 'sleep' }];
     case 'RTD': return toDock();
   }
@@ -70,7 +74,7 @@ export function program(id: MissionId, c: ProgramContext): Task[] {
 /** Human-readable task line for the timeline and the judge view. */
 export function taskText(t: Task): string {
   switch (t.k) {
-    case 'goto': return t.goal.at === 'point' ? `drive to (${t.goal.x.toFixed(0)}, ${t.goal.z.toFixed(0)})` : `drive to the ${t.goal.at} approach`;
+    case 'goto': return t.goal.at === 'point' ? `drive to (${t.goal.x.toFixed(0)}, ${t.goal.z.toFixed(0)})` : `drive to the ${t.goal.at === 'drop' ? 'drop-off' : t.goal.at === 'start' ? 'start area' : t.goal.at + ' approach'}`;
     case 'select': return `select cargo ${t.cargo}`;
     case 'act': return t.op;
     case 'wait': return `wait ${t.s} s`;

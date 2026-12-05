@@ -30,7 +30,7 @@ export interface Site {
   /** berthing ports on the habitat face in delivery order (outer ports first) and their approach points */
   readonly ports: readonly XZ[]; readonly portApproaches: readonly XZ[];
   readonly dock: XZ; readonly dockMasts: readonly [XZ, XZ]; readonly relay: XZ;
-  readonly cargo: readonly XZ[]; readonly staging: XZ; readonly start: XZ;
+  readonly cargo: readonly XZ[]; readonly drop: XZ; readonly staging: XZ; readonly start: XZ;
   readonly flat: readonly FlatZone[];
 }
 
@@ -55,6 +55,7 @@ export function siteLayout(heightRaw: (x: number, z: number) => number): Site {
     dock, dockMasts: [at(dock, 0, W.dockArrayOffset), at(dock, 0, -W.dockArrayOffset)],
     relay: at(hab, 0, W.relayL),
     cargo: [-1, 0, 1].map((s) => at(cargoRow, 0, s * W.cargoSpacing)),
+    drop: at(dock, W.dropT, 0),
     staging: at(pad, W.stagingT, 0),
     start: at(pad, W.startT, 0),
     flat: [zone('pad', pad, W.flatPad), zone('hab', hab, W.flatHab), zone('dock', dock, W.flatDock), zone('cargo', cargoRow, W.flatCargo)],

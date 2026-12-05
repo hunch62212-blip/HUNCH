@@ -549,6 +549,36 @@ export class SiteModels {
       g.add(arr); this.arrays.push(arr);
       this.root.add(g);
     }
+    // battery vault beside the dock: the night bank lives inside a regolith-bermed shelter (thermal mass + dust and
+    // micrometeoroid cover), radiator fins on top, a buried cable run to each array mast and to the coupler
+    const at = (o: { x: number; z: number }, dt: number, dl: number): [number, number] => [o.x + s.t.x * dt + s.l.x * dl, o.z + s.t.z * dt + s.l.z * dl];
+    {
+      const [vx, vz] = at(s.dock, 6, 20), vy = heightAt(vx, vz);
+      const v = new THREE.Group(); v.position.set(vx, vy, vz); v.rotation.y = Math.atan2(-s.t.z, s.t.x);
+      const berm = new THREE.Mesh(new THREE.CylinderGeometry(3.2, 5.2, 2.2, 28, 1), std(0x8c877e, 0.97, 0));
+      berm.scale.set(1.5, 1, 1); berm.position.y = 1.0; berm.castShadow = true; berm.receiveShadow = true; v.add(berm);
+      v.add(box(MAT.white, 5.0, 1.0, 3.4, 0, 2.4, 0));                     // vault lid
+      for (let k = -4; k <= 4; k++) v.add(box(MAT.frame, 0.06, 0.55, 3.0, k * 0.5, 3.2, 0)); // radiator fins
+      v.add(box(MAT.dark, 1.2, 1.6, 0.2, 2.6, 1.2, 1.9));                   // service hatch
+      const led = new THREE.Mesh(new THREE.SphereGeometry(0.08, 8, 6), new THREE.MeshBasicMaterial({ color: new THREE.Color(0.4, 4, 0.8) }));
+      led.position.set(2.6, 2.2, 2.02); v.add(led);
+      this.root.add(v);
+      for (const m of [...s.dockMasts, s.dock]) {                          // cable trenches (raised regolith strips)
+        const tr = box(std(0x7d786f, 0.98, 0), 1, 0.08, 0.5); beam(tr, vx, heightAt(vx, vz) + 0.04, vz, m.x, heightAt(m.x, m.z) + 0.04, m.z); this.root.add(tr);
+      }
+    }
+    // container drop-off next to the dock: a painted set-down box with corner reflector posts
+    {
+      const d = s.drop, ddy = heightAt(d.x, d.z), yaw = Math.atan2(-s.t.z, s.t.x);
+      const g = new THREE.Group(); g.position.set(d.x, ddy + 0.03, d.z); g.rotation.y = yaw;
+      const paint = std(0xd8c27a, 0.8, 0);
+      for (const sx of [-1, 1]) g.add(box(paint, 9, 0.02, 0.25, 0, 0, sx * 3.2), box(paint, 0.25, 0.02, 6.4, sx * 4.5, 0, 0));
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+        g.add(box(MAT.frame, 0.12, 1.2, 0.12, sx * 4.8, 0.6, sz * 3.5));
+        const cap = new THREE.Mesh(new THREE.SphereGeometry(0.1, 8, 6), MAT.beacon); cap.position.set(sx * 4.8, 1.25, sz * 3.5); g.add(cap);
+      }
+      this.root.add(g);
+    }
     // comms relay mast with a dish toward Earth
     const ry = heightAt(s.relay.x, s.relay.z);
     const relay = new THREE.Group(); relay.position.set(s.relay.x, ry, s.relay.z);

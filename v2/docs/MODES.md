@@ -62,6 +62,10 @@ Every state has an exit-to-safe path: a failing entry precondition, guard (on th
 | pick.hold | pick | Stability hold: watch the tip margin before driving loaded. | 15 s | - |
 | pick.retract | pick | Missed: raise the carriage, back off and line up again. | 30 s | - |
 | exit | mission | Drive straight ahead off the pad row before turning loaded. | 54 s | - |
+| place | mission | Lower the carried module onto the ground and release the pins. | - | - |
+| place.lower | place | Lower the carriage until the module sits on its skids and the pins unload. | 30 s | yes |
+| place.raise | place | Raise the empty carriage to the stowed travel. | 30 s | - |
+| clear | mission | Reverse straight back off the set-down module before turning. | 54 s | - |
 | berth | mission | Berth the carried module at a habitat port. | - | - |
 | berth.approach | berth | Track the port axis, trim the lift to the collar height, crawl into the bellows until soft capture. | 880 s | yes |
 | berth.hold | berth | Brakes on while the latches close, the vestibule is leak-checked and the hatch opens. | 74 s | - |
@@ -136,6 +140,7 @@ Every command returns `{accepted, reason}`; the reason is the text of the first 
 | M8 | Box cargo cycle | Pick up the 20 ft box (CC-20B) and berth it. | noEstop, noSafe, noSurvival, driveOk, noMission, reserve, empty, portFree, liftOk |
 | M9 | Scout lead | Send the scout ahead on a 400 m leg; its hazards go into the rover map and the planner avoids them. | noEstop, noSafe, noSurvival, driveOk, noMission, reserve, scoutAlive |
 | M10 | Fault on the move | Drive a 300 m leg, lose the front-left hub controller on the way; FDIR detects it, applies the response and the rover arrives. | noEstop, noSafe, noSurvival, driveOk, noMission, reserve |
+| M11 | Container haul | Deadlift the 20 ft container (CC-20B) off the ground, haul it to the drop-off next to the solar power dock, lower it onto its skids, back out and drive back to the start. | noEstop, noSafe, noSurvival, driveOk, noMission, reserve, empty, liftOk |
 | NP | Night park | Park on the power dock and sleep through the night; if the dock cannot be reached before sunset, stop and survive the night in place. | noEstop, noSafe, noSurvival, driveOk, noMission |
 | RTD | Return to dock | Drive to the power dock and couple for charging. | noEstop, noSafe, noSurvival, driveOk, noMission, notDocked |
 
@@ -155,5 +160,6 @@ For a fresh site with every module on the pad row. Point goals are shown in a fr
 | M8 | select cargo CC-20B → drive to the cargo approach → line → straddle → pick → exit → drive to the port approach → berth |
 | M9 | mark → scout-lead → drive to (400, 0) → scout-recall → report |
 | M10 | mark → drive to (300, 0) → report |
+| M11 | select cargo CC-20B → drive to the cargo approach → line → straddle → pick → exit → drive to the drop-off → place → clear → drive to the start area |
 | NP | drive to the dock approach → park → sleep |
 | RTD | drive to the dock approach → park |

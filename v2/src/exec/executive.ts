@@ -381,6 +381,8 @@ export class Executive {
       const c = this.phys.cargo[r.k]!, back = CARGO_TYPES[c.type]!.length / 2 + MI.lineUpStandoff + MI.preLineUp;
       return [c.x - s.t.x * back, c.z - s.t.z * back];
     }
+    if (g.at === 'drop') return [s.drop.x, s.drop.z];
+    if (g.at === 'start') return [s.start.x, s.start.z];
     if (g.at === 'port') { if (r.j < 0) r.j = this.sys.ports.free(); const a = s.portApproaches[Math.max(0, r.j)]!; return [a.x, a.z]; }
     return [s.dock.x - s.t.x * MI.preLineUp, s.dock.z - s.t.z * MI.preLineUp];
   }
@@ -548,6 +550,8 @@ export function missionStates(): S[] {
           case 'straddle': return 'straddle';
           case 'pick': return 'pick.lower';
           case 'exit': r.backS = NaN; return 'exit';
+          case 'place': return 'place.lower';
+          case 'clear': r.backS = NaN; return 'clear';
           case 'berth': if (r.j < 0) r.j = c.sys.ports.free(); c.aim('port'); r.retries = 0; return 'berth.approach';
           case 'park': c.aim('dock'); r.retries = 0; return 'park.approach';
           case 'sleep': r.nightSeen = false; return 'sleep';
@@ -704,6 +708,35 @@ export function missionStates(): S[] {
         r.backS += Math.abs(c.phys.pose.speed) * dt;
         if (r.backS >= MI.exitStraight) { c.v = 0; return c.sys.stopped() ? 'next' : ''; }
         c.v = MI.exitSpeed; c.w = 0;
+        return '';
+      },
+    },
+    // ---- place (container haul): set the carried module down on its skids at the drop-off, then reverse off it
+    { id: 'place', parent: 'mission', text: 'Lower the carried module onto the ground and release the pins.' },
+    {
+      id: 'place.lower', parent: 'place', text: 'Lower the carriage until the module sits on its skids and the pins unload.', timeout: () => LIFT.stroke / LIFT.speed + 15,
+      guard: (c) => (c.sys.health.fx.liftInhibit ? 'lift inhibited by a fault' : null),
+      enter: (c) => c.liftTo(LIFT.stroke),
+      run: (c) => {
+        const lf = c.phys.lift;
+        if (lf.carried < 0 && lf.pinned < 0) { c.hsm.why = 'module on its skids, pins released'; return 'place.raise'; }
+        if (lf.carried >= 0 && lf.s >= LIFT.stroke - 1e-3) { c.hsm.why = 'carriage at full stroke before touchdown'; return 'failed'; }
+        return '';
+      },
+    },
+    {
+      id: 'place.raise', parent: 'place', text: 'Raise the empty carriage to the stowed travel.', timeout: () => LIFT.stroke / LIFT.speed + 15,
+      enter: (c) => c.liftTo(0),
+      run: (c) => (c.phys.lift.s < 0.01 ? 'next' : ''),
+    },
+    {
+      id: 'clear', parent: 'mission', text: 'Reverse straight back off the set-down module before turning.', timeout: () => MI.exitStraight / MI.exitSpeed + 30,
+      run: (c, dt) => {
+        const r = c.run;
+        if (Number.isNaN(r.backS)) r.backS = 0;
+        r.backS += Math.abs(c.phys.pose.speed) * dt;
+        if (r.backS >= MI.exitStraight) { c.v = 0; return c.sys.stopped() ? 'next' : ''; }
+        c.v = -MI.exitSpeed; c.w = 0;
         return '';
       },
     },

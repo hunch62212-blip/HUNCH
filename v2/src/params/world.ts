@@ -26,6 +26,7 @@ export const WORLD = {
   dockT: assumed(-24, 'm', 'power dock pad, habitat frame t'),
   dockL: assumed(62, 'm', 'power dock pad, habitat frame l'),
   dockArrayOffset: assumed(11, 'm', 'array masts sit +-this along l from the dock pad'),
+  dropT: assumed(-11, 'm', 'container drop-off, power dock frame t (inside the graded dock apron, clear of the array masts)'),
   relayL: assumed(-18, 'm', 'comms relay mast, habitat frame l'),
   relayHeight: assumed(15, 'm', 'comms relay mast height'),
   flatPad: assumed(70, 'm', 'graded radius around the pad'),

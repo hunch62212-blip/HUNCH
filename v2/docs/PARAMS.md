@@ -9,7 +9,7 @@ Every number the simulator uses, with its unit, confidence and source. Values ar
 | measured | 0 |
 | cited | 125 |
 | derived | 44 |
-| assumed | 315 |
+| assumed | 317 |
 
 ## Scale and profiles (`scale`)
 
@@ -102,6 +102,7 @@ Every number the simulator uses, with its unit, confidence and source. Values ar
 | `dockT` | -24 m | assumed | engineering estimate | power dock pad, habitat frame t |
 | `dockL` | 62 m | assumed | engineering estimate | power dock pad, habitat frame l |
 | `dockArrayOffset` | 11 m | assumed | engineering estimate | array masts sit +-this along l from the dock pad |
+| `dropT` | -11 m | assumed | engineering estimate | container drop-off, power dock frame t (inside the graded dock apron, clear of the array masts) |
 | `relayL` | -18 m | assumed | engineering estimate | comms relay mast, habitat frame l |
 | `relayHeight` | 15 m | assumed | engineering estimate | comms relay mast height |
 | `flatPad` | 70 m | assumed | engineering estimate | graded radius around the pad |
@@ -466,6 +467,7 @@ Every number the simulator uses, with its unit, confidence and source. Values ar
 | `crawlDock` | 20 m | cited | AEGIS-V1 src/sim/config.js | crawl speed inside this distance of the port |
 | `exitStraight` | 12 m | cited | AEGIS-V1 src/sim/config.js | straight departure along the module axis after pickup |
 | `exitSpeed` | 0.5 m/s (1.8 km/h) | cited | AEGIS-V1 src/sim/config.js |  |
+| `returnSpeed` | 2 m/s (7.2 km/h) | assumed | engineering estimate | empty return leg of the container haul (M11): at the full empty speed the light rover tipped past the upset limit on the 1 km rough route back |
 | `crawlSpeed` | 0.3 m/s (1.08 km/h) | assumed | engineering estimate | crawl speed near cargo and port |
 | `creepSpeed` | 0.1 m/s (0.36 km/h) | assumed | engineering estimate | straddle creep over the module |
 | `lineUpStandoff` | 9 m | assumed | engineering estimate | line-up point behind the cargo end |

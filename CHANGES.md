@@ -188,3 +188,9 @@ Terrain shader: mid-range relief bends the normal out to the horizon, ejecta ray
 - `v2/src/app/render/models.ts` `RoverModel` rebuilt to follow `cad/fusion/vex` (AEGIS_VEX_1_1) at 8.16x: perforated aluminium C-channel frame on the 0.5 in grid, printed PLA rocker (blue), bogie (orange) and differential (yellow) links with 608 bearing bosses, V5 motor pods on the four driven wheels, VEX-style wheels, V5 Brain + battery + radio on the rear deck, Pi 4 + EXP Brain + power bank on the front deck, smart cables along the arms and a USB arch over the differential.
 - Sensing drawn as in the CAD: one camera on a nose mast with a CSI ribbon, three range sensors (left, right, rear). LiDAR puck and stereo bar removed from the model.
 - Wheel stations, pivots, deck height and link plane still come from `G`, so physics, hashes and goldens are unchanged.
+
+## 2026-12-05 V2 mission M11: container haul to the drop-off by the solar power dock
+- New mission M11 (HUD button, judge scenario, slow test): deadlift the 20 ft container CC-20B off the ground, exit the pad row, haul it to the drop-off, lower it onto its skids (new `place` task: carriage down until touchdown and pin release, carriage back up), reverse 12 m off it (new `clear` task), drive back to the start area.
+- Drop-off `site.drop` sits 11 m from the power dock pad toward the pad row, inside the graded dock apron (`W.dropT` [ASSUMED]); no new flat zone, so the heightfield and existing goldens are unchanged.
+- Return leg capped at `MI.returnSpeed` 2 m/s [ASSUMED]: at the full empty speed the rover passed the upset tilt limit on the 1 km rough route back (seed 1, t 1599 s). Finding for the NASA review: the empty rover is less stable on rough ground than loaded.
+- Render: battery vault beside the dock (regolith-bermed shelter holding the night bank, radiator fins, buried cable runs to both array masts and the coupler) and a painted set-down box with corner reflector posts at the drop-off.

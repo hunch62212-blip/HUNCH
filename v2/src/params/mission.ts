@@ -30,6 +30,7 @@ export const MISSION = {
   crawlDock: cited(20, 'm', SRC.V1, 'crawl speed inside this distance of the port'),
   exitStraight: cited(12, 'm', SRC.V1, 'straight departure along the module axis after pickup'),
   exitSpeed: cited(0.5, 'm/s', SRC.V1),
+  returnSpeed: assumed(2, 'm/s', 'empty return leg of the container haul (M11): at the full empty speed the light rover tipped past the upset limit on the 1 km rough route back'),
   crawlSpeed: assumed(0.3, 'm/s', 'crawl speed near cargo and port'),
   creepSpeed: assumed(0.1, 'm/s', 'straddle creep over the module'),
   lineUpStandoff: assumed(9, 'm', 'line-up point behind the cargo end'),

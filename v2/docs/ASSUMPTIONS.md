@@ -2,7 +2,7 @@
 
 # Assumptions register
 
-315 values have no source yet. Each is an engineering estimate or a tuning value; replace it with a measured or cited value when one exists (then change its confidence in src/params).
+317 values have no source yet. Each is an engineering estimate or a tuning value; replace it with a measured or cited value when one exists (then change its confidence in src/params).
 
 ## Moon
 
@@ -55,6 +55,7 @@
 | `dockT` | -24 m | power dock pad, habitat frame t |
 | `dockL` | 62 m | power dock pad, habitat frame l |
 | `dockArrayOffset` | 11 m | array masts sit +-this along l from the dock pad |
+| `dropT` | -11 m | container drop-off, power dock frame t (inside the graded dock apron, clear of the array masts) |
 | `relayL` | -18 m | comms relay mast, habitat frame l |
 | `relayHeight` | 15 m | comms relay mast height |
 | `flatPad` | 70 m | graded radius around the pad |
@@ -314,6 +315,7 @@
 | `tipTau` | 1 s | low-pass on the tip margin the speed governor uses |
 | `decelLead` | 0.4 m/s (1.44 km/h) | speed command never more than this below the ground speed (the ramp does the rest) |
 | `lookaheadLoadedK` | 1.6 - | lookahead factor when loaded: the 20 t rover yaws slowly, a short lookahead weaves |
+| `returnSpeed` | 2 m/s (7.2 km/h) | empty return leg of the container haul (M11): at the full empty speed the light rover tipped past the upset limit on the 1 km rough route back |
 | `crawlSpeed` | 0.3 m/s (1.08 km/h) | crawl speed near cargo and port |
 | `creepSpeed` | 0.1 m/s (0.36 km/h) | straddle creep over the module |
 | `lineUpStandoff` | 9 m | line-up point behind the cargo end |
