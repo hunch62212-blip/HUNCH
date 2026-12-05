@@ -5,17 +5,14 @@ import aegis_cad as A
 import vex_lib as V
 
 SKELETON = [
-    'ASM_CHASSIS',
-    'ASM_SUSPENSION',
-    'ASM_DRIVE',
-    'ASM_WHEELS',
-    'ASM_POWER',
-    'ASM_SENSORS',
-    'ASM_LIFT',
-    'ASM_CARGO40',
-    'ASM_CARGO20',
-    'ASM_WIRING',
-    'ASM_DETAIL',
+    # static to the rover body (sim group 'body')
+    'ASM_CHASSIS', 'ASM_POWER', 'ASM_SENSORS', 'ASM_LIFT', 'ASM_WIRING',
+    # articulated groups, posed by the sim frame (see 90_export.py)
+    'ASM_ROCKER_L', 'ASM_ROCKER_R', 'ASM_BOGIE_L', 'ASM_BOGIE_R', 'ASM_DIFF', 'ASM_TIE_L', 'ASM_TIE_R',
+    'ASM_WHEEL_FL', 'ASM_WHEEL_FR', 'ASM_WHEEL_ML', 'ASM_WHEEL_MR', 'ASM_WHEEL_RL', 'ASM_WHEEL_RR',
+    'ASM_CARRIAGE',
+    # fit-check only, not exported
+    'ASM_CARGO',
 ]
 
 

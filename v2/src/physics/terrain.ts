@@ -29,7 +29,7 @@ export interface Site {
   readonly pad: XZ; readonly hab: XZ; readonly port: XZ; readonly portApproach: XZ;
   /** berthing ports on the habitat face in delivery order (outer ports first) and their approach points */
   readonly ports: readonly XZ[]; readonly portApproaches: readonly XZ[];
-  readonly dock: XZ; readonly dockMasts: readonly [XZ, XZ]; readonly relay: XZ;
+  readonly dock: XZ; readonly dockMasts: readonly [XZ, XZ]; readonly relay: XZ; readonly lander: XZ;
   readonly cargo: readonly XZ[]; readonly drop: XZ; readonly staging: XZ; readonly start: XZ;
   readonly flat: readonly FlatZone[];
 }
@@ -47,6 +47,7 @@ export function siteLayout(heightRaw: (x: number, z: number) => number): Site {
   const dock = at(hab, W.dockT, W.dockL);
   const cargoRow = at(pad, W.cargoT, 0);
   const zone = (id: string, p: XZ, r: number): FlatZone => ({ id, x: p.x, z: p.z, r, h: heightRaw(p.x, p.z) });
+  const habZone = zone('hab', hab, W.flatHab), drop = at(dock, W.dropT, W.dropL);
   return {
     t, l, heading: yawOf(t.x, t.z), pad, hab, port,
     portApproach: at(port, -W.portStandoff, 0),
@@ -54,11 +55,13 @@ export function siteLayout(heightRaw: (x: number, z: number) => number): Site {
     portApproaches: [-1, 1, 0].map((s) => at(port, -W.portStandoff, s * W.portSpacing)),
     dock, dockMasts: [at(dock, 0, W.dockArrayOffset), at(dock, 0, -W.dockArrayOffset)],
     relay: at(hab, 0, W.relayL),
+    lander: at(pad, 0, W.landerL),
     cargo: [-1, 0, 1].map((s) => at(cargoRow, 0, s * W.cargoSpacing)),
-    drop: at(dock, W.dropT, 0),
+    drop,
     staging: at(pad, W.stagingT, 0),
     start: at(pad, W.startT, 0),
-    flat: [zone('pad', pad, W.flatPad), zone('hab', hab, W.flatHab), zone('dock', dock, W.flatDock), zone('cargo', cargoRow, W.flatCargo)],
+    // dock and laydown share the habitat apron's level, so there is no step between the aprons
+    flat: [zone('pad', pad, W.flatPad), habZone, { ...zone('dock', dock, W.flatDock), h: habZone.h }, { ...zone('drop', drop, W.flatDrop), h: habZone.h }, zone('cargo', cargoRow, W.flatCargo)],
   };
 }
 

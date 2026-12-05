@@ -1,10 +1,18 @@
-# 40_electronics.py - ASM_POWER: 1:1 IRL Electronics & Power layout (no extra boards, no LiDAR drivers).
-# Rear Bay (on VEX cross rails): VEX V5 Brain + Mounting Flanges, VEX V5 Battery + Clips.
-# Front Bay (on PLA tray bolted to VEX cross rails): VEX EXP Brain + EXP Battery, Raspberry Pi 4, Pi USB-C Power Bank.
+# 40_electronics.py - ASM_POWER: deck-top avionics. V5 Brain and V5 Battery (real VEX models), Raspberry Pi 4 in a
+# vented case, VEXnet radio, USB-C power bank, E-stop, high-gain dish, beacon, all on printed trays and standoffs.
+import math
 import aegis_cad as A
 import vex_lib as V
 
 P = V.CFG
+
+
+def standoffs(pts, y0, y1, r=3.2):
+    b = None
+    for x, z in pts:
+        c = A.cyly(y0, y1, x, z, r)
+        b = c if b is None else A.union(b, c)
+    return b
 
 
 def run(_context: str):
@@ -12,81 +20,61 @@ def run(_context: str):
         return
     asm = A.asm('ASM_POWER')
     V.clear_asm_occurrences(asm)
-    dy = P['deck_y']      # 242.59 mm (top of cross-rail flanges)
-
-    # ================= REAR BAY: V5 Brain + V5 Battery ==============================================
-    # V5 Brain Simple.f3d: local X=[-137.58, 2.47] (140 mm), Y=[0.16, 100.03] (100 mm), Z=[-1.39, 30.17] (screen +Z)
-    # PLA rear mount plate bolted to CROSS_REAR & CROSS_R_BAY so Brain and Battery have flat bolted support (164 x 236 x 4 mm)
-    pt = 4.0
-    _, cr = A.fresh_component(asm, 'PRT_REAR_ELEC_DECK')
-    rtray = A.rbox_y(-280.0, -112.0, dy, dy + pt, -120.0, 118.0, 6.0)
-    for hx in (-266.7, -127.0):
-        for hz in (-101.6, -50.8, 50.8, 101.6):
-            A.cut(rtray, A.hole((hx, dy + pt, hz), (0, -1, 0), P['bolt_832_clr'], pt + 1.0))
-    V.add_pla_body(cr, 'REAR_ELEC_DECK', rtray, 'petg', 'PLA 4 walls; rear mounting plate for V5 Brain and V5 Battery')
-
-    # V5 Brain sits flat on PRT_REAR_ELEC_DECK (y_top = dy + pt = 246.59)
-    V.import_part(asm, 'V5 Brain Simple.f3d', 'V5_BRAIN', A.mat(-127.5, dy + pt + 1.4, -15.0))
-    # V5 Brain Mounting Flanges Short oriented horizontally (50.2 mm along Z, base resting flat on y = dy + pt)
-    V.import_part(asm, 'V5 Brain Mounting Flange Short.f3d', 'V5_BRAIN_FLANGE_F',
-                  A.mat(-125.0, dy + pt + 2.3, -65.0, rots=[('x', 90.0)]))
-    V.import_part(asm, 'V5 Brain Mounting Flange Short.f3d', 'V5_BRAIN_FLANGE_R',
-                  A.mat(-265.0, dy + pt + 2.3, -65.0, rots=[('x', 90.0), ('y', 180.0)]))
-
-    # V5 Battery Simple.f3d resting flat on PRT_REAR_ELEC_DECK at z = +68, held by 2 x V5 Battery Clips
-    V.import_part(asm, 'V5 Battery Simple.f3d', 'V5_BATTERY',
-                  A.mat(-196.0, dy + pt + 23.3, 68.0, rots=[('x', -90.0)]))
-    for nm, cx in (('V5_BAT_CLIP_R', -235.0), ('V5_BAT_CLIP_F', -157.0)):
-        V.import_part(asm, 'V5 Battery Clip.f3d', nm,
-                      A.mat(cx, dy + pt + 6.2, 68.0, rots=[('y', 90.0)]))
-
-    # ================= FRONT BAY: PLA Deck Tray -> EXP Brain + Raspberry Pi 4 + Pi Power Bank =======
-    # Tray spans x = +112 .. +274 (162 mm), z = -122 .. +122 (244 mm) -> fits 250x250 mm printer bed flat!
-    pt = 4.0
-    _, c = A.fresh_component(asm, 'PRT_FRONT_ELEC_DECK')
-    tray = A.rbox_y(112.0, 274.0, dy, dy + pt, -122.0, 122.0, 6.0)
-    # Center front notch so PRT_SINGLE_CAM_MOUNT bolts directly onto CROSS_FRONT without overlapping tray
-    A.cut(tray, A.box(256.0, 276.0, dy - 1.0, dy + pt + 1.0, -24.0, 24.0))
-    # Mounting holes to CROSS_F_BAY (x=114.3, 127.0) and CROSS_FRONT (x=266.7)
-    for hx in (127.0, 266.7):
-        for hz in (-101.6, -50.8, 50.8, 101.6):
-            A.cut(tray, A.hole((hx, dy + pt, hz), (0, -1, 0), P['bolt_832_clr'], pt + 1.0))
-    # Pi 4 M2.5 standoffs (58 x 49 mm hole pattern; Pi sits at x = 122..207, z = -18..+38)
-    pi_x0, pi_z0 = 122.0, -18.0
-    bo = 3.5
-    for dx in (bo, bo + 58.0):
-        for dz in (bo, bo + 49.0):
-            A.union(tray, A.cyly(dy + pt, dy + pt + 6.0, pi_x0 + dx, pi_z0 + dz, 3.8))
-            A.cut(tray, V.insert_hole((pi_x0 + dx, dy + pt + 6.0, pi_z0 + dz), (0, -1, 0), 'm25'))
-    # Pi USB-C Power Bank cradle (100 x 65 x 24 mm at x = 122..222, z = +50..+115)
-    pb_x0, pb_x1, pb_z0, pb_z1 = 122.0, 222.0, 50.0, 115.0
-    rim = A.rbox_y(pb_x0 - 3.0, pb_x1 + 3.0, dy + pt, dy + pt + 16.0, pb_z0 - 3.0, pb_z1 + 3.0, 3.0)
-    A.cut(rim, A.box(pb_x0 - 0.3, pb_x1 + 0.3, dy + pt - 1.0, dy + pt + 18.0, pb_z0 - 0.3, pb_z1 + 0.3))
-    A.union(tray, rim)
-    V.add_pla_body(c, 'FRONT_ELEC_DECK', tray, 'petg', 'PLA 4 walls; mounts EXP Brain, Pi 4, and Pi Power Bank')
-
-    # Small VEX EXP Brain + EXP Battery (Port side: x = 122..224, z = -112..-36)
-    _, ce = A.fresh_component(asm, 'BUY_EXP_BRAIN')
-    eb = A.rbox_y(122.0, 224.0, dy + pt, dy + pt + 28.0, -112.0, -36.0, 4.0)
-    # 1.7" color screen inset on top
-    scr = A.box(144.0, 188.0, dy + pt + 28.0, dy + pt + 29.0, -90.0, -58.0)
-    A.add_body(ce, 'EXP_BRAIN_BODY', eb, 'black', 'VEX EXP Robot Brain (10 Smart Ports + 8 3-wire + internal EXP battery)')
-    A.add_body(ce, 'EXP_BRAIN_SCREEN', scr, 'blue', '1.7 in color screen')
-
-    # Raspberry Pi 4 Model B (85 x 56 x 17 mm on 6 mm standoffs)
-    _, cp = A.fresh_component(asm, 'BUY_RASPBERRY_PI4')
-    pi_y0 = dy + pt + 6.0
-    pi_pcb = A.box(pi_x0, pi_x0 + 85.0, pi_y0, pi_y0 + 1.6, pi_z0, pi_z0 + 56.0)
-    A.union(pi_pcb, A.box(pi_x0 + 64.0, pi_x0 + 86.0, pi_y0 + 1.6, pi_y0 + 16.5, pi_z0 + 3.0, pi_z0 + 53.0))  # USB/Eth stack
-    A.union(pi_pcb, A.box(pi_x0 + 10.0, pi_x0 + 62.0, pi_y0 + 1.6, pi_y0 + 11.0, pi_z0 + 49.0, pi_z0 + 55.0)) # GPIO header
-    A.add_body(cp, 'RASPBERRY_PI4', pi_pcb, 'pcb', 'Raspberry Pi 4 Model B (USB to V5 & EXP Brains, CSI to camera)')
-
-    # Pi USB-C Power Bank (100 x 65 x 24 mm)
-    _, cpb = A.fresh_component(asm, 'BUY_PI_POWERBANK')
-    pb = A.rbox_y(pb_x0, pb_x1, dy + pt, dy + pt + 24.0, pb_z0, pb_z1, 4.0)
-    A.add_body(cpb, 'PI_POWERBANK', pb, 'darkgrey', 'USB-C 5V 3A 10000mAh power bank for Pi 4')
-
-    for o in asm.occurrences:
-        bb = V.sim_bbox_visible(o)
-        if bb:
-            print(o.name, 'bbox:', [round(v, 1) for v in bb])
+    yt = P['deck_y1']
+    # ---- V5 Brain on 8 mm standoffs, front-left pad ----
+    V.part(asm, 'BRAIN_STANDOFFS', standoffs([(118, -122), (250, -122), (118, -28), (250, -28)], yt, yt + 8.0), 'alu', 'Al standoffs')
+    V.place_box(asm, 'V5 Brain Simple.f3d', 'V5_BRAIN', [], (('c', 184.0), ('lo', yt + 8.0), ('c', -75.0)))
+    # ---- V5 Battery + clips, rear-right pad ----
+    V.place_box(asm, 'V5 Battery Simple.f3d', 'V5_BATTERY', [], (('c', -182.0), ('lo', yt + 2.0), ('c', 72.0)))
+    strap = None
+    for x in (-240.0, -124.0):
+        s = A.rbox_x(x - 8.0, x + 8.0, yt, yt + 34.0, 46.0, 98.0, 4.0)
+        A.cut(s, A.box(x - 9.0, x + 9.0, yt - 1.0, yt + 31.5, 49.0, 95.0))
+        strap = s if strap is None else A.union(strap, s)
+    V.part(asm, 'PRT_BATTERY_STRAPS', strap, 'black', 'TPU straps', printed=True)
+    # ---- electronics tray (front-right): Pi 4 case, radio, power bank ----
+    tray = A.rbox_y(100.0, 266.0, yt, yt + 4.0, 30.0, 150.0, 8.0)
+    for x0 in (112.0, 160.0, 208.0):
+        A.cut(tray, A.rbox_y(x0, x0 + 40.0, yt - 1, yt + 5, 40.0, 140.0, 6.0))
+    V.part(asm, 'PRT_ETRAY', tray, 'darkgrey', 'PLA tray', printed=True)
+    yb = yt + 4.0
+    case = A.rbox_y(110.0, 205.0, yb, yb + 24.0, 40.0, 104.0, 6.0)
+    A.cut(case, A.rbox_y(113.0, 202.0, yb + 2.0, yb + 22.0, 43.0, 101.0, 4.0))
+    for k in range(9):                                         # vent slots
+        A.cut(case, A.rbox_y(124.0 + 8.0 * k, 128.0 + 8.0 * k, yb + 20.0, yb + 26.0, 52.0, 92.0, 1.9))
+    V.part(asm, 'PRT_PI4_CASE', case, 'red', 'Pi 4 case (red/white)', printed=True)
+    pcb = A.box(115.0, 200.0, yb + 4.0, yb + 5.6, 44.0, 100.0)
+    V.part(asm, 'PI4_PCB', pcb, 'pcb', 'Raspberry Pi 4B 8GB')
+    soc = A.box(150.0, 165.0, yb + 5.6, yb + 8.0, 62.0, 77.0)
+    A.union(soc, A.box(118.0, 136.0, yb + 5.6, yb + 21.0, 46.0, 98.0))   # USB/Ethernet block
+    A.union(soc, A.cyly(yb + 8.0, yb + 26.0, 175.0, 70.0, 12.0))         # fan (pokes through the lid)
+    V.part(asm, 'PI4_PARTS', soc, 'steel', 'SoC, ports, 30 mm fan')
+    radio = A.rbox_y(214.0, 258.0, yb, yb + 22.0, 60.0, 128.0, 5.0)
+    V.part(asm, 'VEX_RADIO', radio, 'darkgrey', 'VEXnet 4.0 radio')
+    ant = A.cyly(yb + 22.0, yb + 110.0, 236.0, 120.0, 3.0)
+    A.union(ant, A.cyly(yb + 22.0, yb + 30.0, 236.0, 120.0, 6.0))
+    V.part(asm, 'RADIO_ANTENNA', ant, 'black', 'whip antenna')
+    bank = A.rbox_y(-262.0, -120.0, yt, yt + 22.0, 104.0, 168.0, 7.0)
+    V.part(asm, 'POWER_BANK', bank, 'black', '20 Ah USB-C PD power bank (Pi supply)')
+    # ---- E-stop mushroom, rear-left ----
+    est = A.rbox_y(-260.0, -200.0, yt, yt + 30.0, -150.0, -90.0, 6.0)
+    A.union(est, A.cyly(yt + 30.0, yt + 38.0, -230.0, -120.0, 9.0))
+    V.part(asm, 'ESTOP_BOX', est, 'yellow', 'E-stop enclosure')
+    V.part(asm, 'ESTOP_BUTTON', A.cyly(yt + 38.0, yt + 52.0, -230.0, -120.0, 17.0), 'red', 'E-stop mushroom')
+    # ---- high-gain dish on a mast, rear-left ----
+    mast = A.cyly(yt, yt + 95.0, -150.0, -200.0, 5.0)
+    A.union(mast, A.cyly(yt, yt + 6.0, -150.0, -200.0, 16.0))
+    V.part(asm, 'DISH_MAST', mast, 'alu', 'Al tube')
+    dish = A.sphere((-150.0, yt + 150.0, -200.0), 52.0)
+    A.cut(dish, A.sphere((-150.0, yt + 153.0, -200.0), 50.5))
+    A.cut(dish, A.box(-260.0, -40.0, yt + 130.0, yt + 260.0, -320.0, -80.0))
+    A.rot_about(dish, 'x', -25.0, (-150.0, yt + 112.0, -200.0))
+    A.union(dish, A.cyly(yt + 92.0, yt + 104.0, -150.0, -200.0, 9.0))
+    V.part(asm, 'PRT_DISH', dish, 'white', 'PLA dish, foil-lined', printed=True)
+    feed = A.cyl((-150.0, yt + 104.0, -200.0), (-150.0, yt + 136.0, -186.0), 2.5)
+    A.union(feed, A.sphere((-150.0, yt + 136.0, -186.0), 5.0))
+    V.part(asm, 'DISH_FEED', feed, 'gold', 'feed horn')
+    # ---- beacon (amber) ----
+    V.part(asm, 'BEACON_BASE', A.cyly(yt, yt + 12.0, -90.0, 230.0, 14.0), 'black', 'beacon base')
+    V.part(asm, 'BEACON_LENS', A.cyly(yt + 12.0, yt + 34.0, -90.0, 230.0, 11.0), 'orange', 'amber beacon lens')
+    print('ASM_POWER', [round(v, 1) for v in V.sim_bbox_visible(A.find_occ(A.root(), 'ASM_POWER'))])

@@ -7,9 +7,9 @@ Every number the simulator uses, with its unit, confidence and source. Values ar
 | confidence | count |
 |---|---|
 | measured | 0 |
-| cited | 115 |
+| cited | 114 |
 | derived | 41 |
-| assumed | 320 |
+| assumed | 324 |
 
 ## Scale and profiles (`scale`)
 
@@ -89,10 +89,11 @@ Every number the simulator uses, with its unit, confidence and source. Values ar
 | `routeDirZ` | 0.5408 - | cited | AEGIS-V1 src/sim/config.js | unit route direction, z component |
 | `padRadius` | 34 m | cited | AEGIS-V1 src/sim/config.js |  |
 | `plumeHazardRadius` | 190 m | cited | AEGIS-V1 src/sim/config.js | ejecta hazard ring around the pad |
+| `landerL` | 20 m | assumed | engineering estimate | lander parked on the pad, pad frame l: beside the haul road that crosses the pad |
 | `blastCoreRadius` | 32 m | cited | AEGIS-V1 src/sim/config.js | no-go core (pad surface + lander) |
 | `startT` | -58 m | cited | V1 src/sim/terrain.js:124 | rover start: pad - 58 m along t |
-| `stagingT` | 95 m | cited | V1 src/sim/terrain.js:125 | M1 goal: pad + 95 m along t |
-| `cargoT` | 140 m | assumed | engineering estimate | cargo row centre, pad + 140 m along t |
+| `stagingT` | 215 m | assumed | engineering estimate | M1 goal: pad + 215 m along t, outside the 190 m ejecta ring (V1 had 95 m, inside it) |
+| `cargoT` | 140 m | assumed | engineering estimate | cargo row centre, pad + 140 m along t; inside the 190 m ejecta ring, shielded by the pad berm (render) [moving it to 250 m broke the M6 haul: tilt upset] |
 | `cargoSpacing` | 24 m | assumed | engineering estimate | lateral spacing of the three cargo items |
 | `habDepth` | 16 m | assumed | engineering estimate | supply building depth along t |
 | `habWidth` | 26 m | assumed | engineering estimate | supply building width along l |
@@ -102,12 +103,14 @@ Every number the simulator uses, with its unit, confidence and source. Values ar
 | `dockT` | -24 m | assumed | engineering estimate | power dock pad, habitat frame t |
 | `dockL` | 62 m | assumed | engineering estimate | power dock pad, habitat frame l |
 | `dockArrayOffset` | 11 m | assumed | engineering estimate | array masts sit +-this along l from the dock pad |
-| `dropT` | -11 m | assumed | engineering estimate | container drop-off, power dock frame t (inside the graded dock apron, clear of the array masts) |
+| `dropT` | 0 m | assumed | engineering estimate | container laydown, power dock frame t |
+| `dropL` | -30 m | assumed | engineering estimate | container laydown, power dock frame l: off the dock approach lane, between dock and habitat |
 | `relayL` | -18 m | assumed | engineering estimate | comms relay mast, habitat frame l |
 | `relayHeight` | 15 m | assumed | engineering estimate | comms relay mast height |
 | `flatPad` | 70 m | assumed | engineering estimate | graded radius around the pad |
 | `flatHab` | 60 m | assumed | engineering estimate | graded radius around the habitat |
-| `flatDock` | 18 m | assumed | engineering estimate | graded radius around the power dock |
+| `flatDock` | 35 m | assumed | engineering estimate | graded radius around the power dock (covers the 30 m pre-line-up) |
+| `flatDrop` | 22 m | assumed | engineering estimate | graded radius around the container laydown |
 | `flatCargo` | 42 m | assumed | engineering estimate | graded radius around the cargo row |
 | `routeClear` | 25 m | assumed | engineering estimate | half-width of the surveyed corridor along the pad -> habitat line kept free of craters over 12 m |
 | `extent` | 2559 m | derived | (n - 1) x spacing | side of the square map |

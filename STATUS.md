@@ -5,6 +5,7 @@ Update this at the end of each session. Keep it short (under ~40 lines). Decisio
 Last updated: 2026-12-05
 
 ## Current state
+- 2026-12-05 later (branch `feat/v2-rebuild`): the sim now draws the team's CAD rover (`v2/public/models/aegis_vex.*`, from `cad/fusion/vex` via `90_export.py` + `v2/scripts/cad-to-model.ts`) on medium+ tiers; black-rectangle bug fixed (NaN/Inf through bloom); lighting honesty pass; cargo/dock/site fixes from two Opus reviews (see CHANGES.md). Goldens re-recorded; `test:quick` passes; `test:long` not run. Fusion doc AEGIS_VEX_1_1 was lost in a reboot (scripts rebuild it; never launch Fusion yourself). Visual check left to the user.
 - 2026-12-05 overnight (branch `feat/v2-rebuild`, pushed to `a4ff522`): Fusion CAD redone as VEX + Pi 4 rover (complex rocker-bogie, wires, no LiDAR); V2 render model matches; max graphics tier (GTAO, bloom, massifs, dust, tracks, scanned textures); M11 container haul (deadlift, drop-off by the solar dock, return) + battery vault; sensing = one 4K nose camera + 3 range sensors; `docs/NASA_REVIEW.md` (17 things NASA would not do). `test:quick` passes, `test:long` 16/16.
 - 2026-12-04 AEGIS-V2 rebuild in `v2/` on branch `feat/v2-rebuild` (phases 1-7 pushed; V1 untouched). Start: `cd v2 && npm install && npm run dev` (port 5174). See `v2/README.md`, `v2/DECISIONS.md`, `v2/docs/MIGRATION.md` (go for demos, V1 kept as fallback), `v2/docs/TEST_MAP.md`.
   - V2 tests: `test:quick` passes (typecheck, layer lint, fast tests); `test:long` 15/15 pass in 33 s (M6-M10, real 354 h night, 12 golden replays). Link codecs (TS/C++/Python) from `v2/protocol/protocol.yaml` match V1 wire format.
@@ -36,6 +37,7 @@ Last updated: 2026-12-05
 - V2: measure fps on a real M1 Air; decide port-or-drop for the four V1 features above; merge `feat/v2-rebuild` via PR when ready.
 - NASA review follow-ups (`docs/NASA_REVIEW.md`): empty rover stability margin is thin (M11 return capped at 2 m/s; 25 m hazard range tipped M6), no forward range sensor, single power dock, copilot commands without readback.
 - iCloud + low disk (7 GB free): git index writes and Vite time out; commit with a temp `GIT_INDEX_FILE` in the scratchpad if it happens again.
+- V2 review leftovers: terrain shader light units/contrast curve, earthshine-only fill, denser craters (golden change), M11 line-up to the drop, cargo row outside the ejecta ring (moving it tipped M6), persistent tracks, CAD lift screws as their own part.
 - (add items here)
 
 ## Housekeeping

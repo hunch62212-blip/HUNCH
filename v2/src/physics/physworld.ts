@@ -255,9 +255,11 @@ export class PhysicsWorld {
       if (s1 !== lf.s) { lf.s = s1; this.updateCarried(); }
       if (lowering) {
         const c = this.cargo[lf.carried]!, p = this.p3;
-        this.toWorld(0, PhysicsWorld.moduleAxisY(lf.s), 0, p);
-        const ground = this.ground.heightAt(p.x, p.z);
-        if (p.y - MOD_R - LIFT.skidH <= ground) {
+        // touchdown at whichever skid end meets the ground first (on a slope the low end lands before the centre)
+        const ay = PhysicsWorld.moduleAxisY(lf.s), hl = CARGO_TYPES[c.type]!.length / 2;
+        let clear = Infinity;
+        for (const ex of [-hl, 0, hl]) { this.toWorld(ex, ay, 0, p); clear = Math.min(clear, p.y - MOD_R - LIFT.skidH - this.ground.heightAt(p.x, p.z)); }
+        if (clear <= 0) {
           const k = lf.carried, Wm = CARGO_TYPES[c.type]!.mass * ENV.g;
           this.unmerge('ground');
           lf.pinned = k; lf.unloading = true; lf.sZero = lf.s + Wm / LIFT.liftK; lf.force = Wm;

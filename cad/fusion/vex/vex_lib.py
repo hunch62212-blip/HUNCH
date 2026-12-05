@@ -15,30 +15,34 @@ VEX_CAD_DIR = '/tmp/vex_cad'
 PITCH = 12.7  # 0.5 in VEX structural grid (mm)
 
 # Core 1:1 IRL dimensions (SIM frame mm)
+K = 8.16  # prototype scale: the V2 sim rover (v2/src/params/vehicle.ts GEOM) / 8.16 = this CAD, in mm
+
 CFG = dict(
-    # Wheels (4" VEX Anti-Static Traction Wheel: 101.64 mm OD x 25.04 mm wide)
-    wh_r=50.82,
-    wh_w=25.04,
-    wb_x=18 * PITCH,          # 228.6 mm (wheel-to-wheel length = 558.8 mm)
-    tr_z=277.0,               # wheel center |z| (shaft tips at +-300.5 mm -> total width 601 mm <= 610 mm)
+    # Wheels: printed hoop wheels on the sim stations (GEOM xFront/halfTrack/wheelR/wheelW / K)
+    wh_r=65.0,
+    wh_w=75.0,
+    wb_x=240.0,
+    tr_z=235.0,
 
-    # Chassis (VEX 2x C-Channel 25.4 x 14.0 mm, 45 holes = 571.5 mm long)
-    rail_len_holes=45,        # 35 + 10 coupled end-to-end
-    rail_outer_z=133.35,      # outer web face |z| (flange holes at |z| = 127.0 mm = 10 * PITCH)
-    rail_hole_z=127.0,        # 10 * PITCH (cross rail outer holes align here)
-    rail_y0=203.2,            # bottom of side rail (8.0 in)
-    rail_y1=228.6,            # top of side rail (9.0 in) = cross rail bottom
-    deck_y=242.59,            # top of cross rail flanges (228.6 + 14.0)
+    # Gantry deck (GEOM deckUnderY 4.0 m, deckThick 0.5 m, bodyLength/Width)
+    deck_y0=490.2,            # carriage plate underside when retracted
+    deck_y1=551.5,            # deck top
+    deck_x=300.0,             # |x| half length
+    deck_z=302.0,             # |z| half width
+    tunnel=197.5,             # GEOM tunnelHalf: nothing inboard of this below the carriage
 
-    # Rocker-bogie (PLA 3D-printed)
+    # Rocker-bogie (GEOM rockerPivot / bogiePivot / linkZ)
     rb_P_x=0.0,
-    rb_P_y=177.8,             # 25.4 mm below rail_y0
-    rb_B_x=-9 * PITCH,        # -114.3 mm (midpoint between M=0 and R=-228.6)
-    rb_B_y=120.0,
-    rb_bogie_z=152.5,         # bogie link center |z| (spans 147.0..158.0)
-    rb_rocker_z=167.5,        # rocker link center |z| (spans 162.0..173.0, clears motor back 173.4)
+    rb_P_y=183.8,
+    rb_B_x=-120.0,
+    rb_B_y=116.4,
+    bogie_z0=279.0, bogie_z1=290.0,     # bogie link layer |z|
+    rocker_z0=292.0, rocker_z1=303.0,   # rocker link layer |z|
+    frame_z0=306.0, frame_z1=312.0,     # side A-frame plate |z|
     rb_link_t=11.0,
-    rb_link_h=20.0,
+    rb_link_h=24.0,
+    diff_x=-50.0,             # rocker ear / tie rod / differential bar station
+    tie_z=284.5,              # tie rod plane |z|
 
     # Print / hardware tolerances
     bed_max=250.0,
@@ -59,26 +63,19 @@ CFG = dict(
     brg_id=8.0,
     brg_w=7.0,
 
-    # Belly lift + cargo (same 1:21.77 cargo modules)
-    lf_col_x=4 * PITCH,       # 50.8 mm
-    lf_col_z=6 * PITCH,       # 76.2 mm
-    lf_plate_L=300.0,
-    lf_plate_W=170.0,
-    lf_plate_t=5.0,
+    # Belly lift + 12.192 m x 3.0 m module at 1:8.16 (sim LIFT / LIFT_DERIVED / K)
+    lf_screw_x=250.0, lf_screw_z=160.0,  # 4 lead screws
+    lf_plate_x=280.0, lf_plate_z=185.0,  # carriage plate half size
+    lf_plate_t=8.0,
     lf_screw_d=8.0,
-    cg_L=560.0,
-    cg_D=137.795,
-    cg_scale=21.771,
-    cg_pad_L=240.0,
-    cg_pad_W=64.0,
-    cg_pad_h=10.0,
-    cg_sock_pitch=200.0,
-    cg_sock_d=8.4,
-    pn_stem_d=8.0,
-    pn_len=22.0,
+    lf_stroke=107.8,          # LIFT.stroke 0.88 m / K
+    pin_pitch=533.6,          # LIFT.pinPitch / K
+    pin_d=21.3,               # LIFT.pinDia / K
+    cg_L=1494.1,              # 12.192 m / K
+    cg_D=367.6,               # 3.0 m / K
+    cg_skid=12.25,            # LIFT.skidH / K
+    cg_pad_h=26.7,            # LIFT.padH / K
 )
-CFG['lf_low_y'] = CFG['cg_D'] + 4.0 + CFG['cg_pad_h']          # 151.795 mm
-CFG['lf_stroke'] = (CFG['rail_y0'] - CFG['lf_plate_t'] - 5.0) - CFG['lf_low_y']  # 41.4 mm -> plate underside 193.2 (clears rail_y0 203.2)
 
 
 def doc_ok():
@@ -264,27 +261,124 @@ def bearing_seat_cut(body, p, d, depth=None, ribs=6, thru_dia=None, thru_depth=1
     return body
 
 
+WHEEL_KEYS = ('FL', 'FR', 'ML', 'MR', 'RL', 'RR')
+SIDES = (('L', -1), ('R', 1))
+
+
 def wheels():
     wb, r, tz = CFG['wb_x'], CFG['wh_r'], CFG['tr_z']
-    Pp = (CFG['rb_P_x'], CFG['rb_P_y'])
-    Bp = (CFG['rb_B_x'], CFG['rb_B_y'])
     out = {}
-    for tag, x, piv, kind, link in (
-        ('F', wb, Pp, 'drive', 'rocker'),
-        ('M', 0.0, Bp, 'idler', 'bogie'),
-        ('R', -wb, Bp, 'drive', 'bogie'),
-    ):
-        for sn, side in (('L', -1), ('R', 1)):
-            out[tag + sn] = dict(
-                x=x, y=r, z=side * tz, side=side, kind=kind, pivot=piv, link=link,
-                arm_ang=math.degrees(math.atan2(piv[1] - r, piv[0] - x)),
-            )
+    for tag, x, kind, link in (('F', wb, 'drive', 'ROCKER'), ('M', 0.0, 'idler', 'BOGIE'), ('R', -wb, 'drive', 'BOGIE')):
+        for sn, side in SIDES:
+            out[tag + sn] = dict(x=x, y=r, z=side * tz, side=side, kind=kind, link=link, sn=sn)
     return out
 
 
-def pod_mat(w):
-    if w['side'] > 0:
-        rots = [('z', w['arm_ang'])]
+def sim_of(p):
+    """Fusion Point3D (cm) -> sim mm tuple."""
+    return (p.x * 10.0, p.z * 10.0, -p.y * 10.0)
+
+
+def place_pt(asm_comp, filename, name, rots, local_pt, world_pt):
+    """Import a part so that its local sim-frame point local_pt lands on world_pt after rots."""
+    m = A.mat(rots=rots)
+    p = A.V(*local_pt)
+    p.transformBy(m)
+    q = sim_of(p)
+    return import_part(asm_comp, filename, name,
+                       A.mat(world_pt[0] - q[0], world_pt[1] - q[1], world_pt[2] - q[2], rots=rots))
+
+
+def place_box(asm_comp, filename, name, rots, anchor):
+    """Import a part with rots, then translate it so its visible bbox meets anchor: per axis ('lo'|'hi'|'c', value)."""
+    occ = import_part(asm_comp, filename, name, A.mat(rots=rots))
+    bb = sim_bbox_visible(occ)
+    t = []
+    for i, (kind, v) in enumerate(anchor):
+        lo, hi = bb[2 * i], bb[2 * i + 1]
+        t.append(v - (lo if kind == 'lo' else hi if kind == 'hi' else (lo + hi) / 2.0))
+    out = import_part(asm_comp, filename, name, A.mat(t[0], t[1], t[2], rots=rots))
+    occ.deleteMe()
+    return out
+
+
+# 2x C-channel model frame: length along -z from z=+6.35 (hole k at z=-k*12.7), web normal / flanges toward +y,
+# profile centre at local (6.35, 0, -k*12.7). ch_rots() finds the 90-degree rotation sequence for a wanted orientation.
+def _rmat(ax, deg):
+    c, s = round(math.cos(math.radians(deg))), round(math.sin(math.radians(deg)))
+    return {'x': ((1, 0, 0), (0, c, -s), (0, s, c)), 'y': ((c, 0, s), (0, 1, 0), (-s, 0, c)),
+            'z': ((c, -s, 0), (s, c, 0), (0, 0, 1))}[ax]
+
+
+def _mv(m, v):
+    return tuple(sum(m[i][j] * v[j] for j in range(3)) for i in range(3))
+
+
+def rot_vec(rots, v):
+    for ax, deg in rots:
+        v = _mv(_rmat(ax, deg), v)
+    return v
+
+
+def ch_rots(length_dir, flange_dir):
+    """Rotation list mapping the channel's length (-z) onto length_dir and its flanges (+y) onto flange_dir."""
+    seqs = [[]]
+    for ax in 'xyz':
+        for d in (90, 180, 270):
+            seqs.append([(ax, d)])
+            for ax2 in 'xyz':
+                if ax2 != ax:
+                    for d2 in (90, 180, 270):
+                        seqs.append([(ax, d), (ax2, d2)])
+    for r in seqs:
+        if rot_vec(r, (0, 0, -1)) == tuple(length_dir) and rot_vec(r, (0, 1, 0)) == tuple(flange_dir):
+            return [(a, float(d)) for a, d in r]
+    raise ValueError('no channel orientation for %s %s' % (length_dir, flange_dir))
+
+
+def channel(asm_comp, name, holes, length_dir, flange_dir, anchor):
+    return place_box(asm_comp, '%d - 2x C-Chan.f3d' % holes, name, ch_rots(length_dir, flange_dir), anchor)
+
+
+def channel_link(asm_comp, name, a, b, zc, flange_z, extra_holes=0):
+    """2x C-channel from sim point a=(x,y) toward b in the plane z=zc, hole 0 on a, flanges toward sign flange_z."""
+    L = math.hypot(b[0] - a[0], b[1] - a[1])
+    holes = int(math.ceil(L / PITCH - 1e-6)) + 1 + extra_holes
+    ang = math.degrees(math.atan2(b[1] - a[1], b[0] - a[0]))
+    rots = ch_rots((1, 0, 0), (0, 0, flange_z)) + [('z', ang)]
+    return place_pt(asm_comp, '%d - 2x C-Chan.f3d' % holes, name, rots, (6.35, 0.0, 0.0), (a[0], a[1], zc))
+
+
+def part(asm_comp, name, tb, appear, note=None, printed=False):
+    """Commit a temp body as its own component (PRT_ name -> printed material)."""
+    _o, c = A.fresh_component(asm_comp, name)
+    if printed:
+        add_pla_body(c, name, tb, appear, note or 'PLA 3D printed')
     else:
-        rots = [('z', 180.0 - w['arm_ang']), ('y', 180.0)]
-    return A.mat(w['x'], w['y'], w['z'], rots=rots)
+        A.add_body(c, name, tb, appear, note)
+    return c
+
+
+def polyline(pts, r):
+    """Round tube through 3D points (cable / hose), sphere joints."""
+    b = None
+    for a, c in zip(pts[:-1], pts[1:]):
+        s = A.cyl(a, c, r)
+        b = s if b is None else A.union(b, s)
+    for p in pts[1:-1]:
+        A.union(b, A.sphere(p, r))
+    return b
+
+
+def bolt_heads(pts, axis, sgn, r=3.6, h=2.6):
+    """Socket-cap heads at pts, pointing along sim axis * sgn (union of short cylinders with a hex socket)."""
+    i = 'xyz'.index(axis)
+    b = None
+    for p in pts:
+        q = list(p); q[i] += sgn * h
+        c = A.cyl(tuple(p), tuple(q), r)
+        s0 = list(q); s0[i] -= sgn * 1.4
+        s1 = list(q); s1[i] += sgn * 0.5
+        A.cut(c, A.cyl(tuple(s0), tuple(s1), 1.4))
+        b = c if b is None else A.union(b, c)
+    return b

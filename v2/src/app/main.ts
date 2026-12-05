@@ -93,6 +93,7 @@ function build(r: Ready): void {
     if (forced || q.get('governor') === 'off') ctx.scene.governor.enabled = false;
   }
   ctx.scene.governor.cfg = { ...GOVERNOR, target: Math.min(60, refresh) };
+  if (import.meta.env.DEV) (globalThis as { aegisScene?: unknown }).aegisScene = ctx.scene; // dev console / visual checks
   ctx.scene.resize(innerWidth, innerHeight);
   hud.attach(r);
 }

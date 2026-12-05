@@ -16,7 +16,7 @@ void main() {
   bool alive = t >= 0.0 && t < uLife && p.y > aP0.y - 0.35;
   vA = alive ? (1.0 - smoothstep(uLife * 0.6, uLife, t)) * smoothstep(0.0, 0.05, t) : 0.0;
   vLit = fract(aV.w * 97.0);
-  gl_PointSize = alive ? max(1.0, aV.w * uPx / -mv.z) : 0.0;
+  gl_PointSize = alive ? min(max(1.0, aV.w * uPx / max(-mv.z, 0.5)), 64.0) : 0.0;
   gl_Position = alive ? projectionMatrix * mv : vec4(2.0, 2.0, 2.0, 1.0);
 }
 `;

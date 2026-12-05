@@ -35,7 +35,7 @@ float sunVisible() {
     float a = float(i) * 2.39996, r = 0.004 + 0.0025 * float(i);
     vec2 p = uSun.xy + vec2(cos(a) * r / uAspect, sin(a) * r);
     if (p.x < 0.0 || p.x > 1.0 || p.y < 0.0 || p.y > 1.0) { v += 0.5; continue; }
-    v += step(0.99999, texture2D(tDepth, p).x);
+    v += step(1.0, texture2D(tDepth, p).x); // only the far plane (sky) counts; massifs at 10 km no longer leak
   }
   return v / 12.0;
 }
@@ -43,7 +43,7 @@ float sunVisible() {
 vec3 lens(vec2 uv, float vis) {
   if (vis <= 0.0) return vec3(0.0);
   vec2 d = uv - uSun.xy; d.x *= uAspect;
-  float r = length(d), a = atan(d.y, d.x);
+  float r = length(d), a = r < 1e-4 ? 0.0 : atan(d.y, d.x);
   // starburst: six-blade aperture diffraction spikes plus fine streaks
   float spikes = pow(abs(cos(a * 3.0)), 220.0) + 0.5 * pow(abs(cos(a * 3.0 + 0.52)), 400.0);
   float fine = pow(abs(sin(a * 37.0 + 1.3)), 60.0) * 0.25;
@@ -71,9 +71,16 @@ void main() {
   // slight lateral chromatic fringe toward the corners
   vec2 off = c * e2 * uCA;
   vec3 hdr = vec3(texture2D(tDiffuse, uv - off).r, texture2D(tDiffuse, uv).g, texture2D(tDiffuse, uv + off).b);
+  // a NaN or Inf pixel (a degenerate triangle, a half-float overflow in a grazing highlight) must never reach bloom
+  // or the tone map: there it spreads into a hard-edged black box
+  if (any(isnan(hdr)) || any(isinf(hdr))) hdr = vec3(0.0);
+  hdr = clamp(hdr, 0.0, 6.0e4);
   if (uAO > 0.0) {
     float ao = texture2D(tAO, uv).r;
-    hdr *= mix(1.0, ao, uAO);
+    if (isnan(ao)) ao = 1.0;
+    // ambient occlusion darkens the fill, not direct sun: fade it out on brightly lit pixels
+    float lit = smoothstep(0.05, 0.5, dot(hdr, vec3(0.2126, 0.7152, 0.0722)));
+    hdr *= mix(1.0, ao, uAO * (1.0 - 0.75 * lit));
   }
   float vis = sunVisible();
   hdr += lens(uv, vis) * uFlare;
@@ -86,9 +93,8 @@ void main() {
   col = max(col, 0.0);
   vec3 s = col * col * (3.0 - 2.0 * col);
   col = mix(col, s, 0.35);
-  // split tone: cool steel shadows, warm sunlit regolith
+  // (no split tone: cool shadows are a blue-sky cue; lunar shadow fill is warm regolith bounce)
   L = dot(col, vec3(0.2126, 0.7152, 0.0722));
-  col *= mix(vec3(0.93, 0.97, 1.08), vec3(1.04, 1.0, 0.95), smoothstep(0.05, 0.6, L));
   // vignette (cinema lens falloff)
   col *= 1.0 - uVignette * smoothstep(0.12, 0.62, e2 * 1.6);
   vec3 o = toSRGB(clamp(col, 0.0, 1.0));
@@ -127,6 +133,11 @@ export class Post {
     this.gtao.setGBuffer(depth);
     this.gtao.output = GTAOPass.OUTPUT.Off;
     this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.55, 0.65, 2.5);
+    // NaN/Inf guard at bloom's input: one bad texel blurred over five mips becomes a ~1000 px black rectangle
+    const hp = this.bloom.materialHighPassFilter;
+    hp.fragmentShader = hp.fragmentShader.replace('vec4 texel = texture2D( tDiffuse, vUv );',
+      'vec4 texel = texture2D( tDiffuse, vUv ); if (any(isnan(texel.rgb)) || any(isinf(texel.rgb))) texel.rgb = vec3(0.0); texel.rgb = clamp(texel.rgb, 0.0, 1000.0);');
+    hp.needsUpdate = true;
     this.grade = new THREE.ShaderMaterial({
       uniforms: {
         tDiffuse: { value: this.target.texture }, tDepth: { value: depth }, tAO: { value: this.gtao.gtaoMap },

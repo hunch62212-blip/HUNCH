@@ -420,11 +420,17 @@ export class TargetFilter {
   }
 }
 
+const LANDER_HALF = 8; // m, lander leg circle 6.8 m + margin [ASSUMED]
+
 /** Planner obstacles from the surveyed site map and the cargo the rover knows about (map coordinates). */
 export function siteBoxes(site: Site, cargo: readonly { type: string; x: number; z: number; yaw: number; phase: string }[], out: Box[]): Box[] {
   out.length = 0;
   out.push({ x: site.hab.x, z: site.hab.z, yaw: site.heading, hl: W.habDepth / 2, hw: W.habWidth / 2 });
   for (const m of site.dockMasts) out.push({ x: m.x, z: m.z, yaw: 0, hl: 0.6, hw: 0.6 });
+  // lander on the pad (no-go core) and the relay mast are surveyed obstacles too
+  // (the lander's footprint, legs out to ~6.8 m; the 32 m blast core is a no-go only while a lander flies)
+  out.push({ x: site.lander.x, z: site.lander.z, yaw: 0, hl: LANDER_HALF, hw: LANDER_HALF });
+  out.push({ x: site.relay.x, z: site.relay.z, yaw: 0, hl: 1, hw: 1 });
   for (const c of cargo) {
     if (c.phase !== 'ground' && c.phase !== 'berthed') continue;
     const T = CARGO_TYPES[c.type]!;

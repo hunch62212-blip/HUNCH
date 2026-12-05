@@ -2,7 +2,7 @@
 
 # Assumptions register
 
-320 values have no source yet. Each is an engineering estimate or a tuning value; replace it with a measured or cited value when one exists (then change its confidence in src/params).
+324 values have no source yet. Each is an engineering estimate or a tuning value; replace it with a measured or cited value when one exists (then change its confidence in src/params).
 
 ## Moon
 
@@ -46,7 +46,9 @@
 |---|---|---|
 | `n` | 2048 samples | heightfield samples per side (power of two: GPU height texture, CDLOD) |
 | `spacing` | 1.25 m | heightfield sample spacing; physics base grid, shader adds sub-metre relief |
-| `cargoT` | 140 m | cargo row centre, pad + 140 m along t |
+| `landerL` | 20 m | lander parked on the pad, pad frame l: beside the haul road that crosses the pad |
+| `stagingT` | 215 m | M1 goal: pad + 215 m along t, outside the 190 m ejecta ring (V1 had 95 m, inside it) |
+| `cargoT` | 140 m | cargo row centre, pad + 140 m along t; inside the 190 m ejecta ring, shielded by the pad berm (render) [moving it to 250 m broke the M6 haul: tilt upset] |
 | `cargoSpacing` | 24 m | lateral spacing of the three cargo items |
 | `habDepth` | 16 m | supply building depth along t |
 | `habWidth` | 26 m | supply building width along l |
@@ -55,12 +57,14 @@
 | `dockT` | -24 m | power dock pad, habitat frame t |
 | `dockL` | 62 m | power dock pad, habitat frame l |
 | `dockArrayOffset` | 11 m | array masts sit +-this along l from the dock pad |
-| `dropT` | -11 m | container drop-off, power dock frame t (inside the graded dock apron, clear of the array masts) |
+| `dropT` | 0 m | container laydown, power dock frame t |
+| `dropL` | -30 m | container laydown, power dock frame l: off the dock approach lane, between dock and habitat |
 | `relayL` | -18 m | comms relay mast, habitat frame l |
 | `relayHeight` | 15 m | comms relay mast height |
 | `flatPad` | 70 m | graded radius around the pad |
 | `flatHab` | 60 m | graded radius around the habitat |
-| `flatDock` | 18 m | graded radius around the power dock |
+| `flatDock` | 35 m | graded radius around the power dock (covers the 30 m pre-line-up) |
+| `flatDrop` | 22 m | graded radius around the container laydown |
 | `flatCargo` | 42 m | graded radius around the cargo row |
 | `routeClear` | 25 m | half-width of the surveyed corridor along the pad -> habitat line kept free of craters over 12 m |
 

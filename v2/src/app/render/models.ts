@@ -5,10 +5,12 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CARGO_TYPES } from '../../params/cargo.ts';
-import { G, LIFT_DERIVED, P as PT } from '../../params/vehicle.ts';
+import { G, L as LV, LIFT_DERIVED, P as PT } from '../../params/vehicle.ts';
+import { CARGO_PARAMS } from '../../params/cargo.ts';
 import { W as WP } from '../../params/world.ts';
 import { F, MAX_CARGO, CARGO_STRIDE } from '../worker/frame.ts';
 import type { StaticScene } from '../worker/protocol.ts';
+import { CadRover } from './cadRover.ts';
 
 const std = (color: number, roughness = 0.6, metalness = 0.1, extra: THREE.MeshStandardMaterialParameters = {}): THREE.MeshStandardMaterial =>
   new THREE.MeshStandardMaterial({ color, roughness, metalness, ...extra });
@@ -86,7 +88,7 @@ function roughMap(): THREE.CanvasTexture | null {
 const foil = foilNormal(), grime = grimeMap(), rough = roughMap();
 if (foil) { MAT.gold.normalMap = foil; MAT.gold.normalScale.set(0.9, 0.9); MAT.gold.roughness = 0.22; MAT.gold.metalness = 1; }
 for (const m of [MAT.deck, MAT.white, MAT.hab, MAT.frame, MAT.orange, MAT.dark]) { if (grime) m.map = grime; if (rough) m.roughnessMap = rough; }
-MAT.panel.roughness = 0.12; MAT.panel.metalness = 0.85; MAT.panel.envMapIntensity = 1.6;
+MAT.panel.roughness = 0.2; MAT.panel.metalness = 0.85; MAT.panel.envMapIntensity = 1.6;
 MAT.frame.metalness = 0.8; MAT.frame.roughness = 0.38;
 
 const BOX = typeof document === 'undefined' ? new THREE.BoxGeometry(1, 1, 1) : new RoundedBoxGeometry(1, 1, 1, 2, 0.05);
@@ -209,6 +211,8 @@ function cChannel(len: number, w: number, d: number, webTop: boolean): THREE.Gro
 
 const CYLZ = (() => { const g = new THREE.CylinderGeometry(1, 1, 1, 28); g.rotateX(Math.PI / 2); return g; })();
 const CYLX = (() => { const g = new THREE.CylinderGeometry(1, 1, 1, 12); g.rotateZ(Math.PI / 2); return g; })();
+const CYLY = new THREE.CylinderGeometry(1, 1, 1, 24);
+const cylY = (m: THREE.Material, r: number, len: number, x = 0, y = 0, z = 0): THREE.Mesh => { const o = mesh(CYLY, m, x, y, z); o.scale.set(r, len, r); return o; };
 const cylZ = (m: THREE.Material, r: number, len: number, x = 0, y = 0, z = 0): THREE.Mesh => { const o = mesh(CYLZ, m, x, y, z); o.scale.set(r, r, len); return o; };
 
 /** One printed link: flat beam, a bearing boss at each end and a smart cable running alongside. */
@@ -227,8 +231,20 @@ class Link {
   }
 }
 
+const SCREW_LEAD = 0.11; // m per revolution at full scale (about 8 turns over the stroke) [ASSUMED]
+const SCREW_MAT = std(0x9aa0a8, 0.3, 0.95);
+{
+  const t = canvasTex(8, 64, (g) => { g.fillStyle = '#d0d4da'; g.fillRect(0, 0, 8, 64); g.fillStyle = '#5a5e66'; for (let y = 0; y < 64; y += 8) g.fillRect(0, y, 8, 3); }, true);
+  if (t) { t.repeat.set(1, 6); SCREW_MAT.map = t; }
+}
+
 export class RoverModel {
   readonly root = new THREE.Group();
+  /** procedural stand-in (low tier, and until the CAD model has loaded) */
+  private readonly proc = new THREE.Group();
+  /** the team's CAD (public/models/aegis_vex), shown on tiers with the post chain */
+  readonly cad = new CadRover();
+  private wantCad = true;
   private readonly wheels: THREE.Group[] = [];
   private readonly links: Link[] = [];          // per side: rocker front, rocker rear, bogie mid, bogie rear
   private readonly motors: THREE.Group[] = [];  // driven wheels 0,1,4,5
@@ -240,7 +256,10 @@ export class RoverModel {
   private readonly lamps: THREE.Mesh[] = [];
 
   constructor() {
-    const r = this.root;
+    const r = this.proc;
+    this.root.add(this.proc, this.cad.root);
+    this.cad.root.visible = false;
+    if (typeof document !== 'undefined') void this.cad.load().then(() => this.setDetail(this.wantCad));
     const L = G.bodyLength, Wd = G.bodyWidth, yD = G.deckUnderY, tD = G.deckThick, zF = G.sideFrameZ;
     const top = yD + tD;
     // ---- frame: two 5x side channels standing on edge, 2x cross channels on top, corner gussets
@@ -335,11 +354,18 @@ export class RoverModel {
     }
     // ---- belly lift carriage (moves with the lift travel) and its four screws
     this.carriage = new THREE.Group();
-    this.carriage.add(box(VMAT.v5, 4.6, 0.22, 2.2, 0, -0.11, 0));
-    for (const x of [-1.6, 1.6]) this.carriage.add(box(VMAT.plaOrange, 0.5, 0.25, 0.5, x, -0.33, 0)); // pin housings
+    // plate underside at cy (= pad top at engagement), so it hides in the deck when retracted; pins at the sim pitch
+    this.carriage.add(box(VMAT.v5, 4.6, 0.22, 2.2, 0, 0.11, 0));
+    for (const x of [-LV.pinPitch / 2, LV.pinPitch / 2]) {
+      const pin = new THREE.Mesh(new THREE.CylinderGeometry(LV.pinDia / 2, LV.pinDia / 2, 0.2, 16), VMAT.steel);
+      pin.position.set(x, -0.1, 0); pin.castShadow = true; this.carriage.add(pin);
+      this.carriage.add(box(VMAT.plaOrange, 0.42, 0.06, 0.42, x, -0.03, 0));
+    }
     r.add(this.carriage);
     for (const x of [-2.0, 2.0]) for (const z of [-0.95, 0.95]) {
-      const sc = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 1, 8), VMAT.steel); sc.position.set(x, 0, z); this.screws.push(sc); r.add(sc);
+      // fixed-length lead screws from the deck to below full stroke; they turn with the lift (striped so it reads)
+      const len = LV.stroke + 0.3, sc = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, len, 10, 1), SCREW_MAT);
+      sc.position.set(x, G.deckUnderY - len / 2 + 0.2, z); sc.castShadow = true; this.screws.push(sc); r.add(sc);
     }
     // ---- rear deck: V5 Brain (screen up), V5 battery in velcro straps, V5 radio
     r.add(box(VMAT.v5, 1.14, 0.26, 0.82, -1.5, top + 0.17, -0.6));
@@ -397,7 +423,14 @@ export class RoverModel {
     this.headlight = new THREE.SpotLight(0xfff1d8, 0, 90, 0.55, 0.45, 1.2);
     this.headlight.position.set(L / 2 + 0.2, yD + 0.2, 0);
     this.headlight.target.position.set(L / 2 + 20, 0, 0);
-    r.add(this.headlight, this.headlight.target);
+    this.root.add(this.headlight, this.headlight.target);
+  }
+
+  /** CAD model (true) or the light procedural one (false); the CAD shows once loaded. */
+  setDetail(cad: boolean): void {
+    this.wantCad = cad;
+    const on = cad && this.cad.ready;
+    this.cad.root.visible = on; this.proc.visible = !on;
   }
 
   /** World-space ground contact of wheel i (call after update). */
@@ -443,9 +476,10 @@ export class RoverModel {
     }
     const s = f[F.lift]!, cy = G.deckUnderY - s;
     this.carriage.position.y = cy;
-    for (const sc of this.screws) { sc.position.y = (G.deckUnderY + cy) / 2; sc.scale.y = Math.max(0.05, s + 0.3); }
+    for (const sc of this.screws) sc.rotation.y = (s / SCREW_LEAD) * Math.PI * 2;
     this.headlight.intensity = night ? 900 : 0;
     for (const l of this.lamps) l.visible = night;
+    if (this.cad.root.visible) this.cad.update(f, night, performance.now() / 1000);
     r.updateMatrixWorld();
   }
 }
@@ -454,25 +488,61 @@ export class RoverModel {
 export class CargoModels {
   readonly root = new THREE.Group();
   private readonly items: THREE.Object3D[] = [];
+  private readonly lastPhase: number[] = [];
+  private readonly settleFrom: THREE.Quaternion[] = [];
+  private readonly settleT: number[] = [];
+  /** cargo indices set down this frame (scene puts a dust puff under their skids) */
+  readonly touchdowns: number[] = [];
+  private readonly qLevel = new THREE.Quaternion(); private readonly yAxis = new THREE.Vector3(0, 1, 0);
 
   constructor(sc: StaticScene) {
     for (const c of sc.cargo.slice(0, MAX_CARGO)) {
-      const o = cargoMesh(c.type);
+      const o = cargoMesh(c.type); this.types.push(c.type);
       o.name = c.id;
       this.items.push(o); this.root.add(o);
+      this.lastPhase.push(-1); this.settleFrom.push(new THREE.Quaternion()); this.settleT.push(-1);
     }
   }
 
-  update(f: Float64Array): void {
+  update(f: Float64Array, now = 0): void {
     const n = Math.min(this.items.length, f[F.nCargo]!);
+    this.touchdowns.length = 0;
     for (let k = 0; k < this.items.length; k++) {
       const o = this.items[k]!;
       if (k >= n) { o.visible = false; continue; }
-      const b = F.cargo + k * CARGO_STRIDE;
-      o.visible = f[b + 4] !== 2; // berthed modules are inside the habitat
+      const b = F.cargo + k * CARGO_STRIDE, ph = f[b + 4]! | 0;
+      // berthed modules stay drawn at the port (the rover still straddles them while it backs out)
+      o.visible = true;
       o.position.set(f[b]!, f[b + 1]!, f[b + 2]!);
-      o.rotation.set(0, f[b + 3]!, 0);
+      if (ph === 1 || ph === 3 || ph === 4) {
+        // carried: pitches and rolls with the rover, so the 12 m module never clips the gantry on a grade
+        o.quaternion.set(f[F.qx]!, f[F.qy]!, f[F.qz]!, f[F.qw]!);
+        this.settleT[k] = -1;
+      } else {
+        this.qLevel.setFromAxisAngle(this.yAxis, f[b + 3]!);
+        const was = this.lastPhase[k]!;
+        if ((was === 1 || was === 3 || was === 4) && now > 0) { this.settleFrom[k]!.copy(o.quaternion); this.settleT[k] = now; if (ph === 0) this.touchdowns.push(k); }
+        const t0 = this.settleT[k]!;
+        if (t0 >= 0 && now - t0 < 0.4) {
+          const u = (now - t0) / 0.4, e = u * u * (3 - 2 * u);
+          o.quaternion.slerpQuaternions(this.settleFrom[k]!, this.qLevel, e);
+        } else o.quaternion.copy(this.qLevel);
+      }
+      this.lastPhase[k] = ph;
     }
+  }
+
+  /** Length of cargo k (for the touchdown puff). */
+  lengthOf(k: number): number { return CARGO_TYPES[this.types[k] ?? '']?.length ?? 6; }
+  private readonly types: string[] = [];
+}
+
+/** Spine pad on the module top: the physics pad height, long enough for both pin sockets at the sim's pin pitch. */
+function spinePad(g: THREE.Group, top: number): void {
+  g.add(box(MAT.orange, LV.pinPitch + 0.9, LV.padH, 0.6, 0, top + LV.padH / 2, 0));
+  for (const x of [-LV.pinPitch / 2, LV.pinPitch / 2]) {
+    const s = new THREE.Mesh(new THREE.CylinderGeometry(LV.pinDia * 0.8, LV.pinDia * 0.8, 0.01, 20), MAT.dark);
+    s.position.set(x, top + LV.padH + 0.004, 0); g.add(s);
   }
 }
 
@@ -491,7 +561,7 @@ function cargoMesh(type: string): THREE.Object3D {
     for (const x of [-L / 2 + 0.9, -L / 6, L / 6, L / 2 - 0.9]) { const ring = cylX(MAT.frame, R + 0.04, 0.25, 40); ring.position.x = x; g.add(ring); }
     // berthing collar on the leading end, spine pad on top
     const collar = cylX(MAT.dark, 0.9, 0.4, 24); collar.position.x = L / 2 - 0.1; g.add(collar);
-    g.add(box(MAT.orange, 1.2, 0.08, 0.5, 0, R + 0.03, 0));
+    spinePad(g, R);
     // skids
     for (const z of [-0.9, 0.9]) g.add(box(MAT.frame, L - 2, 0.12, 0.18, 0, -R - 0.04, z));
   } else if (T.shape === 'box' || T.shape === 'podrack') {
@@ -506,8 +576,11 @@ function cargoMesh(type: string): THREE.Object3D {
     }
     // ring-adapter sled
     for (const x of [-L / 2 - 0.6, L / 2 + 0.6]) { const ring = cylX(MAT.frame, T.radius, 0.3, 32, true); ring.position.x = x; g.add(ring); }
-    for (const z of [-1.0, 1.0]) g.add(box(MAT.frame, L + 1.6, 0.15, 0.2, 0, -T.radius + 0.1, z));
-    g.add(box(MAT.orange, 1.2, 0.08, 0.5, 0, T.radius + 0.04, 0));
+    // sled rails on the ground at the module's parked height (skid bottom = -(skidH + radius))
+    for (const z of [-1.0, 1.0]) g.add(box(MAT.frame, CARGO_PARAMS.sledLength.value, 0.15, 0.2, 0, -(LV.skidH + T.radius) + 0.075, z));
+    // spine: a beam from the container roof up to the pad the pins land in
+    g.add(box(MAT.frame, LV.pinPitch + 0.6, T.radius - H / 2, 0.35, 0, (T.radius + H / 2) / 2, 0));
+    spinePad(g, T.radius);
   } else {
     g.add(box(body, T.length, T.height, T.width, 0, 0, 0));
     g.add(box(MAT.frame, 0.2, 0.2, 0.2, 0, T.height / 2 + 0.1, 0));
@@ -525,6 +598,8 @@ export class SiteModels {
   private readonly portMats: THREE.MeshStandardMaterial[] = [];
   private readonly arrays: THREE.Group[] = [];
   private readonly lastState: number[] = [];
+  private plug: THREE.Group | null = null; private couplerLed: THREE.MeshBasicMaterial | null = null;
+  private dockedWas = 0; private dockT = -10;
 
   constructor(sc: StaticScene, heightAt: (x: number, z: number) => number) {
     const s = sc.site;
@@ -556,6 +631,17 @@ export class SiteModels {
     const dy = heightAt(s.dock.x, s.dock.z);
     const slab = new THREE.Mesh(new THREE.CylinderGeometry(dz ? Math.min(dz.r * 0.6, 9) : 7, dz ? Math.min(dz.r * 0.6, 9) + 0.3 : 7.3, 0.12, 40), std(0x9d9a94, 0.9));
     slab.position.set(s.dock.x, dy + 0.02, s.dock.z); slab.receiveShadow = true; this.root.add(slab);
+    // charge coupler: a housing on the pad centre whose plug rises to meet the rover's belly when it docks
+    {
+      const g = new THREE.Group(); g.position.set(s.dock.x, dy + 0.08, s.dock.z); g.rotation.y = s.heading;
+      g.add(box(MAT.frame, 1.4, 0.5, 1.0, 0, 0.25, 0), box(MAT.dark, 1.0, 0.04, 0.6, 0, 0.51, 0));
+      const plug = new THREE.Group();
+      plug.add(cylY(MAT.frame, 0.16, 1.2, 0, 0.6, 0), cylY(MAT.gold, 0.22, 0.12, 0, 1.24, 0));
+      g.add(plug); this.plug = plug;
+      this.couplerLed = new THREE.MeshBasicMaterial({ color: new THREE.Color(5, 1.2, 0.1) });
+      const led = new THREE.Mesh(new THREE.SphereGeometry(0.07, 10, 8), this.couplerLed); led.position.set(0.6, 0.45, 0.52); g.add(led);
+      this.root.add(g);
+    }
     for (const m of s.dockMasts) {
       const g = new THREE.Group();
       const my = heightAt(m.x, m.z);
@@ -590,10 +676,11 @@ export class SiteModels {
       const d = s.drop, ddy = heightAt(d.x, d.z), yaw = Math.atan2(-s.t.z, s.t.x);
       const g = new THREE.Group(); g.position.set(d.x, ddy + 0.03, d.z); g.rotation.y = yaw;
       const paint = std(0xd8c27a, 0.8, 0);
-      for (const sx of [-1, 1]) g.add(box(paint, 9, 0.02, 0.25, 0, 0, sx * 3.2), box(paint, 0.25, 0.02, 6.4, sx * 4.5, 0, 0));
+      // box sized for the 12.19 m module, posts clear of the rover's wheel rows (half-track 1.92 m + tyre)
+      for (const sx of [-1, 1]) g.add(box(paint, 15, 0.02, 0.25, 0, 0, sx * 4.5), box(paint, 0.25, 0.02, 9, sx * 7.5, 0, 0));
       for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
-        g.add(box(MAT.frame, 0.12, 1.2, 0.12, sx * 4.8, 0.6, sz * 3.5));
-        const cap = new THREE.Mesh(new THREE.SphereGeometry(0.1, 8, 6), MAT.beacon); cap.position.set(sx * 4.8, 1.25, sz * 3.5); g.add(cap);
+        g.add(box(MAT.frame, 0.12, 1.2, 0.12, sx * 7.8, 0.6, sz * 5.0));
+        const cap = new THREE.Mesh(new THREE.SphereGeometry(0.1, 8, 6), MAT.beacon); cap.position.set(sx * 7.8, 1.25, sz * 5.0); g.add(cap);
       }
       this.root.add(bakeInPlace(g));
     }
@@ -604,9 +691,23 @@ export class SiteModels {
     const rd = new THREE.Mesh(new THREE.SphereGeometry(1.4, 20, 8, 0, Math.PI * 2, 0, 0.9), MAT.white);
     rd.position.y = 14.4; rd.rotation.x = -1.35; rd.castShadow = true; relay.add(rd);
     this.root.add(relay);
+    // ejecta berm around the pad: bulldozed regolith mounds, ~3 m high, outside the graded pad, open toward the haul road
+    {
+      const pz = s.flat.find((f) => f.id === 'pad'), R = (pz?.r ?? 70) + 8, road = Math.atan2(s.t.z, s.t.x);
+      const g = new THREE.Group(), mound = new THREE.SphereGeometry(1, 14, 7, 0, Math.PI * 2, 0, Math.PI / 2), soil = std(0x6e6a63, 0.97, 0);
+      const n = Math.round((2 * Math.PI * R) / 5);
+      for (let i = 0; i < n; i++) {
+        const a = (i / n) * Math.PI * 2, da = Math.atan2(Math.sin(a - road), Math.cos(a - road));
+        if (Math.abs(da) < 22 / R) continue;                                  // 44 m gap for the haul road
+        const x = s.pad.x + Math.cos(a) * R, z = s.pad.z + Math.sin(a) * R, w = ((i * 7919) % 13) / 13;
+        const m = new THREE.Mesh(mound, soil); m.position.set(x, heightAt(x, z) - 0.4, z);
+        m.scale.set(4.2 + w, 3.0 + w * 0.6, 5.5); m.rotation.y = -a; g.add(m);
+      }
+      this.root.add(bakeInPlace(g));
+    }
     // lander on the pad
-    const py = heightAt(s.pad.x, s.pad.z);
-    const lander = new THREE.Group(); lander.position.set(s.pad.x, py, s.pad.z);
+    const py = heightAt(s.lander.x, s.lander.z);
+    const lander = new THREE.Group(); lander.position.set(s.lander.x, py, s.lander.z);
     const body = new THREE.Mesh(new THREE.CylinderGeometry(3.2, 3.6, 5, 8), MAT.gold); body.position.y = 4.5; body.castShadow = true; lander.add(body);
     const top = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 3.2, 2.2, 8), MAT.white); top.position.y = 8.1; top.castShadow = true; lander.add(top);
     for (let k = 0; k < 4; k++) {
@@ -618,7 +719,13 @@ export class SiteModels {
     this.root.add(bakeInPlace(lander));
   }
 
-  update(f: Float64Array): void {
+  update(f: Float64Array, now = 0): void {
+    // coupler plug eases up over 2 s after docking, down again on release; LED amber -> green when mated
+    const docked = f[F.docked] ? 1 : 0;
+    if (docked !== this.dockedWas) { this.dockedWas = docked; this.dockT = now; }
+    const u = Math.min(1, Math.max(0, (now - this.dockT) / 2)), e = u * u * (3 - 2 * u);
+    if (this.plug) this.plug.position.y = -0.7 + 0.7 * (docked ? e : 1 - e);
+    if (this.couplerLed) this.couplerLed.color.setRGB(docked && e >= 1 ? 0.3 : 5, docked && e >= 1 ? 5 : 1.2, docked && e >= 1 ? 0.8 : 0.1);
     for (let k = 0; k < this.portRings.length; k++) {
       const st = f[F.port + k]! | 0;
       if (st === this.lastState[k]) continue;

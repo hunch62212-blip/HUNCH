@@ -6,9 +6,10 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { G } from '../../params/vehicle.ts';
-import { F } from '../worker/frame.ts';
+import { CARGO_STRIDE, F } from '../worker/frame.ts';
 import type { StaticScene, TerrainData } from '../worker/protocol.ts';
 import { Dust } from './dust.ts';
+import { lunarEnvironment } from './envmap.ts';
 import { Massifs } from './massifs.ts';
 import { CargoModels, RoverModel, ScoutModel, SiteModels } from './models.ts';
 import { Overlays } from './overlays.ts';
@@ -20,6 +21,10 @@ import { TerrainRenderer } from './terrain.ts';
 import { Tracks } from './tracks.ts';
 
 export type CameraMode = 'chase' | 'hero' | 'free' | 'top';
+
+// Every built-in material writes a clamped radiance: a grazing GGX highlight can overflow the half-float target to
+// Inf, which bloom then smears into a black box.
+THREE.ShaderChunk.opaque_fragment = THREE.ShaderChunk.opaque_fragment.replace('vec4( outgoingLight,', 'vec4( clamp( outgoingLight, 0.0, 3.0e4 ),');
 
 const FAR_REACH = 420; // m, half-size of the wide shadow map
 
@@ -36,7 +41,7 @@ export class Scene3D {
   /** draw calls and triangles of the last frame */
   calls = 0; tris = 0;
 
-  private readonly sun = new THREE.DirectionalLight(0xfff6ea, 3);
+  private readonly sun = new THREE.DirectionalLight(0xffffff, 3); // the Sun above an airless sky is white
   /** wide, coarse shadow map for the terrain far field: casts only (intensity 0), the terrain shader multiplies it in */
   private readonly sunFar = new THREE.DirectionalLight(0xffffff, 0);
   /** earthshine: a faint blue-white key from the Earth's direction, the only light in the lunar night */
@@ -78,6 +83,7 @@ export class Scene3D {
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.info.autoReset = false; // summed over every pass of a frame (shadow, tracks, post), reset after reading
     this.scene.background = new THREE.Color(0x000000);
+    this.scene.environment = lunarEnvironment(this.renderer);
 
     this.camera = new THREE.PerspectiveCamera(55, 1, 0.5, 12000);
     this.controls = new OrbitControls(this.camera, canvas);
@@ -96,7 +102,8 @@ export class Scene3D {
     this.overlays = new Overlays(heightAt, sc.site.relay);
     this.scene.add(this.rover.root, this.cargo.root, this.site.root, this.scout.root, this.sky.root, this.overlays.root, this.massifs.mesh, this.dust.points,
       this.sun, this.sun.target, this.sunFar, this.sunFar.target, this.earth, this.earth.target, this.bounce);
-    this.sun.shadow.bias = -0.0004; this.sun.shadow.normalBias = 0.6;
+    // tight bias: under a grazing polar sun the small rocks' long shadows are the look, so no peter-panning
+    this.sun.shadow.bias = -0.0001; this.sun.shadow.normalBias = 0.25;
     this.sunFar.shadow.bias = -0.0008; this.sunFar.shadow.normalBias = 2.5;
 
     const u = this.terrain.uniforms;
@@ -138,8 +145,10 @@ export class Scene3D {
       this.post = new Post(this.renderer, this.scene, this.camera, t.samples); this.postSamples = t.samples;
       this.post.setSize(this.w, this.h);
     }
+    if (!t.post && this.post) { this.post.dispose(); this.post = null; this.postSamples = -1; } // low tier: drop the HDR chain
     this.post?.setTier(t);
     this.dust.setBudget(t.dust);
+    this.rover.setDetail(t.post);
     if (t.tracks > 0 && this.tracks?.res !== t.tracks) { this.tracks?.dispose(); this.tracks = new Tracks(t.tracks, 160); this.haveContacts = false; }
     if (t.tracks === 0 && this.tracks) { this.tracks.dispose(); this.tracks = null; }
     const tu = this.terrain.uniforms;
@@ -155,7 +164,7 @@ export class Scene3D {
       this.sun.shadow.map?.dispose(); this.sun.shadow.map = null;
       const c = this.sun.shadow.camera;
       c.left = -t.shadowReach; c.right = t.shadowReach; c.top = t.shadowReach; c.bottom = -t.shadowReach;
-      c.near = 1; c.far = 2400; c.updateProjectionMatrix();
+      c.near = 1; c.far = 900; c.updateProjectionMatrix();
       this.sunFar.castShadow = far;
       this.sunFar.shadow.mapSize.set(Math.max(1, t.farShadow), Math.max(1, t.farShadow));
       this.sunFar.shadow.map?.dispose(); this.sunFar.shadow.map = null;
@@ -263,11 +272,14 @@ export class Scene3D {
     // sun: light direction, colour by visible fraction, shadow cameras centred on the target with texel snapping
     const fx = this.controls.target.x, fz = this.controls.target.z, fy = this.terrain.heightAt(fx, fz);
     const sunUp = sy > -0.05 && frac > 0.001;
-    this.sun.visible = sunUp; this.sunFar.visible = sunUp && this.sunFar.castShadow;
-    this.sun.intensity = 3.2 * frac;
+    // lights stay in the scene (toggling visibility changes the light count and recompiles every lit program at
+    // sunrise/sunset); intensity carries the day/night switch. Models use three's Lambert (albedo/pi): x pi keeps
+    // them in the same radiance units as the terrain shader (albedo x E, no 1/pi), so a boulder and the regolith of
+    // equal albedo read equally bright.
+    this.sun.intensity = sunUp ? 3.2 * Math.PI * frac : 0;
     const u = this.terrain.uniforms;
     (u.uSunDir!.value as THREE.Vector3).set(sx, sy, sz);
-    (u.uSunColor!.value as THREE.Color).setRGB(3.2 * frac, 3.1 * frac, 2.95 * frac);
+    (u.uSunColor!.value as THREE.Color).setRGB(3.2 * frac, 3.15 * frac, 3.08 * frac);
     this.tmp.set(sx, sy, sz).normalize();
     this.lightRot.lookAt(this.origin, this.tmp, this.up.set(0, 1, 0));
     this.lightInv.copy(this.lightRot).invert();
@@ -279,7 +291,7 @@ export class Scene3D {
         this.tmp2.applyMatrix4(this.lightRot);
         l.target.position.copy(this.tmp2);
       } else l.target.position.set(fx, fy, fz);
-      l.position.copy(l.target.position).addScaledVector(this.tmp, 1400);
+      l.position.copy(l.target.position).addScaledVector(this.tmp, l === this.sun ? 400 : 1400);
       l.target.updateMatrixWorld();
     };
     place(this.sun, this.tier.shadowReach, Math.max(1, this.tier.shadow));
@@ -296,16 +308,30 @@ export class Scene3D {
     this.earth.position.copy(this.sky.earthDir).multiplyScalar(1000).add(this.controls.target);
     this.earth.target.position.copy(this.controls.target); this.earth.target.updateMatrixWorld();
     this.earth.intensity = 0.06;
-    this.bounce.intensity = 0.03 + 0.32 * frac;
+    // fill on the models follows the sunlit ground: regolith radiance ~ albedo x E x sin(elevation); sun-facing
+    // slopes nearby keep a floor at the grazing polar sun
+    const ground = 0.12 * 3.2 * frac * Math.max(0.1, sy);
+    this.scene.environmentIntensity = 0.015 + ground / 0.36;
+    this.bounce.intensity = 0.01 + ground * 0.4;
     const mu = this.massifs.uniforms;
     (mu.uSunDir!.value as THREE.Vector3).set(sx, sy, sz);
-    (mu.uSunColor!.value as THREE.Color).setRGB(3.2 * frac, 3.1 * frac, 2.95 * frac);
+    (mu.uSunColor!.value as THREE.Color).setRGB(3.2 * frac, 3.15 * frac, 3.08 * frac);
     (mu.uCam!.value as THREE.Vector3).copy(this.camera.position);
 
     // models
     this.rover.update(f, night);
-    this.cargo.update(f);
-    this.site.update(f);
+    this.cargo.update(f, performance.now() / 1000);
+    // set-down: a ring of regolith kicked out from under both skids
+    for (const k of this.cargo.touchdowns) {
+      const b = F.cargo + k * CARGO_STRIDE, cx = f[b]!, cz = f[b + 2]!, yaw = f[b + 3]!, hl = this.cargo.lengthOf(k) / 2;
+      const ux = Math.cos(yaw), uz = -Math.sin(yaw);
+      for (let j = 0; j < 10; j++) {
+        const along = (j / 9 - 0.5) * 2 * hl, side = j % 2 === 0 ? 1 : -1;
+        const x = cx + ux * along - uz * side * 1.2, z = cz + uz * along + ux * side * 1.2;
+        this.dust.emit(this.clock, x, this.terrain.heightAt(x, z), z, -uz * side * 1.6, ux * side * 1.6, 1, 0.06);
+      }
+    }
+    this.site.update(f, performance.now() / 1000);
     this.scout.update(f);
     this.rocks?.update(fx, fz);
     // headlight in the terrain shader (the SpotLight lights the models)
@@ -348,7 +374,7 @@ export class Scene3D {
       this.renderer.toneMappingExposure = 1;
       if (this.pendingCapture) this.doCapture(); else this.post.render(this.clock);
     } else {
-      this.renderer.toneMappingExposure = this.exposure;
+      this.renderer.toneMappingExposure = this.exposure * 0.8; // same as the post path: no jump across low <-> medium
       if (this.pendingCapture) this.doCapture(); else this.renderer.render(this.scene, this.camera);
     }
     this.calls = this.renderer.info.render.calls; this.tris = this.renderer.info.render.triangles;
