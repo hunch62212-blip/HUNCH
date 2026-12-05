@@ -76,7 +76,7 @@ export class Scene3D {
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.AgXToneMapping;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-    this.renderer.info.autoReset = true;
+    this.renderer.info.autoReset = false; // summed over every pass of a frame (shadow, tracks, post), reset after reading
     this.scene.background = new THREE.Color(0x000000);
 
     this.camera = new THREE.PerspectiveCamera(55, 1, 0.5, 12000);
@@ -352,6 +352,7 @@ export class Scene3D {
       if (this.pendingCapture) this.doCapture(); else this.renderer.render(this.scene, this.camera);
     }
     this.calls = this.renderer.info.render.calls; this.tris = this.renderer.info.render.triangles;
+    this.renderer.info.reset();
   }
 
   dispose(): void {

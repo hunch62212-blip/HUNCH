@@ -205,3 +205,6 @@ Terrain shader: mid-range relief bends the normal out to the horizon, ejecta ray
 
 ## 2026-12-05 v2 render: VEX traction tyres
 - Rover wheels now draw as VEX traction wheels: a black rubber core with 30 raised tread bars (real geometry, so the silhouette and shadow show the tread), instead of the see-through woven steel hoop texture left from the flight design. Render only; sim and goldens unchanged.
+
+## 2026-12-05 v2 render: HUD draw-call count
+- `renderer.info` now sums every pass of a frame (shadow cascades, tracks, post chain) and resets after the HUD reads it. Before, with the post chain on (high and up) the HUD showed only the last pass ("1 draws"); max now reads about 1100 draws.
