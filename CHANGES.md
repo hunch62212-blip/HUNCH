@@ -202,3 +202,6 @@ Terrain shader: mid-range relief bends the normal out to the horizon, ejecta ray
 - Power: hazard vision computer 12 W (was LiDAR 16 W), camera + 3 ToF 4 W (was 6 W). Thermal: the old LiDAR node is now the camera head (smaller, 8 W heater).
 - Prototype rollup: Raspberry Pi 4, Pi camera, 3 V5 Distance Sensors; LiDAR line removed.
 - Goldens re-recorded.
+
+## 2026-12-05 v2 render: VEX traction tyres
+- Rover wheels now draw as VEX traction wheels: a black rubber core with 30 raised tread bars (real geometry, so the silhouette and shadow show the tread), instead of the see-through woven steel hoop texture left from the flight design. Render only; sim and goldens unchanged.

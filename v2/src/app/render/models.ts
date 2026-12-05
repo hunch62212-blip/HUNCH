@@ -3,6 +3,7 @@
 // and materials, no textures except two small canvases.
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CARGO_TYPES } from '../../params/cargo.ts';
 import { G, LIFT_DERIVED, P as PT } from '../../params/vehicle.ts';
 import { W as WP } from '../../params/world.ts';
@@ -25,29 +26,7 @@ export const MAT = {
   lamp: new THREE.MeshBasicMaterial({ color: new THREE.Color(9, 8.6, 7.6) }),
   beacon: new THREE.MeshBasicMaterial({ color: new THREE.Color(6, 0.5, 0.3) }),
   window: std(0x221a10, 0.3, 0.1, { emissive: 0xffb060, emissiveIntensity: 2.2 }),
-  tyre: std(0xa8a8a4, 0.45, 0.85, { alphaTest: 0.5, side: THREE.DoubleSide }),
 };
-
-/** Woven steel hoop tyre: a canvas diamond weave with see-through gaps. */
-function weaveTexture(): THREE.CanvasTexture | null {
-  if (typeof document === 'undefined') return null;
-  const c = document.createElement('canvas'); c.width = 256; c.height = 64;
-  const g = c.getContext('2d')!;
-  g.clearRect(0, 0, 256, 64);
-  g.strokeStyle = '#fff'; g.lineWidth = 5;
-  for (let x = -64; x < 320; x += 16) {
-    g.beginPath(); g.moveTo(x, 0); g.lineTo(x + 32, 64); g.stroke();
-    g.beginPath(); g.moveTo(x + 32, 0); g.lineTo(x, 64); g.stroke();
-  }
-  g.fillStyle = '#fff'; g.fillRect(0, 0, 256, 5); g.fillRect(0, 59, 256, 5);
-  // tread chevrons
-  for (let x = 0; x < 256; x += 21) g.fillRect(x, 0, 6, 64);
-  const t = new THREE.CanvasTexture(c);
-  t.wrapS = THREE.RepeatWrapping; t.repeat.set(3, 1); t.anisotropy = 4;
-  return t;
-}
-const weave = weaveTexture();
-if (weave) MAT.tyre.alphaMap = weave;
 
 /** Deterministic canvas noise helpers for the procedural surface maps (no texture files to ship). */
 function canvasTex(w: number, h: number, draw: (g: CanvasRenderingContext2D, rnd: () => number) => void, srgb: boolean): THREE.CanvasTexture | null {
@@ -287,7 +266,15 @@ export class RoverModel {
       for (let k = 0; k < 3; k++) { const c = mesh(CYLX, VMAT.cable); c.scale.y = c.scale.z = 0.04; this.cables.push(c); r.add(c); }
     }
     // ---- wheels: 4 in VEX traction wheel look (grey hub, spokes, treaded tyre); axle stub to the link plane
-    const tyreG = new THREE.CylinderGeometry(G.wheelR, G.wheelR, G.wheelW, 48, 1, true); tyreG.rotateX(Math.PI / 2);
+    // VEX traction tyre: a black rubber core with 30 raised tread bars (real silhouette, not a texture)
+    const treadD = 0.035, core = G.wheelR - treadD;
+    const tyreG = new THREE.CylinderGeometry(core, core, G.wheelW * 0.96, 60, 1, false); tyreG.rotateX(Math.PI / 2);
+    const bars: THREE.BufferGeometry[] = [];
+    for (let k = 0; k < 30; k++) {
+      const a = (k / 30) * Math.PI * 2, b = new THREE.BoxGeometry(treadD * 1.4, 0.05, G.wheelW * 0.9);
+      b.translate(core + treadD * 0.45, 0, 0); b.rotateZ(a); bars.push(b);
+    }
+    const barsG = mergeGeometries(bars)!;
     const rimG = new THREE.TorusGeometry(G.wheelR - 0.03, 0.04, 8, 48);
     const discG = new THREE.CylinderGeometry(G.wheelR - 0.06, G.wheelR - 0.06, 0.04, 40); discG.rotateX(Math.PI / 2);
     const hubG = new THREE.CylinderGeometry(0.16, 0.16, G.wheelW * 1.05, 6); hubG.rotateX(Math.PI / 2);
@@ -295,7 +282,8 @@ export class RoverModel {
     for (let i = 0; i < 6; i++) {
       const w = new THREE.Group();
       const spin = new THREE.Group(); spin.name = 'spin';
-      const ty = new THREE.Mesh(tyreG, MAT.tyre); ty.castShadow = true; spin.add(ty);
+      const ty = new THREE.Mesh(tyreG, VMAT.rubber); ty.castShadow = true; spin.add(ty);
+      const tb = new THREE.Mesh(barsG, VMAT.rubber); tb.castShadow = true; spin.add(tb);
       for (const zz of [-G.wheelW / 2, G.wheelW / 2]) { const rim = new THREE.Mesh(rimG, VMAT.v5Grey); rim.position.z = zz; rim.castShadow = true; spin.add(rim); }
       const disc = new THREE.Mesh(discG, VMAT.v5); disc.castShadow = true; spin.add(disc);
       spin.add(mesh(hubG, VMAT.v5Grey));
