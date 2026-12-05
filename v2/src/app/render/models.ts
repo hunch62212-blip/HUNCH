@@ -25,7 +25,7 @@ export const MAT = {
   orange: std(0xd2691e, 0.6, 0.1),
   lamp: new THREE.MeshBasicMaterial({ color: new THREE.Color(9, 8.6, 7.6) }),
   beacon: new THREE.MeshBasicMaterial({ color: new THREE.Color(6, 0.5, 0.3) }),
-  window: std(0x221a10, 0.3, 0.1, { emissive: 0xffb060, emissiveIntensity: 2.2 }),
+  window: std(0x221a10, 0.3, 0.1, { emissive: 0xffb060, emissiveIntensity: 4 }),
 };
 
 /** Deterministic canvas noise helpers for the procedural surface maps (no texture files to ship). */
@@ -546,7 +546,7 @@ export class SiteModels {
       const g = new THREE.Group();
       g.position.set(P.x[k]!, P.y, P.z[k]!); g.rotation.y = yaw;
       const v = new THREE.Mesh(vestG, MAT.hab); v.position.x = PT.vestibuleLen / 2; v.castShadow = true; v.receiveShadow = true; g.add(v);
-      const m = std(PORT_COLORS[0]!, 0.4, 0.3, { emissive: PORT_COLORS[0]!, emissiveIntensity: 1.6 });
+      const m = std(PORT_COLORS[0]!, 0.4, 0.3, { emissive: PORT_COLORS[0]!, emissiveIntensity: 3.5 });
       const ring = new THREE.Mesh(ringG, m); g.add(ring);
       this.portRings.push(ring); this.portMats.push(m); this.lastState.push(-1);
       this.root.add(g);

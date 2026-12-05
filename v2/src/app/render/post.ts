@@ -126,7 +126,7 @@ export class Post {
     this.gtao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, rings: 2, samples: 16 });
     this.gtao.setGBuffer(depth);
     this.gtao.output = GTAOPass.OUTPUT.Off;
-    this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.55, 0.65, 1.15);
+    this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.55, 0.65, 2.5);
     this.grade = new THREE.ShaderMaterial({
       uniforms: {
         tDiffuse: { value: this.target.texture }, tDepth: { value: depth }, tAO: { value: this.gtao.gtaoMap },

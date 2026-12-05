@@ -212,3 +212,6 @@ Terrain shader: mid-range relief bends the normal out to the horizon, ejecta ray
 ## 2026-12-05 v2 render: baked wheels
 - Each rover wheel's spinning part (tyre core, tread bars, rims, disc, hub, 10 spokes: 16 meshes) is baked into one mesh per material (3), shared by all six wheels. Max tier draw calls 1103 -> 869 per frame with no visible change. Render only.
 - Same baking for the static site groups (habitat, battery vault, drop-off marker, lander): one mesh per material each. Mixed indexed (primitives) and non-indexed (rounded boxes) parts are de-indexed before merging.
+
+## 2026-12-05 v2 render: bloom threshold above sunlit regolith
+- Bloom threshold 1.15 -> 2.5. At 1.15 the sunlit ground near the opposition point passed the threshold and bloomed into a milky band that read as haze (no air on the Moon, so no haze). Now only the sun, lamps and glints bloom. Habitat windows (2.2 -> 4) and port lights (1.6 -> 3.5) were raised so they still clear it. Render only.
