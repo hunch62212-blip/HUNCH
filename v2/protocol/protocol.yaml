@@ -1,0 +1,37 @@
+# AEGIS link protocol: Pi (rover computer) to the VEX V5 and EXP Brains on the 1:8.16 prototype.
+# Single source of truth. `npm run protocol` generates the TypeScript, C++17 and Python codecs and the test
+# vectors from this file; `npm run protocol -- --check` fails if any generated file is out of date.
+# Wire-compatible with V1 firmware/vex_common/link.h and firmware/pi_link/vexlink.py (docs/VEX_PACKET_SPEC.md).
+#
+# Frame: [AA][55][ID][LEN][PAYLOAD (LEN bytes)][CRC_H][CRC_L][0A]
+# CRC-16/CCITT-FALSE over ID, LEN and PAYLOAD. All multi-byte fields big-endian. f32 is IEEE 754 single.
+# Stream parser rule (all three codecs): find AA 55; on a bad LEN, CRC or terminator skip 2 bytes and rescan.
+
+frame:
+  header: [0xAA, 0x55]
+  terminator: 0x0A
+  max_len: 32
+  crc:
+    name: CRC-16/CCITT-FALSE
+    poly: 0x1021
+    init: 0xFFFF
+    xorout: 0x0000
+    check: 0x29B1
+  watchdog_ms: 250
+
+# fields: name:type, type one of u8, u16, f32. Units and scaling are in `note`.
+messages:
+  - {id: 0x01, name: velocity, dir: pi_to_v5, fields: [vx:f32, wz:f32], note: "vx m/s, wz rad/s; Brain clamps both"}
+  - {id: 0x02, name: arm_angles, dir: pi_to_exp, fields: [j1:u16, j2:u16, j3:u16], note: "wire = (deg + 180) x 10, 0..3600"}
+  - {id: 0x03, name: heartbeat, dir: pi_to_both, fields: [counter:u16], note: "250 ms watchdog kills PWM when these stop"}
+  - {id: 0x04, name: context, dir: pi_to_exp, fields: [wheels_moving:u8, tilt_margin_deg:f32], note: "stale after 500 ms counts as unsafe"}
+  - {id: 0x05, name: latch, dir: pi_to_exp, fields: [bits:u8], note: "bit0 hook gate closed, bit1 deck latch closed"}
+  - {id: 0x06, name: lift_cmd, dir: pi_to_v5, fields: [target:u16], note: "DRAFT: 0.1 mm above kneel, 0 = kneel"}
+  - {id: 0x07, name: cargo_context, dir: pi_to_both, fields: [bits:u8, mass_kg:f32], note: "DRAFT: bit0 clamped, bit1 present"}
+  - {id: 0x08, name: clamp_cmd, dir: pi_to_exp, fields: [bits:u8], note: "DRAFT: bit0 clamp A closed, bit1 clamp B closed"}
+  - {id: 0x10, name: drive_status, dir: v5_to_pi, fields: [pitch:f32, roll:f32, faults:u8, stalls:u8], note: "deg; faults 1 heartbeat, 2 estop, 4 frame, 8 governor, 16 range missing, 32 cliff"}
+  - {id: 0x11, name: arm_status, dir: exp_to_pi, fields: [j1:u16, j2:u16, j3:u16, switches:u8, faults:u8], note: "0.1 deg units as arm_angles"}
+  - {id: 0x12, name: lift_status, dir: v5_to_pi, fields: [height:u16, switches:u8, faults:u8], note: "DRAFT: 0.1 mm above kneel"}
+  - {id: 0x13, name: clamp_status, dir: exp_to_pi, fields: [bits:u8, faults:u8], note: "DRAFT: bit0 A seated, bit1 B seated, bit2 cargo"}
+  - {id: 0x14, name: drive_odom, dir: v5_to_pi, fields: [left:f32, right:f32, yaw_rate:f32], note: "m/s per side, deg/s CCW positive, 20 Hz"}
+  - {id: 0xFF, name: estop, dir: any, fields: [], note: "LEN 0; latches until power cycle or operator reset"}

@@ -2,9 +2,14 @@
 
 Update this at the end of each session. Keep it short (under ~40 lines). Decisions and history go in `CHANGES.md` / `docs/changes/`, not here.
 
-Last updated: 2026-12-03
+Last updated: 2026-12-04
 
 ## Current state
+- 2026-12-04 AEGIS-V2 rebuild in `v2/` on branch `feat/v2-rebuild` (phases 1-7 pushed; V1 untouched). Start: `cd v2 && npm install && npm run dev` (port 5174). See `v2/README.md`, `v2/DECISIONS.md`, `v2/docs/MIGRATION.md` (go for demos, V1 kept as fallback), `v2/docs/TEST_MAP.md`.
+  - V2 tests: `test:quick` passes (typecheck, layer lint, fast tests); `test:long` 15/15 pass in 33 s (M6-M10, real 354 h night, 12 golden replays). Link codecs (TS/C++/Python) from `v2/protocol/protocol.yaml` match V1 wire format.
+  - Not verified: 60 fps on a real M1 Air 8 GB (measured only on an M4: high tier ~1 ms CPU/frame); golden hashes on non-Apple CPUs.
+  - V2 gaps vs V1: orbital map, telemetry stream, prototype viewer, SLAM map not ported.
+  - `v2/node_modules` sits in iCloud, so the first `tsc` can take minutes (disk wait); moving it to a `.nosync` folder would fix that.
 - Branch `docs/v5-drive-pods-spec`, last commit `0e2b9b2` (V5 drive pod spec; skills removed to cut tokens). Sim base: K=8.16 lunar fidelity pass (`7729e75`).
 - Uncommitted work in progress (not yet committed):
   - Fusion CAD scripts (`cad/fusion/*`), see `docs/changes/FUSION1.md`
@@ -27,6 +32,7 @@ Last updated: 2026-12-03
 - Prototype: compile on a Brain (`make_pros_project.sh`), measure V5 motor for `v5_clamp.scad`, confirm track 0.554 m with the spin test, pick LiDAR model, check COBS on USB serial.
 - Belly carry: strength is hand calculation only; sim still carries by ring clamps (pin capture enforced laterally/yaw only, axial open); team 3D model has no carriage/pad; Fusion doc unsaved.
 - Run tests and commit the uncommitted work above in logical chunks.
+- V2: measure fps on a real M1 Air; decide port-or-drop for the four V1 features above; merge `feat/v2-rebuild` via PR when ready.
 - (add items here)
 
 ## Housekeeping

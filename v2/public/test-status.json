@@ -1,9 +1,14 @@
 {
-  "generated": "2026-12-05T00:07:36.105Z",
+  "generated": "2026-12-05T00:37:29.214Z",
   "typecheck": true,
   "lint": true,
   "quick": {
-    "pass": 71,
+    "pass": 82,
+    "fail": 0,
+    "ok": true
+  },
+  "long": {
+    "pass": 15,
     "fail": 0,
     "ok": true
   }
