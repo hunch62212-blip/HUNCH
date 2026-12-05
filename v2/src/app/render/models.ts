@@ -166,6 +166,20 @@ function gridBox(sx: number, sy: number, sz: number): THREE.BoxGeometry {
   }
   return g;
 }
+/** Bake a group of static leaf meshes into one mesh per material (fewer draw calls, and fewer again in every shadow cascade). */
+function bakeByMaterial(g: THREE.Group): [THREE.BufferGeometry, THREE.Material][] {
+  const by = new Map<THREE.Material, THREE.BufferGeometry[]>();
+  g.updateMatrix(); g.updateMatrixWorld(true);
+  const inv = new THREE.Matrix4().copy(g.matrixWorld).invert();
+  for (const c of g.children) {
+    const m = c as THREE.Mesh;
+    const geo = m.geometry.clone().applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv, m.matrixWorld));
+    for (const k of Object.keys(geo.attributes)) if (k !== 'position' && k !== 'normal' && k !== 'uv') geo.deleteAttribute(k);
+    const mat = m.material as THREE.Material;
+    by.set(mat, [...(by.get(mat) ?? []), geo]);
+  }
+  return [...by].map(([mat, gs]) => [mergeGeometries(gs)!, mat]);
+}
 const mesh = (g: THREE.BufferGeometry, m: THREE.Material, x = 0, y = 0, z = 0): THREE.Mesh => {
   const o = new THREE.Mesh(g, m); o.position.set(x, y, z); o.castShadow = true; o.receiveShadow = true; return o;
 };
@@ -279,6 +293,7 @@ export class RoverModel {
     const discG = new THREE.CylinderGeometry(G.wheelR - 0.06, G.wheelR - 0.06, 0.04, 40); discG.rotateX(Math.PI / 2);
     const hubG = new THREE.CylinderGeometry(0.16, 0.16, G.wheelW * 1.05, 6); hubG.rotateX(Math.PI / 2);
     const spokeG = new THREE.BoxGeometry(G.wheelR * 1.8, 0.06, 0.05);
+    let baked: [THREE.BufferGeometry, THREE.Material][] | undefined;
     for (let i = 0; i < 6; i++) {
       const w = new THREE.Group();
       const spin = new THREE.Group(); spin.name = 'spin';
@@ -290,6 +305,10 @@ export class RoverModel {
       for (let k = 0; k < 5; k++) for (const zz of [-G.wheelW * 0.3, G.wheelW * 0.3]) {
         const sp = new THREE.Mesh(spokeG, VMAT.v5Grey); sp.rotation.z = (k * Math.PI) / 5; sp.position.z = zz; sp.castShadow = true; spin.add(sp);
       }
+      // the spin group never changes shape: bake its 16 parts into 3 meshes, shared by all six wheels
+      baked ??= bakeByMaterial(spin);
+      spin.clear();
+      for (const [bg, bm] of baked) { const bmesh = new THREE.Mesh(bg, bm); bmesh.castShadow = true; spin.add(bmesh); }
       w.add(spin);
       w.position.z = i % 2 === 0 ? -G.halfTrack : G.halfTrack;
       this.wheels.push(w); r.add(w);

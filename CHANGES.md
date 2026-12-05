@@ -208,3 +208,6 @@ Terrain shader: mid-range relief bends the normal out to the horizon, ejecta ray
 
 ## 2026-12-05 v2 render: HUD draw-call count
 - `renderer.info` now sums every pass of a frame (shadow cascades, tracks, post chain) and resets after the HUD reads it. Before, with the post chain on (high and up) the HUD showed only the last pass ("1 draws"); max now reads about 1100 draws.
+
+## 2026-12-05 v2 render: baked wheels
+- Each rover wheel's spinning part (tyre core, tread bars, rims, disc, hub, 10 spokes: 16 meshes) is baked into one mesh per material (3), shared by all six wheels. Max tier draw calls 1103 -> 869 per frame with no visible change. Render only.
