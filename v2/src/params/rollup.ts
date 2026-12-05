@@ -11,10 +11,10 @@ export const PROTO_POWER = {
   motors: cited(4, '-', SRC.PROTO, '4 driven outer wheels'),
   motorDuty: assumed(0.5, '-', 'mean motor power fraction while driving'),
   brainW: assumed(3, 'W', 'V5 Brain with screen on'),
-  piW: assumed(5, 'W', 'Raspberry Pi 5 under navigation load'),
-  lidarW: assumed(2.0, 'W', 'YDLIDAR X2L, 5 V about 400 mA'),
-  cameraW: assumed(1.0, 'W', 'Pi camera'),
-  auxBankWh: assumed(37, 'Wh', '10,000 mAh USB power bank for Pi, LiDAR, camera'),
+  piW: assumed(6.4, 'W', 'Raspberry Pi 4 Model B under vision load'),
+  cameraW: assumed(1.0, 'W', 'Pi camera (OV5647)'),
+  distW: assumed(0.3, 'W', 'V5 Distance Sensor, each (3: left, right, rear)'),
+  auxBankWh: assumed(37, 'Wh', '10,000 mAh USB power bank for the Pi 4 and camera'),
 } as const;
 
 export const PP = vals(PROTO_POWER);
@@ -38,9 +38,9 @@ export function protoBudget(): { item: string; w: number; source: 'v5' | 'aux' }
   return [
     { item: `V5 motors x ${PP.motors} at ${PP.motorDuty * 100} % duty`, w: PP.motors * PP.v5MotorW * PP.motorDuty, source: 'v5' },
     { item: 'V5 Brain', w: PP.brainW, source: 'v5' },
-    { item: 'Raspberry Pi 5', w: PP.piW, source: 'aux' },
-    { item: 'LiDAR YDLIDAR X2L', w: PP.lidarW, source: 'aux' },
-    { item: 'Camera', w: PP.cameraW, source: 'aux' },
+    { item: 'Raspberry Pi 4', w: PP.piW, source: 'aux' },
+    { item: 'Pi camera', w: PP.cameraW, source: 'aux' },
+    { item: 'V5 Distance Sensors x 3', w: 3 * PP.distW, source: 'v5' },
   ];
 }
 

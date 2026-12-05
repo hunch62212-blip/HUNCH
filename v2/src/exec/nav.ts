@@ -1,7 +1,7 @@
 // Navigation: the rover's hazard map, the A* planner, pure pursuit on paths and lines, the skid-steer mixer, the speed
 // governor and the fiducial target filter. Everything here works in the onboard estimate frame: hazards, targets and
 // paths are stored where the rover believes they are, so estimate drift moves them together and only the relative
-// measurements (LiDAR, fiducials) correct it.
+// measurements (camera landmarks, fiducials) correct it.
 import { clamp, wrapPi } from '../core/vec.ts';
 import type { Rng } from '../core/rng.ts';
 import { CARGO_TYPES } from '../params/cargo.ts';
@@ -34,7 +34,7 @@ export class Frame {
 /** Obstacle footprints the planner and line approaches keep clear of, in the estimate frame. */
 export interface Box { x: number; z: number; yaw: number; hl: number; hw: number }
 
-/** LiDAR hazard ring and the seen grid. */
+/** Camera hazard ring and the seen grid. */
 /** 'nothing there' distance (finite so snapshots stay JSON-safe) */
 const NONE = 1e9;
 
@@ -78,7 +78,7 @@ export class HazardMap {
     return a >= 0 && b >= 0 && a < this.cells && b < this.cells && this.seen[b * this.cells + a] === 1;
   }
 
-  /** One LiDAR scan from the true pose: rocks proud of the ground by more than climbMax become hazards. */
+  /** One camera depth frame from the true pose: rocks proud of the ground by more than climbMax become hazards. */
   scan(g: Ground, f: Frame, rangeScale: number): void {
     const range = MI.hazardRange * rangeScale;
     if (range <= 0) return;

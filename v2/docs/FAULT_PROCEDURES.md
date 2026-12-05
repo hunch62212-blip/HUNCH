@@ -18,8 +18,8 @@ Generated from src/params/faults.ts; implemented in src/systems/health.ts; every
 | HAR | 400 V / data harness branch | AV | 8 | 3 | field | 40 min | harness | 80000 |
 | IMU | Inertial measurement unit, A/B | AV | 2 | 4 | field | 15 min | V5 inertial sensor | 30000 |
 | SUN | Sun sensor head | SNS | 1 | 0.5 | field | 10 min | n/a | 60000 |
-| LID | LiDAR head OS1-32 with dust shield | SNS | 1 | 4 | field | 10 min | YDLIDAR X2L | 20000 |
-| CAM | Stereo camera head with dust shield | SNS | 1 | 1.5 | field | 10 min | Pi camera | 30000 |
+| LID | Hazard vision computer (depth from the nose camera) | SNS | 1 | 2 | field | 10 min | Raspberry Pi 4 | 20000 |
+| CAM | Nose camera head with dust shield | SNS | 1 | 1.5 | field | 10 min | Pi camera | 30000 |
 | WIN | Sensor window electrodynamic dust shield | SNS | 0 | 0 | field | 10 min | - | 5000 |
 | COM | Radio: surface network primary / UHF backup | AV | 2 | 3 | field | 15 min | Wi-Fi | 30000 |
 | HTR | Heater zone controller A/B | AV | 2 | 2 | field | 20 min | n/a | 50000 |
@@ -166,30 +166,30 @@ LRU SUN, severity caution, detected within 5 s.
 - **Operator:**
   1. Replace the head (10 min).
 
-### `fault lidar` - LiDAR head failure
+### `fault lidar` - Hazard vision failure
 
 LRU LID, severity warning, detected within 0.5 s.
 
-- **Detect:** No packets or every return invalid.
-- **Automatic response:** Camera-only hazard detection; speed limit 1.0 m/s; planner uses the stored map.
+- **Detect:** No depth frames or every frame invalid.
+- **Automatic response:** Range sensors (left, right, rear) and the stored map only; speed limit 1.0 m/s.
 - **Operator:**
-  1. Swap the LiDAR head (10 min).
+  1. Restart the vision process; if it stays down, swap the vision computer (10 min).
 
-### `fault ldust` - Dust on the LiDAR window
+### `fault ldust` - Dust on the camera lens
 
 LRU WIN, severity caution, detected within 2 s.
 
-- **Detect:** Maximum return range below 60 % of nominal on open ground.
+- **Detect:** Depth confidence range below 60 % of nominal on open ground.
 - **Automatic response:** Dust-shield cycle; speed limited to the stopping distance inside the reduced range.
 - **Operator:**
-  1. If it does not clear, wipe the window at the next stop.
+  1. If it does not clear, wipe the lens at the next stop.
 
 ### `fault cam` - Camera failure
 
-LRU CAM, severity caution, detected within 0.5 s.
+LRU CAM, severity warning, detected within 0.5 s.
 
 - **Detect:** No frames.
-- **Automatic response:** LiDAR-only hazards; fiducial line-up replaced by LiDAR edge fit (wider tolerance).
+- **Automatic response:** One camera feeds hazards and fiducials, so both are lost: range sensors and the stored map only, speed limit 1.0 m/s; fiducial line-up falls back to the range-sensor edge fit (wider tolerance).
 - **Operator:**
   1. Swap the camera head (10 min).
 

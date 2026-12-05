@@ -134,7 +134,7 @@ export class Systems<C> {
     const dockW = this.dock.step(dt, sun, this.dockOffset, this.power.room(), busW);
     const solarW = this.power.solarAvail(dt, sun.fluxVert);
     this.power.step(dt, dockW, solarW);
-    // thermal: electronics heat in the vault, pack heat, hub losses, LiDAR
+    // thermal: electronics heat in the vault, pack heat, hub losses, camera / vision box
     const th = this.thermal;
     th.survival = this.power.survival;
     th.Q[NV] = lw[LD.avionics]! + lw[LD.comms]! + lw[LD.camera]!;

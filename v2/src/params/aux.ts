@@ -13,7 +13,7 @@ export const SCOUT = {
   yawRate: assumed(1.2, 'rad/s', 'SCOUT-1 pivot rate'),
   stepMax: assumed(0.13, 'm', 'largest rock step the tracks climb (V1)'),
   slopeMax: assumed(25 * DEG, 'rad', 'steepest slope the scout drives (V1)'),
-  lidarRange: assumed(14, 'm', 'scout LiDAR mapping range (V1)'),
+  lidarRange: assumed(14, 'm', 'scout hazard-mapping range (V1; the scout keeps its own small LiDAR, the rover has none)'),
   lead: assumed(70, 'm', 'distance the scout runs ahead along the route (V1)'),
   separation: assumed(22, 'm', 'minimum distance kept from the rover (V1)'),
   batteryWh: assumed(1500, 'Wh', 'scout pack'),

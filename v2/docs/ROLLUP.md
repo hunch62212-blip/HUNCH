@@ -42,10 +42,10 @@ Rover without arm kit: **5000 kg**, CoM (0.004, 2.511, -0.008) m, inertia Ixx/Iy
 
 | mode | loads | total W |
 |---|---|---|
-| drive, empty, 2 m/s flat (traction power estimated) | hotel 1012 W, drive 4 hubs 4400 W, heaters 0 W | 5412 |
-| drive, loaded, 1.5 m/s flat | hotel 1012 W, drive 4 hubs 13200 W, heaters 0 W | 14212 |
-| lift 40-ft module | hotel 1012 W, lift 2420 W | 3432 |
-| idle, day | hotel 1012 W, drive idle 32 W | 1044 |
+| drive, empty, 2 m/s flat (traction power estimated) | hotel 1006 W, drive 4 hubs 4400 W, heaters 0 W | 5406 |
+| drive, loaded, 1.5 m/s flat | hotel 1006 W, drive 4 hubs 13200 W, heaters 0 W | 14206 |
+| lift 40-ft module | hotel 1006 W, lift 2420 W | 3426 |
+| idle, day | hotel 1006 W, drive idle 32 W | 1038 |
 | night park on dock | avionics sleep 150 W, hub heaters 150 W, vault + battery heaters (est.) 180 W | 480 |
 | survival | vault electronics 60 W, hub heaters 150 W, heaters (est.) 120 W | 330 |
 
@@ -57,8 +57,8 @@ Pack 150 kWh. Over the 354 h night, survival mode (330 W) would use 78 % of it a
 |---|---|---|
 | V5 motors x 4 at 50 % duty | 22 | V5 battery 12.8 V 1.1 Ah |
 | V5 Brain | 3 | V5 battery 12.8 V 1.1 Ah |
-| Raspberry Pi 5 | 5 | aux bank 37 Wh |
-| LiDAR YDLIDAR X2L | 2 | aux bank 37 Wh |
-| Camera | 1 | aux bank 37 Wh |
+| Raspberry Pi 4 | 6.4 | aux bank 37 Wh |
+| Pi camera | 1 | aux bank 37 Wh |
+| V5 Distance Sensors x 3 | 0.9 | V5 battery 12.8 V 1.1 Ah |
 
-V5 battery 14.08 Wh lasts about 33.8 min of driving; the aux bank about 278 min.
+V5 battery 14.08 Wh lasts about 32.6 min of driving; the aux bank about 300 min.

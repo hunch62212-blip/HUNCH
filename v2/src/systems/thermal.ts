@@ -1,4 +1,4 @@
-// Thermal brain: lumped nodes for the avionics vault, the battery, the four hub motors and the LiDAR head.
+// Thermal brain: lumped nodes for the avionics vault, the battery, the four hub motors and the camera / vision box (node id 'lidar' kept for logs).
 // Louvered radiators (vault, battery), variable-emittance hub coatings, thermostatic heaters. Radiators see half sky
 // (about 0 K) and half regolith; the regolith temperature follows the sun between ENV.sinkNightK and ENV.sinkDayK.
 import type { Bus } from '../core/bus.ts';
@@ -17,7 +17,7 @@ const AREA = [TH.vaultRadArea, TH.batRadArea, TH.hubRadArea, TH.hubRadArea, TH.h
 const LEAK = [TH.vaultLeak, TH.batLeak, 0, 0, 0, 0, 0];
 const HEAT_MAX = [TH.vaultHeaterMax, TH.batHeaterMax, TH.hubHeaterW, TH.hubHeaterW, TH.hubHeaterW, TH.hubHeaterW, TH.lidarHeaterW];
 const HOT = [TH.vaultHot, TH.batHot, TH.hubHot, TH.hubHot, TH.hubHot, TH.hubHot, Infinity];
-/** bang-bang heater set points (hubs, LiDAR): on below, off above set + hyst */
+/** bang-bang heater set points (hubs, camera box): on below, off above set + hyst */
 const BANG = [NaN, NaN, TH.hubFreeze + TH.hubHyst, TH.hubFreeze + TH.hubHyst, TH.hubFreeze + TH.hubHyst, TH.hubFreeze + TH.hubHyst,
   TH.lidarMin + TH.hubHyst];
 const SKY = ENV.skyViewFraction;

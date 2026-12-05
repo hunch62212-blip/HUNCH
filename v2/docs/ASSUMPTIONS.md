@@ -2,7 +2,7 @@
 
 # Assumptions register
 
-317 values have no source yet. Each is an engineering estimate or a tuning value; replace it with a measured or cited value when one exists (then change its confidence in src/params).
+320 values have no source yet. Each is an engineering estimate or a tuning value; replace it with a measured or cited value when one exists (then change its confidence in src/params).
 
 ## Moon
 
@@ -189,7 +189,8 @@
 | name | value | why / note |
 |---|---|---|
 | `avionics` | 900 W | FC A/B, PDU, IMU, drives idle (V1) |
-| `camera` | 6 W | stereo camera pair |
+| `lidar` | 12 W | hazard vision computer: depth from motion on the nose camera images (load id kept as lidar for the logs) |
+| `camera` | 4 W | one nose camera head + three time-of-flight range sensors |
 | `comms` | 90 W | surface-network radio |
 | `driveIdlePerHub` | 8 W | motor controller idle per powered hub (V1 hub motorW) |
 | `sleepAvionics` | 150 W | parked, FC in low-power mode (night park on the dock) |
@@ -258,9 +259,10 @@
 | `hubSwitchLo` | 293.1 K (20 C) | engineering estimate |
 | `hubSwitchHi` | 333.1 K (60 C) | engineering estimate |
 | `hubHot` | 393.1 K (120 C) | hub over-temperature (winding derate) |
-| `lidarC` | 800 J/K | LiDAR head |
-| `lidarHeaterW` | 15 W | LiDAR survival heater |
-| `lidarRadArea` | 0.08 m^2 | LiDAR head radiating area (housing, emittance as the radiators) |
+| `lidarC` | 400 J/K | nose camera + vision computer box (node id kept as lidar) |
+| `lidarHeaterW` | 8 W | camera / vision box survival heater |
+| `lidarRadArea` | 0.05 m^2 | camera / vision box radiating area |
+| `lidarMin` | 233.1 K (-40 C) | industrial camera and SBC operating minimum |
 | `initT` | 288.1 K (15 C) | initial node temperature |
 | `solarAbsorb` | 0.15 - | OSR radiator solar absorptance |
 
@@ -291,10 +293,11 @@
 | `encoderCounts` | 4096 counts/rev | wheel resolver resolution |
 | `voNoiseRel` | 0.005 - | visual odometry speed noise, fraction of speed |
 | `voNoiseAbs` | 0.005 m/s (0.018 km/h) | visual odometry speed noise floor |
-| `voRate` | 4 Hz | visual odometry rate (stereo pair) |
-| `lidarTilt` | -0.1745 rad (-10 deg) | head pitched nose-down (V1) |
-| `lidarSimCols` | 96 - | columns cast per sweep in the sim (of 1024) |
-| `lidarSimBeams` | 16 - | beams cast per sweep (even/odd interlaced) |
+| `voRate` | 4 Hz | visual odometry rate (monocular, wheel-odometry scaled) |
+| `camHfov` | 1.745 rad (100 deg) | single wide-angle nose camera HFOV |
+| `camTilt` | -0.2094 rad (-12 deg) | camera pitched nose-down (CAD 45_sensors: -12 deg) |
+| `hazCamRange` | 40 m | depth-from-motion range at which a rock above climbMax is resolved by one 4K camera 4.8 m up (about 5 px per 10 cm at 40 m); 25 m was tried and the late swerves at 5 m/s tipped the rover in M6 |
+| `tofRange` | 4 m | left / right / rear time-of-flight range sensors, full-scale equivalent of the V5 Distance Sensor (2 m on the 1:8 prototype) |
 | `fiducialSigma0` | 0.004 m | fiducial lateral sigma at 0 m |
 | `fiducialSigmaPerM` | 0.0015 m/m | fiducial lateral sigma growth with range |
 | `fiducialYawSigma` | 0.002618 rad (0.15 deg) | fiducial yaw sigma |
@@ -332,11 +335,11 @@
 | `yawGain` | 0.6 - | skid-steer yaw rate / geometric (vR - vL) / track, measured on flat regolith |
 | `preLineUp` | 30 m | straight run along the cargo or port axis before the line-up point |
 | `portTrimS` | 0.1 m | lift travel at which the carried module axis is at port height (trim +-0.1 m) |
-| `hazardRange` | 40 m | LiDAR range at which a rock taller than climbMax is reliably resolved (32 beams, ~1.3 deg spacing) |
+| `hazardRange` | 40 m | nose-camera (4K) depth-from-motion range at which a rock taller than climbMax is resolved (SN.hazCamRange) |
 | `fiducialHz` | 10 Hz | fiducial pose measurement rate (camera) |
 | `macroStep` | 60 s | sim step while parked asleep (physics frozen, systems integrate any dt) |
 | `lineLookahead` | 5 m | pure-pursuit lookahead on line-up, straddle, berth and park lines |
-| `scanMatchRange` | 80 m | LiDAR scan-match localisation against surveyed structures (habitat, dock masts, pad cargo) within this range |
+| `scanMatchRange` | 80 m | camera landmark localisation against surveyed structures (habitat, dock masts, pad cargo) within this range |
 | `scanMatchSigma` | 0.1 m | scan-match position sigma (1 Hz fix) |
 | `scanMatchYawSigma` | 0.003491 rad (0.2 deg) | scan-match heading sigma |
 | `yawKp` | 0.8 - | yaw-rate loop proportional gain on (commanded - gyro) |
@@ -369,7 +372,7 @@
 | `yawRate` | 1.2 rad/s (68.75 deg/s) | SCOUT-1 pivot rate |
 | `stepMax` | 0.13 m | largest rock step the tracks climb (V1) |
 | `slopeMax` | 0.4363 rad (25 deg) | steepest slope the scout drives (V1) |
-| `lidarRange` | 14 m | scout LiDAR mapping range (V1) |
+| `lidarRange` | 14 m | scout hazard-mapping range (V1; the scout keeps its own small LiDAR, the rover has none) |
 | `lead` | 70 m | distance the scout runs ahead along the route (V1) |
 | `separation` | 22 m | minimum distance kept from the rover (V1) |
 | `batteryWh` | 1500 Wh | scout pack |
@@ -435,10 +438,10 @@
 |---|---|---|
 | `motorDuty` | 0.5 - | mean motor power fraction while driving |
 | `brainW` | 3 W | V5 Brain with screen on |
-| `piW` | 5 W | Raspberry Pi 5 under navigation load |
-| `lidarW` | 2 W | YDLIDAR X2L, 5 V about 400 mA |
-| `cameraW` | 1 W | Pi camera |
-| `auxBankWh` | 37 Wh | 10,000 mAh USB power bank for Pi, LiDAR, camera |
+| `piW` | 6.4 W | Raspberry Pi 4 Model B under vision load |
+| `cameraW` | 1 W | Pi camera (OV5647) |
+| `distW` | 0.3 W | V5 Distance Sensor, each (3: left, right, rear) |
+| `auxBankWh` | 37 Wh | 10,000 mAh USB power bank for the Pi 4 and camera |
 
 ## VEX V5 prototype
 

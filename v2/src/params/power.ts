@@ -22,8 +22,8 @@ export const BATTERY = {
 
 export const LOADS = {
   avionics: assumed(900, 'W', 'FC A/B, PDU, IMU, drives idle (V1)'),
-  lidar: cited(16, 'W', SRC.OUSTER, 'OS1-32 nominal, datasheet 14-20 W'),
-  camera: assumed(6, 'W', 'stereo camera pair'),
+  lidar: assumed(12, 'W', 'hazard vision computer: depth from motion on the nose camera images (load id kept as lidar for the logs)'),
+  camera: assumed(4, 'W', 'one nose camera head + three time-of-flight range sensors'),
   comms: assumed(90, 'W', 'surface-network radio'),
   driveIdlePerHub: assumed(8, 'W', 'motor controller idle per powered hub (V1 hub motorW)'),
   survivalVault: cited(60, 'W', SRC.V1, 'vault electronics left on in survival'),

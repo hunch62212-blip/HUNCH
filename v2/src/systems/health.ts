@@ -157,8 +157,8 @@ export class Health {
         case 'imu': if (this.both('imu')) { e.imuOk = false; e.speedLimit = Math.min(e.speedLimit, 0.5); } break;
         case 'sun': e.sunOk = false; break;
         case 'lidar': e.lidarOk = false; if (det) e.speedLimit = Math.min(e.speedLimit, 1.0); break;
-        case 'ldust': e.lidarRange = Math.min(e.lidarRange, 0.4); if (det) e.speedLimit = Math.min(e.speedLimit, stopSpeed(0.4 * SN.lidarRange * 0.5)); break;
-        case 'cam': e.camOk = false; break;
+        case 'ldust': e.lidarRange = Math.min(e.lidarRange, 0.4); if (det) e.speedLimit = Math.min(e.speedLimit, stopSpeed(0.4 * SN.hazCamRange * 0.5)); break;
+        case 'cam': e.camOk = false; e.lidarOk = false; if (det) e.speedLimit = Math.min(e.speedLimit, 1.0); break; // one camera: hazard depth goes too
         case 'cdust': e.fiducialScale = 2; break;
         case 'com': if (!det || this.both('com')) comDown = true; break;
         case 'htr': if (!det || this.both('htr')) htrDown = true; break;

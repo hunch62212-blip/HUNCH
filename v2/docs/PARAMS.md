@@ -7,9 +7,9 @@ Every number the simulator uses, with its unit, confidence and source. Values ar
 | confidence | count |
 |---|---|
 | measured | 0 |
-| cited | 125 |
-| derived | 44 |
-| assumed | 317 |
+| cited | 115 |
+| derived | 41 |
+| assumed | 320 |
 
 ## Scale and profiles (`scale`)
 
@@ -298,8 +298,8 @@ Every number the simulator uses, with its unit, confidence and source. Values ar
 | name | value | confidence | source | note |
 |---|---|---|---|---|
 | `avionics` | 900 W | assumed | engineering estimate | FC A/B, PDU, IMU, drives idle (V1) |
-| `lidar` | 16 W | cited | Ouster OS1 rev7 datasheet | OS1-32 nominal, datasheet 14-20 W |
-| `camera` | 6 W | assumed | engineering estimate | stereo camera pair |
+| `lidar` | 12 W | assumed | engineering estimate | hazard vision computer: depth from motion on the nose camera images (load id kept as lidar for the logs) |
+| `camera` | 4 W | assumed | engineering estimate | one nose camera head + three time-of-flight range sensors |
 | `comms` | 90 W | assumed | engineering estimate | surface-network radio |
 | `driveIdlePerHub` | 8 W | assumed | engineering estimate | motor controller idle per powered hub (V1 hub motorW) |
 | `survivalVault` | 60 W | cited | AEGIS-V1 src/sim/config.js | vault electronics left on in survival |
@@ -378,10 +378,10 @@ Every number the simulator uses, with its unit, confidence and source. Values ar
 | `hubFreeze` | 208.1 K (-65 C) | cited | AEGIS-V1 src/sim/config.js | hub heater on below this |
 | `hubHyst` | 5 K (-268.1 C) | cited | AEGIS-V1 src/sim/config.js |  |
 | `hubHot` | 393.1 K (120 C) | assumed | engineering estimate | hub over-temperature (winding derate) |
-| `lidarC` | 800 J/K | assumed | engineering estimate | LiDAR head |
-| `lidarHeaterW` | 15 W | assumed | engineering estimate | LiDAR survival heater |
-| `lidarRadArea` | 0.08 m^2 | assumed | engineering estimate | LiDAR head radiating area (housing, emittance as the radiators) |
-| `lidarMin` | 233.1 K (-40 C) | cited | Ouster OS1 rev7 datasheet | operating minimum |
+| `lidarC` | 400 J/K | assumed | engineering estimate | nose camera + vision computer box (node id kept as lidar) |
+| `lidarHeaterW` | 8 W | assumed | engineering estimate | camera / vision box survival heater |
+| `lidarRadArea` | 0.05 m^2 | assumed | engineering estimate | camera / vision box radiating area |
+| `lidarMin` | 233.1 K (-40 C) | assumed | engineering estimate | industrial camera and SBC operating minimum |
 | `initT` | 288.1 K (15 C) | assumed | engineering estimate | initial node temperature |
 | `solarAbsorb` | 0.15 - | assumed | engineering estimate | OSR radiator solar absorptance |
 
@@ -414,21 +414,11 @@ Every number the simulator uses, with its unit, confidence and source. Values ar
 | `encoderCounts` | 4096 counts/rev | assumed | engineering estimate | wheel resolver resolution |
 | `voNoiseRel` | 0.005 - | assumed | engineering estimate | visual odometry speed noise, fraction of speed |
 | `voNoiseAbs` | 0.005 m/s (0.018 km/h) | assumed | engineering estimate | visual odometry speed noise floor |
-| `voRate` | 4 Hz | assumed | engineering estimate | visual odometry rate (stereo pair) |
-| `lidarChannels` | 32 - | cited | Ouster OS1 rev7 datasheet | OS1-32 |
-| `lidarVfov` | 0.74 rad (42.4 deg) | cited | Ouster OS1 rev7 datasheet | +21.2 .. -21.2 deg (V1 lidarParams) |
-| `lidarRange` | 90 m | cited | Ouster OS1 rev7 datasheet | 10 % reflectivity, >90 % detection |
-| `lidarRate` | 10 Hz | cited | Ouster OS1 rev7 datasheet | 1024 x 10 mode |
-| `lidarTilt` | -0.1745 rad (-10 deg) | assumed | engineering estimate | head pitched nose-down (V1) |
-| `lidarSimCols` | 96 - | assumed | engineering estimate | columns cast per sweep in the sim (of 1024) |
-| `lidarSimBeams` | 16 - | assumed | engineering estimate | beams cast per sweep (even/odd interlaced) |
-| `lidarNoise` | 0.03 m | cited | Ouster OS1 rev7 datasheet | range precision 1 sigma |
-| `lidarMountX` | 2.3 m | derived | V2 envelope: deck top, front-left corner (clear of the module tunnel) |  |
-| `lidarMountY` | 4.55 m | derived | deck top + plinth |  |
-| `lidarMountZ` | -2.2 m | derived | outboard of the module envelope |  |
-| `camHfov` | 1.571 rad (90 deg) | cited | AEGIS-V1 src/sim/config.js | stereo pair HFOV |
-| `camBaseline` | 0.18 m | cited | AEGIS-V1 src/sim/config.js |  |
-| `camRange` | 35 m | cited | AEGIS-V1 src/sim/config.js | dense depth range |
+| `voRate` | 4 Hz | assumed | engineering estimate | visual odometry rate (monocular, wheel-odometry scaled) |
+| `camHfov` | 1.745 rad (100 deg) | assumed | engineering estimate | single wide-angle nose camera HFOV |
+| `camTilt` | -0.2094 rad (-12 deg) | assumed | engineering estimate | camera pitched nose-down (CAD 45_sensors: -12 deg) |
+| `hazCamRange` | 40 m | assumed | engineering estimate | depth-from-motion range at which a rock above climbMax is resolved by one 4K camera 4.8 m up (about 5 px per 10 cm at 40 m); 25 m was tried and the late swerves at 5 m/s tipped the rover in M6 |
+| `tofRange` | 4 m | assumed | engineering estimate | left / right / rear time-of-flight range sensors, full-scale equivalent of the V5 Distance Sensor (2 m on the 1:8 prototype) |
 | `fiducialSigma0` | 0.004 m | assumed | engineering estimate | fiducial lateral sigma at 0 m |
 | `fiducialSigmaPerM` | 0.0015 m/m | assumed | engineering estimate | fiducial lateral sigma growth with range |
 | `fiducialYawSigma` | 0.002618 rad (0.15 deg) | assumed | engineering estimate | fiducial yaw sigma |
@@ -484,11 +474,11 @@ Every number the simulator uses, with its unit, confidence and source. Values ar
 | `yawGain` | 0.6 - | assumed | engineering estimate | skid-steer yaw rate / geometric (vR - vL) / track, measured on flat regolith |
 | `preLineUp` | 30 m | assumed | engineering estimate | straight run along the cargo or port axis before the line-up point |
 | `portTrimS` | 0.1 m | assumed | engineering estimate | lift travel at which the carried module axis is at port height (trim +-0.1 m) |
-| `hazardRange` | 40 m | assumed | engineering estimate | LiDAR range at which a rock taller than climbMax is reliably resolved (32 beams, ~1.3 deg spacing) |
+| `hazardRange` | 40 m | assumed | engineering estimate | nose-camera (4K) depth-from-motion range at which a rock taller than climbMax is resolved (SN.hazCamRange) |
 | `fiducialHz` | 10 Hz | assumed | engineering estimate | fiducial pose measurement rate (camera) |
 | `macroStep` | 60 s | assumed | engineering estimate | sim step while parked asleep (physics frozen, systems integrate any dt) |
 | `lineLookahead` | 5 m | assumed | engineering estimate | pure-pursuit lookahead on line-up, straddle, berth and park lines |
-| `scanMatchRange` | 80 m | assumed | engineering estimate | LiDAR scan-match localisation against surveyed structures (habitat, dock masts, pad cargo) within this range |
+| `scanMatchRange` | 80 m | assumed | engineering estimate | camera landmark localisation against surveyed structures (habitat, dock masts, pad cargo) within this range |
 | `scanMatchSigma` | 0.1 m | assumed | engineering estimate | scan-match position sigma (1 Hz fix) |
 | `scanMatchYawSigma` | 0.003491 rad (0.2 deg) | assumed | engineering estimate | scan-match heading sigma |
 | `yawKp` | 0.8 - | assumed | engineering estimate | yaw-rate loop proportional gain on (commanded - gyro) |
@@ -522,7 +512,7 @@ Every number the simulator uses, with its unit, confidence and source. Values ar
 | `yawRate` | 1.2 rad/s (68.75 deg/s) | assumed | engineering estimate | SCOUT-1 pivot rate |
 | `stepMax` | 0.13 m | assumed | engineering estimate | largest rock step the tracks climb (V1) |
 | `slopeMax` | 0.4363 rad (25 deg) | assumed | engineering estimate | steepest slope the scout drives (V1) |
-| `lidarRange` | 14 m | assumed | engineering estimate | scout LiDAR mapping range (V1) |
+| `lidarRange` | 14 m | assumed | engineering estimate | scout hazard-mapping range (V1; the scout keeps its own small LiDAR, the rover has none) |
 | `lead` | 70 m | assumed | engineering estimate | distance the scout runs ahead along the route (V1) |
 | `separation` | 22 m | assumed | engineering estimate | minimum distance kept from the rover (V1) |
 | `batteryWh` | 1500 Wh | assumed | engineering estimate | scout pack |
@@ -601,13 +591,13 @@ Every number the simulator uses, with its unit, confidence and source. Values ar
 | `motors` | 4 - | cited | CLAUDE.md prototype directives | 4 driven outer wheels |
 | `motorDuty` | 0.5 - | assumed | engineering estimate | mean motor power fraction while driving |
 | `brainW` | 3 W | assumed | engineering estimate | V5 Brain with screen on |
-| `piW` | 5 W | assumed | engineering estimate | Raspberry Pi 5 under navigation load |
-| `lidarW` | 2 W | assumed | engineering estimate | YDLIDAR X2L, 5 V about 400 mA |
-| `cameraW` | 1 W | assumed | engineering estimate | Pi camera |
-| `auxBankWh` | 37 Wh | assumed | engineering estimate | 10,000 mAh USB power bank for Pi, LiDAR, camera |
+| `piW` | 6.4 W | assumed | engineering estimate | Raspberry Pi 4 Model B under vision load |
+| `cameraW` | 1 W | assumed | engineering estimate | Pi camera (OV5647) |
+| `distW` | 0.3 W | assumed | engineering estimate | V5 Distance Sensor, each (3: left, right, rear) |
+| `auxBankWh` | 37 Wh | assumed | engineering estimate | 10,000 mAh USB power bank for the Pi 4 and camera |
 | `v5Wh` | 14.08 Wh | derived | v5BatteryV x v5BatteryAh |  |
-| `v5RuntimeMin` | 33.8 min | derived | v5Wh / (motors + Brain) |  |
-| `auxRuntimeMin` | 278 min | derived | auxBankWh / (Pi + LiDAR + camera) |  |
+| `v5RuntimeMin` | 32.6 min | derived | v5Wh / (motors + Brain) |  |
+| `auxRuntimeMin` | 300 min | derived | auxBankWh / (Pi + LiDAR + camera) |  |
 | `costUsd` | 4.797e+8 USD | derived | sum kg x costPerKg (no arm kit) | order of magnitude only |
 | `costUsdArm` | 6.717e+8 USD | derived | sum incl. arm kit |  |
 

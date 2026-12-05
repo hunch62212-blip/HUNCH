@@ -194,3 +194,11 @@ Terrain shader: mid-range relief bends the normal out to the horizon, ejecta ray
 - Drop-off `site.drop` sits 11 m from the power dock pad toward the pad row, inside the graded dock apron (`W.dropT` [ASSUMED]); no new flat zone, so the heightfield and existing goldens are unchanged.
 - Return leg capped at `MI.returnSpeed` 2 m/s [ASSUMED]: at the full empty speed the rover passed the upset tilt limit on the 1 km rough route back (seed 1, t 1599 s). Finding for the NASA review: the empty rover is less stable on rough ground than loaded.
 - Render: battery vault beside the dock (regolith-bermed shelter holding the night bank, radiator fins, buried cable runs to both array masts and the coupler) and a painted set-down box with corner reflector posts at the drop-off.
+
+## 2026-12-05 v2: LiDAR removed, one nose camera + 3 range sensors
+- Sensing matches the VEX + Pi 4 build: one wide nose camera (100 deg HFOV, -12 deg tilt) for hazards and fiducials, and 3 time-of-flight range sensors (left, right, rear, 4 m). `SENSORS` lidar*/stereo params replaced by `camHfov`, `camTilt`, `hazCamRange`, `tofRange` [ASSUMED].
+- `MI.hazardRange` stays 40 m, now from one 4K nose camera (depth from motion, about 5 px per 10 cm at 40 m). 25 m was tried: hazards seen later made sharper swerves at 5 m/s and M6 tipped past the upset limit (t 1590 s), so 40 m is kept. Internal ids (`lidar`, `fx.lidarOk`) are kept for log compatibility; labels now say hazard vision.
+- Faults: the camera fault now also drops hazard vision (speed limit 1 m/s, severity warning). The hazard vision fault falls back to the range sensors. Dust fault is now dust on the camera lens.
+- Power: hazard vision computer 12 W (was LiDAR 16 W), camera + 3 ToF 4 W (was 6 W). Thermal: the old LiDAR node is now the camera head (smaller, 8 W heater).
+- Prototype rollup: Raspberry Pi 4, Pi camera, 3 V5 Distance Sensors; LiDAR line removed.
+- Goldens re-recorded.

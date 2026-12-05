@@ -1,6 +1,6 @@
 // The executive: one command bus, one mode lattice, one mission state machine. Each tick it takes the commands that
 // arrived over the link, refreshes the read-only World, resolves the mode, runs the mission HSM when the mode lets
-// it, senses (LiDAR hazards, scan-match, fiducials) and writes one DriveCmd. Nothing else commands the actuators.
+// it, senses (camera hazards, scan-match, fiducials) and writes one DriveCmd. Nothing else commands the actuators.
 import type { Bus } from '../core/bus.ts';
 import type { SimEvents } from '../core/events.ts';
 import { Hasher } from '../core/hash.ts';
@@ -293,7 +293,7 @@ export class Executive {
       for (let i = 0; i < s.scout.nHaz; i++) { f.toEst(h[3 * i]!, h[3 * i + 1]!, q); this.hazards.add(q.x, q.z, h[3 * i + 2]!); }
       this.run.minSep = Math.min(this.run.minSep, Math.hypot(s.scout.x - this.phys.pose.x, s.scout.z - this.phys.pose.z));
     }
-    // LiDAR scan-match against surveyed structures (habitat, dock masts, pad cargo)
+    // camera landmark match against surveyed structures (habitat, dock masts, pad cargo)
     // (not while a fiducial target is tracked: the target lives in the estimate frame, a jump there would move the line)
     const tracking = this.mission !== '' && this.tf.valid && this.tf.age < 1;
     if (this.scanMatch && t >= this.nextMatch && fx.lidarOk && !s.input.sleep && !tracking) {

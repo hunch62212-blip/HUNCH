@@ -28,7 +28,7 @@ const EXPECT: Record<string, (e: Effects, inst: string) => boolean> = {
   sun: (e) => !e.sunOk,
   lidar: (e) => !e.lidarOk && e.speedLimit === 1,
   ldust: (e) => e.lidarRange === 0.4 && Number.isFinite(e.speedLimit),
-  cam: (e) => !e.camOk,
+  cam: (e) => !e.camOk && !e.lidarOk && e.speedLimit === 1,
   cdust: (e) => e.fiducialScale === 2,
   com: (e) => e.radioOk,
   htr: (e) => e.heatersOk,
