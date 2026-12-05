@@ -232,3 +232,7 @@ Terrain shader: mid-range relief bends the normal out to the horizon, ejecta ray
 - Terrain shader: a jittered-cell layer of fresh small craters (0.2-2.4 m, plus a 0.7 m pit scale) below the physics map's 6 m floor: bowl and rim as a normal bend, bright rim ejecta, darker floors, power-law sizes. Within 90 m of the camera on detail tiers. Render only.
 - Wheel tracks: the track window is 320 m on 2048 tiers (was 160 m) and drawn out to 220 m, so the haul's ruts stay behind the rover longer. Terrain radiance clamped (NaN/Inf guard).
 - M1 description says pad + 215 m (staging moved outside the ejecta ring).
+
+## 2026-12-05 v2 render: procedural differential moves, DPR follows the screen
+- Low-tier (procedural) rover: the differential bar now seesaws with the rockers from F.rho, like the CAD model's.
+- resize() re-reads devicePixelRatio, so moving the window to another display or zooming keeps the canvas sharp.

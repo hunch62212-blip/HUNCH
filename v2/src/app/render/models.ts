@@ -254,6 +254,7 @@ export class RoverModel {
   private readonly screws: THREE.Mesh[] = [];
   readonly headlight: THREE.SpotLight;
   private readonly lamps: THREE.Mesh[] = [];
+  private diffBar: THREE.Group | null = null;
 
   constructor() {
     const r = this.proc;
@@ -298,7 +299,9 @@ export class RoverModel {
     r.add(box(VMAT.plaYellow, 0.2, 0.5, 0.22, -0.1, top + 0.25, Wd / 2 - 0.5));
     r.add(box(VMAT.plaYellow, 0.22, 0.1, Wd - 0.9, -0.1, top + 0.55, 0));
     r.add(cylZ(VMAT.v5, 0.12, 0.3, -0.1, top + 0.6, 0));
-    r.add(box(VMAT.plaYellow, 0.14, 0.14, 2 * zF - 0.2, -0.3, top + 0.62, 0));
+    // the differential bar seesaws with the rockers (F.rho), pivoting on its centre post
+    this.diffBar = new THREE.Group(); this.diffBar.position.set(-0.3, top + 0.62, 0);
+    this.diffBar.add(box(VMAT.plaYellow, 0.14, 0.14, 2 * zF - 0.2, 0, 0, 0)); r.add(this.diffBar);
     for (const s of [-1, 1]) {
       const rod = box(VMAT.plaYellow, 1, 0.09, 0.09); beam(rod, -0.3, top + 0.62, s * (zF - 0.1), -0.1, yD - 0.2, s * zF); r.add(rod);
       const ball = new THREE.Mesh(new THREE.SphereGeometry(0.07, 14, 10), VMAT.steel); ball.position.set(-0.3, top + 0.62, s * (zF - 0.1)); r.add(ball);
@@ -474,6 +477,7 @@ export class RoverModel {
       beam(c[3 * s + 2]!, bx, by + 0.3, cz, prx - 0.1, pry + 0.32, cz);
       for (let k = 0; k < 3; k++) c[3 * s + k]!.scale.y = c[3 * s + k]!.scale.z = 0.04;
     }
+    if (this.diffBar) this.diffBar.rotation.x = Math.asin(0.3 * Math.sin(f[F.rho]!) / G.sideFrameZ); // 0.3 m ear lever
     const s = f[F.lift]!, cy = G.deckUnderY - s;
     this.carriage.position.y = cy;
     for (const sc of this.screws) sc.rotation.y = (s / SCREW_LEAD) * Math.PI * 2;

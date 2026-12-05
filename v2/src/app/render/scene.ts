@@ -182,6 +182,9 @@ export class Scene3D {
   setTierIndex(i: number): void { if (this.governor.set(i)) this.applyTier(TIERS[this.governor.tier]!); }
 
   resize(w: number, h: number): void {
+    // the window may have moved to a screen with another pixel density (or the page was zoomed)
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    if (dpr !== this.renderer.getPixelRatio() && !this.pendingCapture) this.renderer.setPixelRatio(dpr);
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / Math.max(1, h); this.camera.updateProjectionMatrix();
     const pr = this.renderer.getPixelRatio();
