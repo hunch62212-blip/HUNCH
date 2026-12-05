@@ -2,9 +2,10 @@
 
 Update this at the end of each session. Keep it short (under ~40 lines). Decisions and history go in `CHANGES.md` / `docs/changes/`, not here.
 
-Last updated: 2026-12-04
+Last updated: 2026-12-05
 
 ## Current state
+- 2026-12-05 overnight (branch `feat/v2-rebuild`, pushed to `a4ff522`): Fusion CAD redone as VEX + Pi 4 rover (complex rocker-bogie, wires, no LiDAR); V2 render model matches; max graphics tier (GTAO, bloom, massifs, dust, tracks, scanned textures); M11 container haul (deadlift, drop-off by the solar dock, return) + battery vault; sensing = one 4K nose camera + 3 range sensors; `docs/NASA_REVIEW.md` (17 things NASA would not do). `test:quick` passes, `test:long` 16/16.
 - 2026-12-04 AEGIS-V2 rebuild in `v2/` on branch `feat/v2-rebuild` (phases 1-7 pushed; V1 untouched). Start: `cd v2 && npm install && npm run dev` (port 5174). See `v2/README.md`, `v2/DECISIONS.md`, `v2/docs/MIGRATION.md` (go for demos, V1 kept as fallback), `v2/docs/TEST_MAP.md`.
   - V2 tests: `test:quick` passes (typecheck, layer lint, fast tests); `test:long` 15/15 pass in 33 s (M6-M10, real 354 h night, 12 golden replays). Link codecs (TS/C++/Python) from `v2/protocol/protocol.yaml` match V1 wire format.
   - Not verified: 60 fps on a real M1 Air 8 GB (measured only on an M4: high tier ~1 ms CPU/frame); golden hashes on non-Apple CPUs.
@@ -33,6 +34,8 @@ Last updated: 2026-12-04
 - Belly carry: strength is hand calculation only; sim still carries by ring clamps (pin capture enforced laterally/yaw only, axial open); team 3D model has no carriage/pad; Fusion doc unsaved.
 - Run tests and commit the uncommitted work above in logical chunks.
 - V2: measure fps on a real M1 Air; decide port-or-drop for the four V1 features above; merge `feat/v2-rebuild` via PR when ready.
+- NASA review follow-ups (`docs/NASA_REVIEW.md`): empty rover stability margin is thin (M11 return capped at 2 m/s; 25 m hazard range tipped M6), no forward range sensor, single power dock, copilot commands without readback.
+- iCloud + low disk (7 GB free): git index writes and Vite time out; commit with a temp `GIT_INDEX_FILE` in the scratchpad if it happens again.
 - (add items here)
 
 ## Housekeeping
