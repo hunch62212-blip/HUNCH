@@ -159,6 +159,14 @@ export class Executive {
         return this.answer(c, source, r.accepted, r.reason);
       }
       case 'survival': sys.power.survivalCmd = c.mode; return this.answer(c, source, true, `survival ${c.mode}`);
+      case 'maint': {
+        if (c.op === 'cancel') { const r = sys.health.cancelSwap(); return this.answer(c, source, r.accepted, r.reason); }
+        if (this.mission && !this.held) return this.answer(c, source, false, 'a mission is running: hold or abort it first');
+        const r = sys.health.startSwap(c.key ?? '', sys.stopped(), sys.dock.coupled);
+        return this.answer(c, source, r.accepted, r.reason);
+      }
+      case 'covers': { const r = sys.thermal.setCovers(c.mode); return this.answer(c, source, r.accepted, r.reason); }
+      case 'eds': { const r = sys.thermal.startEds(); return this.answer(c, source, r.accepted, r.reason); }
       default: return this.answer(c, source, false, 'unhandled');
     }
   }
@@ -266,7 +274,7 @@ export class Executive {
     });
     if (mode !== this.mode) {
       const why = mode === 'estop' ? 'E-stop latched' : mode === 'safe' ? this.safeReason : mode === 'survival' ? (s.power.survivalCmd === 'on' ? 'survival commanded (stranded or operator)' : 'pack below the survival threshold')
-        : mode === 'hold' ? (this.held ? 'operator hold' : 'hold-stop fault response') : mode === 'commsloss' ? 'link lost while driving' : `${this.mode} -> ${mode}`;
+        : mode === 'hold' ? (this.held ? 'operator hold' : s.health.maint ? `maintenance: ${s.health.maint.lru} swap` : 'hold-stop fault response') : mode === 'commsloss' ? 'link lost while driving' : `${this.mode} -> ${mode}`;
       this.bus?.emit('mode', { from: this.mode, to: mode, reason: why });
       this.mode = mode; this.modeReason = why; w.mode = mode;
     }

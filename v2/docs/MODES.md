@@ -97,7 +97,7 @@ Every command returns `{accepted, reason}`; the reason is the text of the first 
 | held | the mission is not on hold |
 | notHeld | the mission is already on hold |
 | standing | the rover must be standing still |
-| driveOk | drive stopped by a fault response: repair the fault first |
+| driveOk | drive stopped: a fault response or a maintenance swap holds the rover |
 | reserve | pack at or below the 20 % reserve: return to the dock (RTD) first |
 | carrying | not carrying a module: pick one up first (M3) |
 | empty | already carrying a module: berth it first (M5) |
@@ -125,6 +125,9 @@ Every command returns `{accepted, reason}`; the reason is the text of the first 
 | scout | scoutAlive |
 | survival | (always accepted) |
 | fault | (always accepted) |
+| maint | (always accepted) |
+| covers | (always accepted) |
+| eds | (always accepted) |
 
 ## Missions
 

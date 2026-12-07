@@ -5,6 +5,7 @@ Update this at the end of each session. Keep it short (under ~40 lines). Decisio
 Last updated: 2026-12-07
 
 ## Current state
+- 2026-12-07 later (`feat/v2-rebuild`): NASA design features in V2 (`docs/NASA_DESIGN_FEATURES.md`): radiator dust covers, wheel dust, dust shield, wax heat sink, cover drive fault with spring release, timed LRU swaps with field kit and dock depot, HUD radiator and maintenance blocks, render service kit (radiators, covers, LRU drawers). Every HUD button and key tested live; small fixes. Vite now ignores iCloud metadata-only file events (random page reloads). Goldens re-recorded (times unchanged).
 - 2026-12-07 (`feat/v2-rebuild`): V2 slip limiter, VO crab compensation, clearance-aware A* with drivable arcs, obstacle guard, stuck marks, port lead-in, FULL ROUND button (mission CY, F key), pickup spreader redesign, overlays. Goldens re-recorded; quick parts + `test:long` 18/18 pass; render not checked by eye.
 - 2026-12-05 night: three-way "8K game" graphics pass pushed (`69699c1`): terrain/rocks/sky (linear radiance, earthshine+bounce fill, micro-craters, clasts, micro-shadows, maturity map, true-size phased Earth), CAD rover/site materials and detail, shadowed dust, tread tracks, sun-aware env, CAS sharpening. Not yet seen in the live app; fps on the real scene unmeasured (user will check).
 - 2026-12-05 later (branch `feat/v2-rebuild`): the sim now draws the team's CAD rover (`v2/public/models/aegis_vex.*`, from `cad/fusion/vex` via `90_export.py` + `v2/scripts/cad-to-model.ts`) on medium+ tiers; black-rectangle bug fixed (NaN/Inf through bloom); lighting honesty pass; cargo/dock/site fixes from two Opus reviews (see CHANGES.md). Goldens re-recorded; `test:quick` passes; `test:long` not run. Fusion doc AEGIS_VEX_1_1 was lost in a reboot (scripts rebuild it; never launch Fusion yourself). Visual check left to the user.
@@ -41,6 +42,7 @@ Last updated: 2026-12-07
 - iCloud + low disk (7 GB free): git index writes and Vite time out; commit with a temp `GIT_INDEX_FILE` in the scratchpad if it happens again.
 - V2 review leftovers: terrain shader light units/contrast curve, earthshine-only fill, denser craters (golden change), M11 line-up to the drop, cargo row outside the ejecta ring (moving it tipped M6), persistent tracks, CAD lift screws as their own part.
 - V2 nav: the obstacle guard and planner use only camera-mapped rocks (none in the dark); the lead-in is for ports only (cargo and dock line-ups rely on their 30 m axis runs). Slip limiter needs a free idler wheel: if both middle wheels lift or stall it is off.
+- V2 maintenance: swaps need a detected fault, and most hub faults are only detected while driving. No crew/EVA time model or tool list; the render drawers are not checked by eye.
 - (add items here)
 
 ## Housekeeping

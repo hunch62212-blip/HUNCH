@@ -4,7 +4,7 @@ import { allParams, GROUPS, paramsCanonical } from '../../src/params/index.ts';
 import { MASS_BASE } from '../../src/params/mass.ts';
 import { G } from '../../src/params/vehicle.ts';
 import { strengthChecks } from '../../src/params/strength.ts';
-import { FAULT_MODES, LRUS } from '../../src/params/faults.ts';
+import { FAULT_MODES, LRUS, SPARES } from '../../src/params/faults.ts';
 import { staleDocs } from '../../scripts/gen-docs.ts';
 
 const CONF = new Set(['measured', 'cited', 'derived', 'assumed']);
@@ -41,8 +41,9 @@ test('strength: every load path has SF >= 2 (fails the build otherwise)', () => 
   }
 });
 
-test('fault table: 20 LRUs, every fault mode names a real LRU and has operator steps', () => {
-  assert.equal(LRUS.length, 20);
+test('fault table: 21 LRUs, every fault mode names a real LRU and has operator steps; every LRU has a spares entry', () => {
+  assert.equal(LRUS.length, 21);
+  for (const l of LRUS) assert.ok(SPARES[l.id], `no spares entry for ${l.id}`);
   const ids = new Set(LRUS.map((l) => l.id));
   for (const f of FAULT_MODES) {
     assert.ok(ids.has(f.lru), `${f.id} -> ${f.lru}`);

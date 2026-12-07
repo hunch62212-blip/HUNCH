@@ -12,7 +12,7 @@ import { el } from '../ui/dom.ts';
 const KEY_STORE = 'aegis.copilot.key';
 const MODEL = 'claude-opus-5-5';
 
-const KINDS = ['stop', 'estop', 'reset', 'mission', 'abort', 'hold', 'resume', 'lift', 'arm', 'scout', 'survival'] as const;
+const KINDS = ['stop', 'estop', 'reset', 'mission', 'abort', 'hold', 'resume', 'lift', 'arm', 'scout', 'survival', 'covers', 'eds', 'maint'] as const;
 
 const TOOLS: Anthropic.Beta.BetaTool[] = [{
   name: 'propose_command',
@@ -30,11 +30,14 @@ const TOOLS: Anthropic.Beta.BetaTool[] = [{
       arm: { type: 'string', enum: ['pick', 'place'], description: 'For kind "arm".' },
       scout: { type: 'string', enum: ['lead', 'hold', 'recall'], description: 'For kind "scout".' },
       survival: { type: 'string', enum: ['auto', 'on', 'off'], description: 'For kind "survival".' },
+      covers: { type: 'string', enum: ['auto', 'open', 'closed'], description: 'For kind "covers": radiator dust cover mode.' },
+      maint: { type: 'string', enum: ['swap', 'cancel'], description: 'For kind "maint": swap the unit behind a detected fault, or cancel the swap under way.' },
+      fault: { type: 'string', description: 'For kind "maint" with "swap": the fault key from the state summary, e.g. "mc:FL".' },
     },
   },
 }];
 
-interface Proposal { kind: string; reason: string; mission?: string; lift?: number; arm?: string; scout?: string; survival?: string }
+interface Proposal { kind: string; reason: string; mission?: string; lift?: number; arm?: string; scout?: string; survival?: string; covers?: string; maint?: string; fault?: string }
 
 /** Turns a tool input into a command, or null when a field is missing or out of range. */
 export function toCommand(p: Proposal): Command | null {
@@ -45,6 +48,9 @@ export function toCommand(p: Proposal): Command | null {
     case 'arm': return p.arm === 'pick' || p.arm === 'place' ? { kind: 'arm', op: p.arm } : null;
     case 'scout': return p.scout === 'lead' || p.scout === 'hold' || p.scout === 'recall' ? { kind: 'scout', mode: p.scout } : null;
     case 'survival': return p.survival === 'auto' || p.survival === 'on' || p.survival === 'off' ? { kind: 'survival', mode: p.survival } : null;
+    case 'covers': return p.covers === 'auto' || p.covers === 'open' || p.covers === 'closed' ? { kind: 'covers', mode: p.covers } : null;
+    case 'eds': return { kind: 'eds' };
+    case 'maint': return p.maint === 'cancel' ? { kind: 'maint', op: 'cancel' } : p.maint === 'swap' && p.fault ? { kind: 'maint', op: 'swap', key: p.fault } : null;
     default: return null;
   }
 }
@@ -74,6 +80,8 @@ function stateSummary(ctx: AppCtx): string {
     `sun elevation ${u.sun.elev.toFixed(1)} deg (${u.sun.day ? 'day' : 'night'}), dock bank ${u.dock.bankKwh.toFixed(0)}/${u.dock.bankCapKwh.toFixed(0)} kWh`,
     `link ${u.comms.linked ? 'up' : 'DOWN'}, ${u.comms.pending} commands in flight, operator source ${ctx.source}`,
     `active faults: ${faults.length ? faults.join('; ') : 'none'}`,
+    `radiators: vault ${u.rad.vaultC.toFixed(1)} C, battery ${u.rad.batC.toFixed(1)} C, covers ${(u.rad.cover * 100).toFixed(0)} % open (${u.rad.coverFail ? 'drive failed' : u.rad.coverMode}), dust ${(u.rad.dustV * 100).toFixed(0)} % side / ${(u.rad.dustB * 100).toFixed(0)} % top, wax ${(u.rad.wax * 100).toFixed(0)} % melted`,
+    `maintenance: ${u.maint.swap ? `swapping ${u.maint.swap.lru} ${u.maint.swap.inst}, ${(u.maint.swap.left / 60).toFixed(1)} min left` : 'no swap under way'}; swappable faults: ${u.maint.faults.map((f) => `${f.key} -> ${f.lru} (${f.where} ${f.minutes} min${f.why ? `, not now: ${f.why}` : ''})`).join('; ') || 'none'}`,
     'recent events:', ...recent,
   ].join('\n');
 }

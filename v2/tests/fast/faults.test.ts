@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { Bus } from '../../src/core/bus.ts';
 import type { SimEvents } from '../../src/core/events.ts';
 import { RngStreams } from '../../src/core/rng.ts';
-import { FAULT_MODES } from '../../src/params/faults.ts';
+import { FAULT_MODES, LRUS, SPARES } from '../../src/params/faults.ts';
 import { Effects, Health, type HealthContext } from '../../src/systems/health.ts';
 
 const ALL: HealthContext = { moving: true, lifting: true, docked: true, carrying: true };
@@ -38,6 +38,7 @@ const EXPECT: Record<string, (e: Effects, inst: string) => boolean> = {
   estop: (e) => !e.eslOk && e.critical === 1,
   hb: (e) => !e.hbOk && e.critical === 1,
   coupler: (e) => !e.couplerOk,
+  cover: (e) => e.coverStuck === 1,
 };
 
 /** Both sides of a redundant pair failed. */
@@ -123,4 +124,43 @@ test('random failures from MTBF are seeded: same seed, same faults', () => {
   assert.ok(a.length > 0, 'some faults drawn');
   assert.equal(draw(7), a);
   assert.notEqual(draw(8), a);
+});
+
+test('maintenance: a swap needs a detected fault, a standing rover, the dock for dock units and a spare; it holds the rover for the repair time', () => {
+  const STAND: HealthContext = { moving: false, lifting: false, docked: false, carrying: false };
+  const DOCKED: HealthContext = { ...STAND, docked: true };
+  const h = new Health(new RngStreams(1).get('f'), new Bus<SimEvents>());
+  const mc = LRUS.findIndex((l) => l.id === 'MC'), whl = LRUS.findIndex((l) => l.id === 'WHL');
+  h.inject('mc', 'FL');
+  assert.equal(h.startSwap('mc:FL', true, false).accepted, false, 'not detected yet');
+  run(h, 0, 1);
+  assert.equal(h.startSwap('mc:FL', false, false).accepted, false, 'rover moving');
+  assert.ok(h.startSwap('mc:FL', true, false).accepted, 'field swap from the kit');
+  assert.equal(h.startSwap('mc:FL', true, false).accepted, false, 'one swap at a time');
+  let t = run(h, 1, 60, STAND, 1);
+  assert.ok(h.fx.holdStop, 'rover held during the swap');
+  assert.ok(h.find('mc', 'FL')!.active, 'still failed mid-swap');
+  t = run(h, t, LRUS[mc]!.minutes * 60, STAND, 1);
+  assert.ok(!h.find('mc', 'FL')!.active && !h.fx.holdStop, 'fixed and released');
+  assert.equal(h.kit[mc], SPARES.MC!.kit - 1, 'kit spare used');
+  // the kit is empty now: a second MC failure in the field has no spare; at the dock it comes from the depot
+  h.inject('mc', 'FR'); t = run(h, t, 1, { ...STAND, moving: true }, 0.1);
+  if (SPARES.MC!.kit === 1) assert.equal(h.startSwap('mc:FR', true, false).accepted, false, 'no kit spare');
+  // a seized wheel end is a dock repair; one swap also clears the cooling fault on the same wheel
+  h.inject('seize', 'RL'); h.inject('cool', 'RL');
+  t = run(h, t, 40, { ...STAND, moving: true }, 0.1);
+  assert.equal(h.startSwap('seize:RL', true, false).accepted, false, 'dock repair refused in the field');
+  t = run(h, t, 1, DOCKED, 0.1);
+  assert.equal(h.kit[mc], SPARES.MC!.kit, 'docking restocks the kit from the depot');
+  assert.ok(h.startSwap('seize:RL', true, true).accepted);
+  t = run(h, t, LRUS[whl]!.minutes * 60 + 1, DOCKED, 1);
+  assert.ok(!h.find('seize', 'RL')!.active && !h.find('cool', 'RL')!.active, 'wheel-end swap clears both faults');
+  assert.equal(h.depot[whl], SPARES.WHL!.depot - 1);
+  // moving abandons a swap and keeps the spare; snapshot round-trips the swap and the spares
+  assert.ok(h.startSwap('mc:FR', true, true).accepted);
+  const h2 = new Health(new RngStreams(1).get('f')); h2.restore(h.snapshot());
+  assert.deepEqual(h2.snapshot(), h.snapshot());
+  run(h, t, 1, { ...DOCKED, moving: true }, 0.1);
+  assert.equal(h.maint, null, 'abandoned when the rover moved');
+  assert.ok(h.find('mc', 'FR')!.active);
 });

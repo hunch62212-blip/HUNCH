@@ -1,4 +1,4 @@
-// Fault catalogue: 20 line-replaceable units and their failure modes, with detection, automatic response and the
+// Fault catalogue: 21 line-replaceable units and their failure modes, with detection, automatic response and the
 // operator procedure. docs/FAULT_PROCEDURES.md is generated from this file; systems/health.ts implements each mode
 // and tests/fast/faults.test.ts injects every one. V1 source: src/sim/health.js (STRUT -> LFT and CLD -> PIN for
 // the belly carry).
@@ -37,6 +37,7 @@ export const LRUS: readonly Lru[] = [
   L('COM', 'Radio: surface network primary / UHF backup', 'AV', 2, 3, 'field', 15, 'Wi-Fi', 30000),
   L('HTR', 'Heater zone controller A/B', 'AV', 2, 2, 'field', 20, 'n/a', 50000),
   L('LOUV', 'Radiator louver actuator', 'RAD', 2, 5, 'field', 25, 'n/a', 40000),
+  L('DCV', 'Radiator dust cover drive with spring release', 'RAD', 1, 4, 'field', 20, 'n/a', 40000),
   L('PIN', 'Belly-carry pin drive + detent', 'LFT', 2, 14, 'dock', 40, '8 mm pin + ball detent', 40000),
   L('LDC', 'Lift load cell', 'LFT', 4, 1, 'field', 20, 'load cell', 50000),
   L('ESL', 'E-stop hard-wired loop', 'AV', 1, 1, 'field', 20, 'V5 E-stop loop / 250 ms watchdog', 100000),
@@ -114,6 +115,11 @@ export const FAULT_MODES: readonly FaultMode[] = [
   F({ id: 'louver', lru: 'LOUV', title: 'Radiator louver actuator stuck', instances: ['L', 'R'], severity: 'caution', detectS: 30,
     detect: 'Louver position does not follow its command.', response: 'Stuck open: heaters compensate, night margin recomputed. Stuck shut: avionics power derated.',
     operator: ['Replace the actuator (25 min).'] }),
+  F({ id: 'cover', lru: 'DCV', title: 'Radiator dust cover drive stuck shut', instances: ['-'], severity: 'warning', detectS: 60,
+    detect: 'Cover position switch reads shut while the covers are commanded open.',
+    response: 'Spring release fires: the covers latch open (fail-safe: dust over heat). Dust now builds up while driving.',
+    operator: ['Check the vault temperature and radiator dust on the thermal panel.', 'Run the dust shield at each stop.',
+      'Swap the cover drive and re-stow the spring release (field, 20 min).'] }),
   F({ id: 'pin', lru: 'PIN', title: 'Pin drive / detent fault', instances: ['1', '2'], severity: 'warning', detectS: 0.5,
     detect: 'Pin-seated switches disagree with the pin drive position.', response: 'Carrying: detents hold, decel limit halved. Pickup: capture aborted.',
     operator: ['Set the cargo down at the dock; service the pin drive (40 min).'] }),
@@ -132,3 +138,19 @@ export const FAULT_MODES: readonly FaultMode[] = [
 ];
 
 export const FAULT_IDS = FAULT_MODES.map((f) => f.id);
+
+/**
+ * Spares (assumed): a field kit carried on the rover (light units a crew member or the arm kit can swap in the field)
+ * and the depot at the power dock. Docking tops the kit up from the depot. Each swap of a failed unit uses one spare;
+ * cleaning the sensor window (WIN, no hardware) needs none.
+ */
+export const SPARES: Readonly<Record<string, { readonly kit: number; readonly depot: number }>> = {
+  FC: { kit: 1, depot: 1 }, PDU: { kit: 1, depot: 1 }, MC: { kit: 1, depot: 2 }, WHL: { kit: 0, depot: 2 }, ENC: { kit: 2, depot: 2 },
+  LFT: { kit: 0, depot: 1 }, BAT: { kit: 0, depot: 1 }, HAR: { kit: 1, depot: 2 }, IMU: { kit: 1, depot: 1 }, SUN: { kit: 1, depot: 1 },
+  LID: { kit: 1, depot: 1 }, CAM: { kit: 1, depot: 1 }, WIN: { kit: 0, depot: 0 }, COM: { kit: 1, depot: 1 }, HTR: { kit: 1, depot: 1 },
+  LOUV: { kit: 1, depot: 1 }, DCV: { kit: 1, depot: 1 }, PIN: { kit: 0, depot: 1 }, LDC: { kit: 2, depot: 2 }, ESL: { kit: 1, depot: 1 },
+  CPL: { kit: 0, depot: 1 },
+};
+
+/** Mass of the rover's field spares kit (kg). */
+export const KIT_KG = LRUS.reduce((m, l) => m + (SPARES[l.id]?.kit ?? 0) * l.kg, 0);

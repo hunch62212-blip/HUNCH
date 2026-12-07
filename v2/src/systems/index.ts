@@ -105,6 +105,7 @@ export class Systems<C> {
     this.thermal.heaterOk.fill(fx.heatersOk ? 1 : 0);
     this.thermal.louverStuck[NV] = fx.vaultLouverStuck;
     this.thermal.louverStuck[NB] = fx.batLouverOpen ? 1 : NaN;
+    this.thermal.coverStuck = fx.coverStuck;
     this.comms.radioOk = fx.radioOk; this.comms.hbOk = fx.hbOk; this.comms.eslOk = fx.eslOk;
     this.dock.couplerOk = fx.couplerOk;
     this.sensors.imuOk = fx.imuOk; this.sensors.sunOk = fx.sunOk; this.sensors.encOk.set(fx.encOk);
@@ -125,7 +126,7 @@ export class Systems<C> {
     lw[LD.comms] = LOAD.comms;
     lw[LD.lift] = this.liftW;
     lw[LD.arm] = fx.busDown ? 0 : this.arm.powerW;
-    lw[LD.heaters] = this.thermal.heaterTotal();
+    lw[LD.heaters] = this.thermal.heaterTotal() + this.thermal.edsPower();
     // power dock (coupler under the rover centre when it stands on the pad) and the rover pack
     const dx = pose.x - this.site.dock.x, dz = pose.z - this.site.dock.z, off = Math.sqrt(dx * dx + dz * dz);
     this.dockOffset = stopped && off <= DOCKP.couplerTol * 3 ? off : Infinity;
@@ -141,6 +142,7 @@ export class Systems<C> {
     th.Q[NB] = bat.heatW;
     for (let h = 0; h < 4; h++) th.Q[NH + h] = rover.heatW[HUB_WHEEL[h]]!;
     th.Q[NL] = lw[LD.lidar]!;
+    th.motion(Math.abs(pose.speed) * dt, !stopped);
     th.step(dt, sun, this.sun.dayS);
     // navigation sensors, scout, arm
     this.sensors.step(t, dt, pose, rover, sun.day);

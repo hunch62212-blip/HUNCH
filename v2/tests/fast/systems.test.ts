@@ -138,6 +138,49 @@ test('thermal: heaters hold vault and battery through the night; louvers close c
   assert.ok(th.T[NV]! < TH.vaultSet - 5);
 });
 
+test('radiators: covers shut while driving and the wax soaks the vault heat; dust builds up when open; the dust shield lifts it', () => {
+  const th = new Thermal(), sun = new Sun(), noon = at(sun, 0.25);
+  th.Q[NV] = 1000; th.Q[NB] = 300;
+  // drive 1 h at 1 m/s: covers stay shut until a node runs hot, the vault parks on the wax melting point
+  let maxV = 0;
+  for (let i = 0; i < 3600; i++) { th.motion(1, true); th.step(1, noon, sun.dayS); maxV = Math.max(maxV, th.T[NV]!); }
+  assert.ok(th.wax > 0.05, `wax melted ${th.wax}`);
+  assert.ok(maxV < TH.vaultHot, `vault peak ${maxV - 273.15} C`);
+  const dustShut = th.dust[0]!;
+  assert.ok(dustShut < 3600 * TH.dustPerM * 0.6, `dust under closed covers ${dustShut}`);
+  // stop: the covers open, the wax refreezes
+  for (let i = 0; i < 2400; i++) { th.motion(0, false); th.step(1, noon, sun.dayS); }
+  assert.ok(th.cover > 0.99, 'covers open at a stop');
+  assert.ok(th.wax < 0.01 && th.T[NV]! < TH.waxMelt, `wax refrozen ${th.wax}, vault ${th.T[NV]! - 273.15} C`);
+  // forced open while driving 3 km: dust builds up and raises the solar load
+  th.setCovers('open');
+  for (let i = 0; i < 3000; i++) { th.motion(1, true); th.step(1, noon, sun.dayS); }
+  const dusty = th.dust[0]!;
+  assert.ok(dusty > 0.2 && th.dust[1]! < dusty, `side ${dusty}, top ${th.dust[1]}`);
+  // the dust shield runs only at a stop with the covers open, and lifts most of the loose dust
+  assert.ok(th.startEds().accepted);
+  assert.equal(th.startEds().accepted, false, 'one cycle at a time');
+  for (let i = 0; i < 120; i++) { th.motion(0, false); th.step(1, noon, sun.dayS); }
+  assert.equal(th.edsRuns, 1);
+  assert.ok(Math.abs(th.dust[0]! - (TH.edsFloor + (dusty - TH.edsFloor) * (1 - TH.edsRemove))) < 0.02, `after cleaning ${th.dust[0]}`);
+  // forced shut refuses a cleaning cycle; the snapshot round-trips
+  th.setCovers('closed');
+  assert.equal(th.startEds().accepted, false);
+  const t2 = new Thermal(); t2.restore(th.snapshot());
+  assert.deepEqual(t2.snapshot(), th.snapshot());
+});
+
+test('radiators: shut covers cut the night heater power on a parked rover', () => {
+  const sun = new Sun(), night = at(sun, 0.75), heat = (mode: 'auto' | 'open'): number => {
+    const th = new Thermal(); th.setCovers(mode); th.Q[NV] = 150;
+    let j = 0;
+    for (let i = 0; i < 48 * 60; i++) { th.step(60, night, sun.dayS); if (i >= 24 * 60) j += th.heaterTotal() * 60; }
+    return j;
+  };
+  const shut = heat('auto'), open = heat('open');
+  assert.ok(shut < 0.7 * open, `heater energy shut ${(shut / 3.6e6).toFixed(1)} kWh vs open ${(open / 3.6e6).toFixed(1)} kWh`);
+});
+
 test('power dock: night park carries the rover bus so its pack holds through a 354 h night; ledgers close', () => {
   const dock = new PowerDock(), p = new PowerSystem(), sun = new Sun(), night = at(sun, 0.75);
   const soc0 = p.bat.soc();

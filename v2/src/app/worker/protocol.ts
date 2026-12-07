@@ -53,6 +53,20 @@ export interface UiState {
    *  nearest rock ahead on the driven arc (-1 = clear), visual-odometry crab angle (rad) */
   nav: { step: number; steps: number; task: string; replans: number; nHaz: number; guard: number; crab: number };
   thermal: { name: string; c: number }[];
+  /** radiators: vault and battery temperature (C), louver opening and dust-cover position (0..1), cover mode, dust
+   *  cover fraction, wax melted fraction, heater and dust shield power (W), shield seconds left and cycles run */
+  rad: {
+    vaultC: number; batC: number; louverV: number; louverB: number; cover: number; coverMode: string; coverFail: boolean; dustV: number; dustB: number;
+    wax: number; heaterW: number; edsW: number; eds: number; edsRuns: number;
+  };
+  /** maintenance: the swap under way, a swap option per detected fault (unit, where it is fixed, minutes, spares on the
+   *  rover and at the depot, refusal text or ''), the spares list, field kit mass and swaps done */
+  maint: {
+    swap: { key: string; lru: string; name: string; inst: string; left: number; total: number; src: string } | null;
+    faults: { key: string; title: string; severity: string; lru: string; name: string; where: string; minutes: number; kit: number; depot: number; clean: boolean; why: string }[];
+    spares: { id: string; name: string; kit: number; depot: number }[];
+    kitKg: number; kitFullKg: number; swaps: number;
+  };
   scout: { mode: string; x: number; z: number; batt: number };
   hazards: Float32Array; nHaz: number;
   path: Float32Array | null; pathVersion: number;

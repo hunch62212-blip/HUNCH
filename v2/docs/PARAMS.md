@@ -7,9 +7,9 @@ Every number the simulator uses, with its unit, confidence and source. Values ar
 | confidence | count |
 |---|---|
 | measured | 0 |
-| cited | 111 |
+| cited | 113 |
 | derived | 42 |
-| assumed | 348 |
+| assumed | 362 |
 
 ## Scale and profiles (`scale`)
 
@@ -408,6 +408,22 @@ Every number the simulator uses, with its unit, confidence and source. Values ar
 | `lidarMin` | 233.1 K (-40 C) | assumed | engineering estimate | industrial camera and SBC operating minimum |
 | `initT` | 288.1 K (15 C) | assumed | engineering estimate | initial node temperature |
 | `solarAbsorb` | 0.15 - | assumed | engineering estimate | OSR radiator solar absorptance |
+| `coverEmis` | 0.03 - | assumed | engineering estimate | effective emittance of a radiator under its closed MLI dust cover |
+| `coverStroke` | 8 s | assumed | engineering estimate | dust cover open / close stroke |
+| `coverStill` | 20 s | assumed | engineering estimate | auto covers: standing still this long counts as a stop |
+| `dustPerM` | 1.000e-4 1/m | assumed | engineering estimate | radiator dust cover fraction gained per metre driven with the covers open (wheel-thrown fines; Apollo 16/17 LRV radiators needed brushing within a few km) |
+| `dustClosed` | 0.03 - | assumed | engineering estimate | share of that dust that still reaches a radiator under a closed cover (gap seals) |
+| `dustTop` | 0.5 - | assumed | engineering estimate | share of the side panels' dust that reaches the top-mounted battery radiator |
+| `dustAbsorb` | 0.75 - | assumed | engineering estimate | solar absorptance of a dust-covered radiator (mature regolith) |
+| `dustEmis` | 0.9 - | assumed | engineering estimate | infrared emittance of a dust layer |
+| `edsRemove` | 0.8 - | assumed | engineering estimate | share of the loose dust one electrodynamic dust shield cycle lifts off (NASA EDS demo flew on Blue Ghost M1, 2025) |
+| `edsFloor` | 0.04 - | assumed | engineering estimate | dust the dust shield cannot lift (fines held by adhesion): only a panel swap clears it |
+| `edsW` | 60 W | assumed | engineering estimate | dust shield drive power during a cleaning cycle (all radiators) |
+| `edsS` | 60 s | assumed | engineering estimate | dust shield cleaning cycle |
+| `edsAutoAt` | 0.25 - | assumed | engineering estimate | auto cleaning once a radiator is this dusty and the rover stands with the covers open |
+| `waxMass` | 12 kg | assumed | engineering estimate | n-octadecane in the vault heat sink (the Apollo LRV electronics used wax heat sinks) |
+| `waxLatent` | 244000 J/kg | cited | n-octadecane heat of fusion (handbook) |  |
+| `waxMelt` | 301.3 K (28.2 C) | cited | n-octadecane melting point (handbook) |  |
 
 ## Comms (`comms`)
 

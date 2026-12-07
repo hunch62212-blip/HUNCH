@@ -54,13 +54,14 @@ Which checks cover each requirement of the rebuild, then every test by file. Fas
 - snapshot/restore: a restored sim continues to the same state hash
 - macro-steps asleep on the dock match fine steps within tolerance
 
-## fast/faults.test.ts (5)
+## fast/faults.test.ts (6)
 
 - every fault mode has an expected effect
 - inject every fault instance: detected after detectS, effect applied, event raised, repair clears
 - redundant pairs: losing both sides applies the severe response
 - symptoms gate detection: a dead hub controller is found only once the rover drives
 - random failures from MTBF are seeded: same seed, same faults
+- maintenance: a swap needs a detected fault, a standing rover, the dock for dock units and a spare; it holds the rover for the repair time
 
 ## fast/golden.test.ts (2)
 
@@ -85,7 +86,7 @@ Which checks cover each requirement of the rebuild, then every test by file. Fas
 - every parameter is a complete record
 - rover is 5000 kg with its centre of mass inside the support polygon
 - strength: every load path has SF >= 2 (fails the build otherwise)
-- fault table: 20 LRUs, every fault mode names a real LRU and has operator steps
+- fault table: 21 LRUs, every fault mode names a real LRU and has operator steps; every LRU has a spares entry
 - generated docs are current (run npm run docs)
 - params hash input is stable
 
@@ -121,7 +122,7 @@ Which checks cover each requirement of the rebuild, then every test by file. Fas
 - pendulum period of a wheel scales with the time factor (dynamic similarity)
 - prototype design geometry is the full-scale geometry over K
 
-## fast/systems.test.ts (11)
+## fast/systems.test.ts (13)
 
 - sun: night length and the sunset/sunrise clocks agree with a scan of isDay
 - rover power ledger closes: stored0 + in - out - loss - clamp = stored
@@ -129,6 +130,8 @@ Which checks cover each requirement of the rebuild, then every test by file. Fas
 - night plan: continue, return to the dock, or stranded survival on the remaining energy
 - comms: 2.6 s Earth delay, loss timeout, store-and-forward, E-stop bypass, 250 ms watchdog latch
 - thermal: heaters hold vault and battery through the night; louvers close cold and open hot
+- radiators: covers shut while driving and the wax soaks the vault heat; dust builds up when open; the dust shield lifts it
+- radiators: shut covers cut the night heater power on a parked rover
 - power dock: night park carries the rover bus so its pack holds through a 354 h night; ledgers close
 - power dock by day: the arrays charge the bank, surplus is curtailed
 - arm IK/FK round trip; scout leads around a rock and maps it

@@ -116,3 +116,10 @@ body.hide-ui #ui { display: none; }
 #pedal .vbar > b { position: absolute; left: -2px; right: -2px; top: calc(50% - 1px); height: 2px; background: rgba(255, 255, 255, 0.6); }
 .dyn { font-size: 10.5px; line-height: 1.45; white-space: pre-wrap; }
 @media (max-width: 900px) { #pedal { right: 8px; } }
+/* maintenance list: one row per failed unit with its swap button */
+.mlist { display: flex; flex-direction: column; gap: 6px; margin-top: 4px; }
+.mrow { border-left: 3px solid var(--warn); padding: 3px 0 3px 6px; display: flex; flex-direction: column; gap: 3px; font-size: 11px; }
+.mrow.critical { border-color: var(--bad); }
+.mrow.caution { border-color: rgba(255, 255, 255, 0.3); }
+.mrow button { text-align: left; }
+.mrow button:disabled, #left button:disabled { opacity: 0.45; cursor: not-allowed; }

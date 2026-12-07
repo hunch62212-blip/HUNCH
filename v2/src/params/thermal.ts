@@ -41,6 +41,24 @@ export const THERMAL = {
   lidarMin: assumed(cToK(-40), 'K', 'industrial camera and SBC operating minimum'),
   initT: assumed(cToK(15), 'K', 'initial node temperature'),
   solarAbsorb: assumed(0.15, '-', 'OSR radiator solar absorptance'),
+  // radiator dust covers, dust and cleaning (Apollo LRV practice: covers shut while driving, opened at stops, dust
+  // brushed off) and a phase-change heat sink that soaks up the vault heat while the covers are shut
+  coverEmis: assumed(0.03, '-', 'effective emittance of a radiator under its closed MLI dust cover'),
+  coverStroke: assumed(8, 's', 'dust cover open / close stroke'),
+  coverStill: assumed(20, 's', 'auto covers: standing still this long counts as a stop'),
+  dustPerM: assumed(1.0e-4, '1/m', 'radiator dust cover fraction gained per metre driven with the covers open (wheel-thrown fines; Apollo 16/17 LRV radiators needed brushing within a few km)'),
+  dustClosed: assumed(0.03, '-', 'share of that dust that still reaches a radiator under a closed cover (gap seals)'),
+  dustTop: assumed(0.5, '-', 'share of the side panels\' dust that reaches the top-mounted battery radiator'),
+  dustAbsorb: assumed(0.75, '-', 'solar absorptance of a dust-covered radiator (mature regolith)'),
+  dustEmis: assumed(0.9, '-', 'infrared emittance of a dust layer'),
+  edsRemove: assumed(0.8, '-', 'share of the loose dust one electrodynamic dust shield cycle lifts off (NASA EDS demo flew on Blue Ghost M1, 2025)'),
+  edsFloor: assumed(0.04, '-', 'dust the dust shield cannot lift (fines held by adhesion): only a panel swap clears it'),
+  edsW: assumed(60, 'W', 'dust shield drive power during a cleaning cycle (all radiators)'),
+  edsS: assumed(60, 's', 'dust shield cleaning cycle'),
+  edsAutoAt: assumed(0.25, '-', 'auto cleaning once a radiator is this dusty and the rover stands with the covers open'),
+  waxMass: assumed(12, 'kg', 'n-octadecane in the vault heat sink (the Apollo LRV electronics used wax heat sinks)'),
+  waxLatent: cited(244e3, 'J/kg', 'n-octadecane heat of fusion (handbook)'),
+  waxMelt: cited(cToK(28.2), 'K', 'n-octadecane melting point (handbook)'),
 } as const;
 
 export const TH = vals(THERMAL);

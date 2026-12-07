@@ -464,6 +464,187 @@ const SCREW_MAT = std(0x9aa0a8, 0.3, 0.95);
   if (t) { t.repeat.set(1, 6); SCREW_MAT.map = t; }
 }
 
+// ---------------------------------------------------------------------------------------------- service kit
+// What NASA asks of a vehicle that must work for years on the surface: radiators it can keep clean and units a suited
+// crew member or a robot can swap. Vault radiators on both sides (mirror OSR panels behind louver blades) under hinged
+// MLI dust covers that swing up into sun shades; a battery radiator canopy with its own lid; front-access LRU drawers
+// in the deck faces with EVA handles, captive fasteners, placards and status lights (red: failed unit; amber, blinking:
+// being swapped, the drawer slides out); yellow EVA handrails and tether rings. Driven by the UI state (louvers,
+// covers, dust, faults, the swap under way) and eased per frame.
+const DRAWERS: readonly (readonly [string, string])[] = [
+  ['FC', 'A'], ['PDU', 'A'], ['IMU', 'A'], ['COM', 'P'], ['HTR', 'A'],
+  ['FC', 'B'], ['PDU', 'B'], ['IMU', 'B'], ['COM', 'B'], ['HTR', 'B'],
+  ['MC', 'FL'], ['MC', 'FR'], ['MC', 'RL'], ['MC', 'RR'],
+];
+const OSR_CLEAN = new THREE.Color(0xdfe6ee), DUSTY = new THREE.Color(0x8d8578);
+
+export interface ServiceState {
+  louverV: number; louverB: number; cover: number; dustV: number; dustB: number;
+  failed: readonly string[]; swapping: string | null; swapFrac: number;
+}
+
+export class ServiceKit {
+  readonly root = new THREE.Group();
+  private readonly osr = std(0xdfe6ee, 0.08, 0.8);
+  private readonly osrTop = std(0xdfe6ee, 0.08, 0.8);
+  private readonly louvers: THREE.InstancedMesh;
+  private readonly covers: THREE.Group[] = [];
+  private readonly lid = new THREE.Group();
+  private readonly drawers: THREE.InstancedMesh;
+  private readonly handles: THREE.InstancedMesh;
+  private readonly leds: THREE.InstancedMesh;
+  private readonly rest: THREE.Matrix4[] = [];
+  private readonly out: THREE.Vector3[] = [];
+  private readonly slide = new Float64Array(DRAWERS.length);
+  private readonly st: ServiceState = { louverV: 0, louverB: 0, cover: 0, dustV: 0, dustB: 0, failed: [], swapping: null, swapFrac: 0 };
+  private louverA = -1; private coverA = -1;
+  private lastT = 0; private blink = 0;
+  private readonly m4 = new THREE.Matrix4(); private readonly q = new THREE.Quaternion(); private readonly v = new THREE.Vector3();
+  private readonly one = new THREE.Vector3(1, 1, 1); private readonly col = new THREE.Color();
+  private static readonly NB = 8; // louver blades per side panel
+
+  constructor() {
+    const g = this.root, L = G.bodyLength, Wd = G.bodyWidth, yD = G.deckUnderY, top = yD + G.deckThick, zF = G.sideFrameZ;
+    const mli = std(0xc9a646, 0.36, 0.9, foil ? { normalMap: foil } : {});
+    const frame = VMAT.aluSolid, eva = std(0xf2c218, 0.42, 0.1), grey = std(0x666b73, 0.45, 0.6);
+    // ---- vault radiators: one per side below the deck, on brackets from the gantry posts
+    const RL = 4.2, RH = 1.3, yC = 3.25, zP = Wd / 2 + 0.14;
+    const NB = ServiceKit.NB;
+    this.louvers = new THREE.InstancedMesh(BOX, std(0xd5dbe2, 0.18, 0.95), 2 * NB);
+    for (const s of [-1, 1]) {
+      g.add(box(this.osr, RL, RH, 0.05, 0, yC, s * zP));
+      for (const dy of [-RH / 2, RH / 2]) g.add(box(frame, RL + 0.1, 0.06, 0.08, 0, yC + dy, s * zP));
+      for (const dx of [-RL / 2, RL / 2]) g.add(box(frame, 0.06, RH + 0.1, 0.08, dx, yC, s * zP));
+      for (const dx of [-0.16, 0.16]) for (const yy of [yC - 0.45, yC + 0.45]) {
+        const br = box(frame, 1, 0.07, 0.07); beam(br, G.rockerPivotX + dx, yy, s * zF, G.rockerPivotX + dx, yy, s * (zP - 0.03)); g.add(br);
+      }
+      // hinged MLI dust cover over the louvers (hinge on the top edge, swings up and out into a sun shade)
+      const hinge = new THREE.Group(); hinge.position.set(0, yC + RH / 2 + 0.07, s * (zP + 0.2));
+      hinge.add(box(mli, RL + 0.15, RH + 0.15, 0.04, 0, -(RH + 0.15) / 2, 0));
+      hinge.add(cylX(frame, 0.035, RL + 0.2, 10));
+      g.add(hinge); this.covers.push(hinge);
+    }
+    this.louvers.castShadow = true; g.add(this.louvers);
+    // ---- battery radiator canopy on four posts over the rear deck, lid hinged on its rear edge
+    const xB = -1.45, yB = top + 0.95, BL = 1.8, BW = 1.66;
+    g.add(box(this.osrTop, BL, 0.05, BW, xB, yB, 0));
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) g.add(box(frame, 0.08, yB - top, 0.08, xB + sx * (BL / 2 - 0.06), (yB + top) / 2, sz * (BW / 2 - 0.06)));
+    this.lid.position.set(xB - BL / 2, yB + 0.05, 0);
+    this.lid.add(box(mli, BL + 0.08, 0.04, BW + 0.08, BL / 2, 0, 0));
+    g.add(this.lid);
+    // ---- LRU drawers: avionics A side (z+) and B side (z-) in the deck faces, motor controllers front and rear
+    const faceG = (() => {
+      const parts: THREE.BufferGeometry[] = [new THREE.BoxGeometry(0.78, 0.28, 0.06)];
+      for (const bx of [-0.33, 0.33]) for (const by of [-0.1, 0.1]) {
+        const b = new THREE.CylinderGeometry(0.022, 0.022, 0.03, 6); b.rotateX(Math.PI / 2); b.translate(bx, by, 0.04); parts.push(b);
+      }
+      return mergeGeometries(parts)!;
+    })();
+    const handleG = (() => {
+      const bar = new THREE.BoxGeometry(0.4, 0.045, 0.045); bar.translate(0, 0, 0.13);
+      const a = new THREE.BoxGeometry(0.04, 0.04, 0.1); a.translate(-0.18, 0, 0.08);
+      const b = new THREE.BoxGeometry(0.04, 0.04, 0.1); b.translate(0.18, 0, 0.08);
+      return mergeGeometries([bar, a, b])!;
+    })();
+    const n = DRAWERS.length;
+    this.drawers = new THREE.InstancedMesh(faceG, grey, n);
+    this.handles = new THREE.InstancedMesh(handleG, eva, n);
+    this.leds = new THREE.InstancedMesh(new THREE.BoxGeometry(0.06, 0.06, 0.02), new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false }), n);
+    const yDr = yD + 0.2, yPl = yD + 0.42;
+    const labelQuads: THREE.BufferGeometry[] = [];
+    const atlas = canvasTex(1024, 256, (c) => {
+      c.fillStyle = '#f4f1e8'; c.fillRect(0, 0, 1024, 256);
+      c.fillStyle = '#111'; c.font = 'bold 34px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
+      DRAWERS.forEach(([id, inst], i) => {
+        const cx = (i % 4) * 256 + 128, cy = Math.floor(i / 4) * 64 + 32;
+        c.strokeStyle = '#111'; c.lineWidth = 3; c.strokeRect(cx - 124, cy - 30, 248, 60);
+        c.fillText(`${id}-${inst}`, cx, cy);
+      });
+    }, true);
+    DRAWERS.forEach(([id], i) => {
+      let x: number, z: number, ry: number;
+      if (id === 'MC') { const k = i - 10; x = (k < 2 ? 1 : -1) * (L / 2 + 0.03); z = (k % 2 === 0 ? -1 : 1) * 1.1; ry = k < 2 ? Math.PI / 2 : -Math.PI / 2; }
+      else { const side = i < 5 ? 1 : -1, k = i % 5; x = -1.8 + k * 0.9; z = side * (Wd / 2 + 0.03); ry = side > 0 ? 0 : Math.PI; }
+      this.q.setFromAxisAngle(this.v.set(0, 1, 0), ry);
+      const m = new THREE.Matrix4().compose(new THREE.Vector3(x, yDr, z), this.q.clone(), this.one);
+      this.rest.push(m); this.out.push(new THREE.Vector3(0, 0, 1).applyQuaternion(this.q));
+      this.drawers.setMatrixAt(i, m); this.handles.setMatrixAt(i, m);
+      const led = new THREE.Matrix4().compose(new THREE.Vector3(0.32, yPl - yDr, 0.035).applyQuaternion(this.q).add(new THREE.Vector3(x, yDr, z)), this.q, this.one);
+      this.leds.setMatrixAt(i, led); this.leds.setColorAt(i, this.col.setRGB(0.2, 3, 0.5));
+      // placard above the drawer: a quad mapped to its cell of the label atlas
+      const pq = new THREE.PlaneGeometry(0.5, 0.11), uv = pq.attributes.uv!;
+      const u0 = (i % 4) / 4, v0 = 1 - (Math.floor(i / 4) + 1) / 4;
+      for (let k = 0; k < uv.count; k++) uv.setXY(k, u0 + uv.getX(k) / 4, v0 + uv.getY(k) / 4);
+      pq.translate(-0.08, yPl - yDr, 0.035); pq.applyMatrix4(new THREE.Matrix4().makeRotationY(ry)); pq.translate(x, yDr, z);
+      labelQuads.push(pq);
+    });
+    for (const im of [this.drawers, this.handles, this.leds]) { im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); g.add(im); }
+    this.drawers.castShadow = true; this.handles.castShadow = true;
+    g.add(new THREE.Mesh(mergeGeometries(labelQuads)!, new THREE.MeshStandardMaterial({ map: atlas, roughness: 0.6, metalness: 0 })));
+    // ---- EVA handrails along the deck top edges and tether rings at the corners (one merged mesh each)
+    const rails: THREE.BufferGeometry[] = [], rings: THREE.BufferGeometry[] = [];
+    for (const s of [-1, 1]) {
+      const bar = new THREE.CylinderGeometry(0.03, 0.03, L - 0.6, 8); bar.rotateZ(Math.PI / 2); bar.translate(0, top + 0.22, s * (Wd / 2 - 0.05)); rails.push(bar);
+      for (const x of [-(L / 2 - 0.4), -0.8, 0.8, L / 2 - 0.4]) { const p = new THREE.CylinderGeometry(0.025, 0.025, 0.22, 6); p.translate(x, top + 0.11, s * (Wd / 2 - 0.05)); rails.push(p); }
+      for (const sx of [-1, 1]) { const r = new THREE.TorusGeometry(0.07, 0.016, 6, 14); r.translate(sx * (L / 2 - 0.12), top + 0.07, s * (Wd / 2 - 0.12)); rings.push(r); }
+    }
+    g.add(new THREE.Mesh(mergeGeometries(rails)!, eva), new THREE.Mesh(mergeGeometries(rings)!, VMAT.steel));
+    this.frame(0);
+  }
+
+  /** From the UI state (5 Hz). */
+  setState(s: ServiceState): void { Object.assign(this.st, s); }
+
+  /** Per frame: ease louvers, covers and drawers toward the state; dust tint; status lights. */
+  frame(now: number): void {
+    const dt = this.lastT ? Math.min(0.1, (now - this.lastT) / 1000) : 0;
+    this.lastT = now;
+    const st = this.st, k = 1 - Math.exp(-dt * 4);
+    const ease = (a: number, b: number): number => (a < 0 ? b : a + (b - a) * k);
+    // louvers: blades turn edge-on (90 deg) as the louver opens
+    const la = ease(this.louverA, st.louverV);
+    if (Math.abs(la - this.louverA) > 1e-4) {
+      this.louverA = la;
+      const NB = ServiceKit.NB, Wd = G.bodyWidth, zP = Wd / 2 + 0.14, RH = 1.3, yC = 3.25;
+      for (let s = 0; s < 2; s++) for (let b = 0; b < NB; b++) {
+        const side = s ? 1 : -1;
+        this.q.setFromAxisAngle(this.v.set(1, 0, 0), side * la * Math.PI * 0.45);
+        this.m4.compose(this.v.set(0, yC - RH / 2 + (b + 0.5) * (RH / NB), side * (zP + 0.07)), this.q, this.v2.set(4.1, RH / NB - 0.015, 0.012));
+        this.louvers.setMatrixAt(s * NB + b, this.m4);
+      }
+      this.louvers.instanceMatrix.needsUpdate = true;
+    }
+    // dust covers: 0 hanging shut, 1 swung up 110 deg into a sun shade; the battery lid opens 100 deg
+    const ca = ease(this.coverA, st.cover);
+    if (Math.abs(ca - this.coverA) > 1e-4) {
+      this.coverA = ca;
+      this.covers.forEach((h, i) => { h.rotation.x = -(i ? 1 : -1) * ca * 1.92; });
+      this.lid.rotation.z = ca * 1.75;
+    }
+    this.osr.color.copy(OSR_CLEAN).lerp(DUSTY, Math.min(1, st.dustV * 1.4)); this.osr.roughness = 0.08 + 0.8 * st.dustV;
+    this.osrTop.color.copy(OSR_CLEAN).lerp(DUSTY, Math.min(1, st.dustB * 1.4)); this.osrTop.roughness = 0.08 + 0.8 * st.dustB;
+    // drawers: status light, the one being swapped blinks amber and slides out
+    this.blink += dt;
+    const on = Math.floor(this.blink * 2.5) % 2 === 0;
+    let moved = false;
+    DRAWERS.forEach(([id, inst], i) => {
+      const key = `${id}:${inst}`, swapping = st.swapping === key, failed = st.failed.includes(key);
+      this.leds.setColorAt(i, swapping ? (on ? this.col.setRGB(4, 2, 0.2) : this.col.setRGB(0.3, 0.15, 0)) : failed ? this.col.setRGB(5, 0.25, 0.15) : this.col.setRGB(0.2, 3, 0.5));
+      const want = swapping ? 0.35 * Math.min(1, Math.sin(Math.PI * Math.min(1, st.swapFrac)) * 3) : 0;
+      const sl = this.slide[i]! + (want - this.slide[i]!) * k;
+      if (Math.abs(sl - this.slide[i]!) > 1e-4) {
+        this.slide[i] = sl; moved = true;
+        this.m4.copy(this.rest[i]!); this.v.copy(this.out[i]!).multiplyScalar(sl);
+        const e = this.m4.elements; e[12] += this.v.x; e[13] += this.v.y; e[14] += this.v.z;
+        this.drawers.setMatrixAt(i, this.m4); this.handles.setMatrixAt(i, this.m4);
+      }
+    });
+    if (this.leds.instanceColor) this.leds.instanceColor.needsUpdate = true;
+    if (moved) { this.drawers.instanceMatrix.needsUpdate = true; this.handles.instanceMatrix.needsUpdate = true; }
+  }
+  private readonly v2 = new THREE.Vector3();
+}
+
 export class RoverModel {
   readonly root = new THREE.Group();
   /** procedural stand-in (low tier, and until the CAD model has loaded) */
@@ -483,11 +664,13 @@ export class RoverModel {
   private diffBar: THREE.Group | null = null;
   /** belly pickup clamps (both detail levels) */
   readonly clamps = new PickupClamps();
+  /** radiators, dust covers, LRU drawers, handrails (both detail levels) */
+  readonly service = new ServiceKit();
   private lastT = 0;
 
   constructor() {
     const r = this.proc;
-    this.root.add(this.proc, this.cad.root, this.clamps.root);
+    this.root.add(this.proc, this.cad.root, this.clamps.root, this.service.root);
     this.cad.root.visible = false;
     if (typeof document !== 'undefined') void this.cad.load().then(() => this.setDetail(this.wantCad));
     const L = G.bodyLength, Wd = G.bodyWidth, yD = G.deckUnderY, tD = G.deckThick, zF = G.sideFrameZ;
@@ -674,6 +857,7 @@ export class RoverModel {
 
   /** Poses the model from a (blended) frame. Allocation free. */
   update(f: Float64Array, night: boolean): void {
+    this.service.frame(performance.now());
     const r = this.root;
     r.position.set(f[F.x]!, f[F.y]!, f[F.z]!);
     r.quaternion.set(f[F.qx]!, f[F.qy]!, f[F.qz]!, f[F.qw]!);

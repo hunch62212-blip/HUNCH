@@ -11,7 +11,7 @@ import type { StaticScene, TerrainData } from '../worker/protocol.ts';
 import { Dust } from './dust.ts';
 import { LunarEnvironment } from './envmap.ts';
 import { Massifs } from './massifs.ts';
-import { CargoModels, RoverModel, ScoutModel, SiteModels } from './models.ts';
+import { CargoModels, RoverModel, ScoutModel, SiteModels, type ServiceState } from './models.ts';
 import { Overlays } from './overlays.ts';
 import { Post } from './post.ts';
 import { Governor, TIERS, type Tier } from './quality.ts';
@@ -195,6 +195,9 @@ export class Scene3D {
     this.w = Math.round(w * pr); this.h = Math.round(h * pr);
     this.post?.setSize(this.w, this.h);
   }
+
+  /** Radiator louvers, dust covers and dust, failed LRUs and the swap under way, for the rover's service kit. */
+  setService(s: ServiceState): void { this.rover.service.setState(s); }
 
   setCamMode(m: CameraMode): void {
     this.camMode = m;

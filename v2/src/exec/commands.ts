@@ -20,7 +20,13 @@ export type Command =
   | { kind: 'arm'; op: 'pick' | 'place' }
   | { kind: 'scout'; mode: 'lead' | 'hold' | 'recall' | 'parked' }
   | { kind: 'survival'; mode: 'auto' | 'on' | 'off' }
-  | { kind: 'fault'; op: 'inject' | 'repair'; id: string; inst?: string };
+  | { kind: 'fault'; op: 'inject' | 'repair'; id: string; inst?: string }
+  /** swap the line-replaceable unit behind a detected fault (key 'mode:instance'), or cancel the swap under way */
+  | { kind: 'maint'; op: 'swap' | 'cancel'; key?: string }
+  /** radiator dust covers: auto policy, forced open, forced shut */
+  | { kind: 'covers'; mode: 'auto' | 'open' | 'closed' }
+  /** one electrodynamic dust shield cleaning cycle on the radiators */
+  | { kind: 'eds' };
 export type CommandKind = Command['kind'];
 
 /** Where a command comes from: over the Earth/relay link, the local E-stop radio, the sim harness (judge/tests). */
@@ -39,7 +45,7 @@ export const PRE = {
   held: pre('held', 'the mission is not on hold', (w) => w.held),
   notHeld: pre('notHeld', 'the mission is already on hold', (w) => !w.held),
   standing: pre('standing', 'the rover must be standing still', (w) => w.stopped),
-  driveOk: pre('driveOk', 'drive stopped by a fault response: repair the fault first', (w) => !w.fx.driveStop && !w.fx.holdStop),
+  driveOk: pre('driveOk', 'drive stopped: a fault response or a maintenance swap holds the rover', (w) => !w.fx.driveStop && !w.fx.holdStop),
   reserve: pre('reserve', `pack at or below the ${MI.reserveSoc * 100} % reserve: return to the dock (RTD) first`, (w) => w.soc > MI.reserveSoc),
   carrying: pre('carrying', 'not carrying a module: pick one up first (M3)', (w) => w.carrying >= 0),
   empty: pre('empty', 'already carrying a module: berth it first (M5)', (w) => w.carrying < 0 && w.pinned < 0),
@@ -71,6 +77,9 @@ export const COMMAND_PRE: { readonly [K in CommandKind]: readonly PreId[] } = {
   scout: ['scoutAlive'],
   survival: [],
   fault: [],
+  maint: [],
+  covers: [],
+  eds: [],
 };
 
 export interface MissionDef { readonly id: MissionId; readonly title: string; readonly text: string; readonly pre: readonly PreId[] }
@@ -115,6 +124,9 @@ export function describe(c: Command): string {
     case 'scout': return `scout ${c.mode}`;
     case 'survival': return `survival ${c.mode}`;
     case 'fault': return `fault ${c.op} ${c.id}${c.inst ? ':' + c.inst : ''}`;
+    case 'maint': return `maintenance ${c.op}${c.key ? ' ' + c.key : ''}`;
+    case 'covers': return `radiator covers ${c.mode}`;
+    case 'eds': return 'dust shield cycle';
     default: return c.kind;
   }
 }

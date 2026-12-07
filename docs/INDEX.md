@@ -29,6 +29,7 @@ One line per doc. Read the one you need; do not open them all. Prefer `graphify 
 | REQUIREMENTS.md | Requirements traceability |
 | SPACE_SURVIVAL_PARTS.md | Parts that keep the rover alive in space |
 | SURVIVABILITY.md | Survivability and serviceability |
+| NASA_DESIGN_FEATURES.md | NASA design features in V2 (radiators, dust covers, wax, dust shield, LRU swaps, spares) and where each lives |
 | NASA_REVIEW.md | What NASA would not do: rover, CAD, sim and site review with fixes |
 | THERMAL_BRAIN.md | Thermal environment, scenarios, thermal brain |
 | THERMAL_LOAD_PROTOTYPE.md | Earth prototype thermal load report (2026-11-19) |

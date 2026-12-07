@@ -109,6 +109,12 @@ bridge.onUi = (u, evs) => {
   ctx.ui = u;
   if (u.path) { ctx.path = u.path; ctx.scene?.overlays.setPath(u.path, u.pathVersion); }
   ctx.scene?.overlays.setHazards(u.hazards, u.nHaz);
+  const R = u.rad, M = u.maint;
+  ctx.scene?.setService({
+    louverV: R.louverV, louverB: R.louverB, cover: R.cover, dustV: R.dustV, dustB: R.dustB,
+    failed: M.faults.map((f) => `${f.lru}:${f.key.split(':')[1] ?? '-'}`),
+    swapping: M.swap ? `${M.swap.lru}:${M.swap.inst}` : null, swapFrac: M.swap ? 1 - M.swap.left / Math.max(1, M.swap.total) : 0,
+  });
   for (const e of evs) {
     ctx.events.push(e);
     if (e.type === 'mission') {

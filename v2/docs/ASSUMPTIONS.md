@@ -2,7 +2,7 @@
 
 # Assumptions register
 
-348 values have no source yet. Each is an engineering estimate or a tuning value; replace it with a measured or cited value when one exists (then change its confidence in src/params).
+362 values have no source yet. Each is an engineering estimate or a tuning value; replace it with a measured or cited value when one exists (then change its confidence in src/params).
 
 ## Moon
 
@@ -292,6 +292,20 @@
 | `lidarMin` | 233.1 K (-40 C) | industrial camera and SBC operating minimum |
 | `initT` | 288.1 K (15 C) | initial node temperature |
 | `solarAbsorb` | 0.15 - | OSR radiator solar absorptance |
+| `coverEmis` | 0.03 - | effective emittance of a radiator under its closed MLI dust cover |
+| `coverStroke` | 8 s | dust cover open / close stroke |
+| `coverStill` | 20 s | auto covers: standing still this long counts as a stop |
+| `dustPerM` | 1.000e-4 1/m | radiator dust cover fraction gained per metre driven with the covers open (wheel-thrown fines; Apollo 16/17 LRV radiators needed brushing within a few km) |
+| `dustClosed` | 0.03 - | share of that dust that still reaches a radiator under a closed cover (gap seals) |
+| `dustTop` | 0.5 - | share of the side panels' dust that reaches the top-mounted battery radiator |
+| `dustAbsorb` | 0.75 - | solar absorptance of a dust-covered radiator (mature regolith) |
+| `dustEmis` | 0.9 - | infrared emittance of a dust layer |
+| `edsRemove` | 0.8 - | share of the loose dust one electrodynamic dust shield cycle lifts off (NASA EDS demo flew on Blue Ghost M1, 2025) |
+| `edsFloor` | 0.04 - | dust the dust shield cannot lift (fines held by adhesion): only a panel swap clears it |
+| `edsW` | 60 W | dust shield drive power during a cleaning cycle (all radiators) |
+| `edsS` | 60 s | dust shield cleaning cycle |
+| `edsAutoAt` | 0.25 - | auto cleaning once a radiator is this dusty and the rover stands with the covers open |
+| `waxMass` | 12 kg | n-octadecane in the vault heat sink (the Apollo LRV electronics used wax heat sinks) |
 
 ## Comms
 

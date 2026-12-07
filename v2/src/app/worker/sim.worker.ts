@@ -11,7 +11,8 @@ import { paramsCanonical } from '../../params/index.ts';
 import { D } from '../../params/vehicle.ts';
 import { ARM_PHASES } from '../../systems/arm.ts';
 import { LOAD_IDS, SOURCE_IDS } from '../../systems/power.ts';
-import { NODES } from '../../systems/thermal.ts';
+import { COVER_MODES, NB, NODES, NV } from '../../systems/thermal.ts';
+import { KIT_KG, LRUS } from '../../params/faults.ts';
 import { FRAME_LEN, FrameWriter, packFrame } from './frame.ts';
 import type { EventRec, FromWorker, StartOptions, ToWorker, UiState } from './protocol.ts';
 
@@ -102,6 +103,30 @@ function driveUi(s: NonNullable<typeof sim>): UiState['drive'] {
   };
 }
 
+function radUi(s: Sim): UiState['rad'] {
+  const th = s.sys.thermal;
+  return {
+    vaultC: th.T[NV]! - 273.15, batC: th.T[NB]! - 273.15, louverV: th.louver[0]!, louverB: th.louver[1]!, cover: th.cover,
+    coverMode: COVER_MODES[th.coverMode] ?? 'auto', coverFail: !Number.isNaN(th.coverStuck), dustV: th.dust[0]!, dustB: th.dust[1]!, wax: th.wax, heaterW: th.heaterTotal(),
+    edsW: th.edsPower(), eds: th.eds, edsRuns: th.edsRuns,
+  };
+}
+
+function maintUi(s: Sim): UiState['maint'] {
+  const h = s.sys.health, stopped = s.sys.stopped(), docked = s.sys.dock.coupled, m = h.maint;
+  const lruOf = (id: string) => LRUS.findIndex((l) => l.id === id);
+  return {
+    swap: m ? { key: m.key, lru: m.lru, name: LRUS[lruOf(m.lru)]?.name ?? m.lru, inst: m.inst, left: m.left, total: m.total, src: m.src } : null,
+    faults: h.faults.filter((f) => f.active && f.detected).map((f) => {
+      const i = lruOf(f.mode.lru), l = LRUS[i]!, c = h.swapCheck(f.key, stopped, docked);
+      const why = c.ok ? (s.exec.mission && !s.exec.held ? 'a mission is running: hold or abort it first' : '') : c.reason;
+      return { key: f.key, title: f.mode.title, severity: f.mode.severity, lru: l.id, name: l.name, where: l.repair, minutes: l.minutes, kit: h.kit[i]!, depot: h.depot[i]!, clean: l.qty === 0, why };
+    }),
+    spares: LRUS.map((l, i) => ({ id: l.id, name: l.name, kit: h.kit[i]!, depot: h.depot[i]! })),
+    kitKg: LRUS.reduce((kg, l, i) => kg + h.kit[i]! * l.kg, 0), kitFullKg: KIT_KG, swaps: h.swaps,
+  };
+}
+
 function navUi(s: NonNullable<typeof sim>): UiState['nav'] {
   const r = s.exec.run, t = s.exec.mission ? r.prog[r.pc] : undefined, g = s.exec.guardFree;
   return {
@@ -137,6 +162,7 @@ function sendUi(): void {
     drive: driveUi(s),
     nav: navUi(s),
     thermal: NODES.map((n, i) => ({ name: n, c: sys.thermal.T[i]! - 273.15 })),
+    rad: radUi(s), maint: maintUi(s),
     scout: { mode: sys.scout.mode, x: sys.scout.x, z: sys.scout.z, batt: sys.scout.soc() },
     hazards: Float32Array.from(hz.h.subarray(0, Math.min(hz.n, 600) * 3)), nHaz: Math.min(hz.n, 600),
     path: pathArr, pathVersion,

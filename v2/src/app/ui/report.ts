@@ -1,5 +1,5 @@
 // Run report for judges: Markdown and CSV with the seed, parameter hash, sim state hash, test status, mission
-// result, energy ledger with its balance residual, faults and the event timeline.
+// result, energy ledger with its balance residual, radiators and maintenance, faults and the event timeline.
 import type { EventRec, StartOptions, UiState } from '../worker/protocol.ts';
 
 export interface TestStatus { generated: string; quick: { pass: number; fail: number; ok: boolean }; long?: { pass: number; fail: number; ok: boolean }; typecheck?: boolean; lint?: boolean }
@@ -34,6 +34,12 @@ export function reportMarkdown(r: ReportInput): string {
   for (const s of p.loads) L.push(`| out: ${s.name} | ${kwh(s.kwh)} |`);
   L.push(`| losses | ${kwh(p.lossKwh)} |`, `| clamped (full/empty) | ${kwh(p.clampKwh)} |`, `| stored change | ${kwh(p.storedKwh - p.stored0Kwh)} |`);
   L.push(`| **balance residual** | **${balanceKwh(p).toExponential(2)}** |`, '');
+  const R = u.rad, M = u.maint, pc = (x: number): string => `${(x * 100).toFixed(0)} %`;
+  L.push(`## Radiators and maintenance`, '');
+  L.push(`- vault ${R.vaultC.toFixed(1)} °C, battery ${R.batC.toFixed(1)} °C; louvers ${pc(R.louverV)} / ${pc(R.louverB)}; heaters ${R.heaterW.toFixed(0)} W`);
+  L.push(`- dust covers ${pc(R.cover)} open (${R.coverFail ? 'drive failed' : R.coverMode}); dust ${pc(R.dustV)} side, ${pc(R.dustB)} top; ${R.edsRuns} dust shield cycles; wax ${pc(R.wax)} melted`);
+  L.push(`- field kit ${M.kitKg.toFixed(0)} of ${M.kitFullKg.toFixed(0)} kg; ${M.swaps} swaps done${M.swap ? `; swapping ${M.swap.lru} ${M.swap.inst}, ${(M.swap.left / 60).toFixed(1)} min left` : ''}`);
+  L.push(`- spares (rover / dock): ${M.spares.filter((x) => x.kit + x.depot > 0).map((x) => `${x.id} ${x.kit}/${x.depot}`).join(', ')}`, '');
   L.push(`## Faults`, '');
   if (!u.faults.length) L.push('none');
   for (const f of u.faults) L.push(`- ${f.id}${f.inst ? `/${f.inst}` : ''} ${f.title} (${f.severity}) ${f.active ? 'ACTIVE' : 'cleared'}${f.detected ? ', detected' : ''}`);
@@ -53,6 +59,11 @@ export function reportCsv(r: ReportInput): string {
   for (const s of p.loads) rows.push(['energy_out_kwh', s.name, s.kwh]);
   rows.push(['energy', 'loss_kwh', p.lossKwh], ['energy', 'clamp_kwh', p.clampKwh], ['energy', 'stored_change_kwh', p.storedKwh - p.stored0Kwh], ['energy', 'balance_residual_kwh', balanceKwh(p)]);
   for (const [k, v] of Object.entries(r.ui.report)) rows.push(['mission', k, v]);
+  const R = r.ui.rad, M = r.ui.maint;
+  rows.push(['thermal', 'vault_c', R.vaultC], ['thermal', 'battery_c', R.batC], ['thermal', 'cover_open', R.cover], ['thermal', 'cover_mode', R.coverFail ? 'drive failed' : R.coverMode],
+    ['thermal', 'dust_side', R.dustV], ['thermal', 'dust_top', R.dustB], ['thermal', 'eds_cycles', R.edsRuns], ['thermal', 'wax_melted', R.wax]);
+  rows.push(['maint', 'swaps', M.swaps], ['maint', 'kit_kg', M.kitKg]);
+  for (const x of M.spares) rows.push(['spares_rover_dock', x.id, `${x.kit}/${x.depot}`]);
   for (const f of r.ui.faults) rows.push(['fault', `${f.id}${f.inst ? `/${f.inst}` : ''}`, f.active ? 'active' : 'cleared']);
   for (const e of r.events) rows.push(['event', `${e.t.toFixed(2)} ${e.type}`, describeEvent(e)]);
   return rows.map((row) => row.map(csvq).join(',')).join('\n') + '\n';

@@ -287,3 +287,44 @@ Terrain shader: mid-range relief bends the normal out to the horizon, ejecta ray
 
   M1-M3, M7, M9, M10, NP and NP-real take the same time as before.
 - Verified: typecheck, layer lint, fast tests, `test:long` (18/18), and all 13 goldens. The render changes have not been checked by eye in the live app.
+
+## 2026-12-07 (2): V2 radiators, dust covers, maintenance swaps and a button test pass
+
+The list of NASA design features and where each one lives is in `docs/NASA_DESIGN_FEATURES.md`.
+
+- Thermal (`v2/src/systems/thermal.ts`, `v2/src/params/thermal.ts`):
+  - Hinged MLI dust covers on the radiators, as on the Apollo LRV. In auto mode they stay shut while driving (unless a node runs hot) and open at a stop (after 20 s) when a node is warm. They also open for a dust shield cycle, then shut again once the nodes are cool. The operator can force them open or shut.
+  - Wheel-thrown dust builds up on the radiators per metre driven. Shut covers keep 97 % of it off. Dust raises solar absorptance (0.15 to 0.75) and emittance.
+  - Electrodynamic dust shield cycle: 60 s, 60 W, removes 80 % of the dust above a 4 % floor. It runs automatically at a stop when a panel is 25 % covered, or on command.
+  - 12 kg n-octadecane wax heat sink in the vault (28.2 °C, 244 kJ/kg; cited) soaks the avionics heat while the covers are shut.
+  - Measured:
+    - one full round (CY): vault peak 28.2 °C, covers open 16 % of the time, wax 12 % melted;
+    - parked at night with 150 W in the vault: shut covers need 24 W of heater power on average, against 367 W with the covers open.
+- Faults and maintenance (`v2/src/params/faults.ts`, `v2/src/systems/health.ts`):
+  - New LRU `DCV` (cover drive with a spring release) and fault `cover`. The covers stick shut until detection (60 s), then the spring release latches them open. Cover commands are refused while the drive is failed, and the dust shield is refused while the covers are stuck shut.
+  - LRU swaps take the unit's repair time:
+    - field units need the rover standing still;
+    - dock units need it coupled to the dock;
+    - the rover is held during the swap;
+    - moving cancels it and keeps the spare;
+    - one swap clears every fault of that unit.
+  - Spares: there is a field kit (56 kg) and a dock depot (`SPARES`). Docking restocks the kit. Window dust is a cleaning job and needs no spare.
+- Commands: `maint` (swap / cancel), `covers` (auto / open / closed), `eds`. The copilot can propose all three, and its state summary now includes the radiators and swappable faults.
+- HUD:
+  - "Radiators and dust covers" block: temperatures, louvers, covers, dust, wax, heaters, dust shield, and the cover mode buttons and Dust clean.
+  - "Maintenance" block: one Swap (or Clean) button per detected fault, with the reason when a swap is not possible, plus spares, a progress bar and Cancel.
+- Judge report (.md/.csv): new radiators and maintenance section (spares, swaps).
+- Render (`v2/src/app/render/models.ts` `ServiceKit`):
+  - side OSR radiators with louver blades;
+  - gold MLI covers that swing open;
+  - a battery canopy lid;
+  - front-access LRU drawers with EVA handles, captive fasteners, placards and status lights (red when failed; amber blinking and slid out while swapping);
+  - handrails and tether rings.
+- Button and key test in the live app (local radio link). Every top bar control, mission and control button, the new radiator and maintenance buttons, the judge tabs (fault inject and repair, filters, scenarios, report preview) and the keys W A S D Space Esc R H P F J O C L U K were exercised. Downloads were intercepted, so nothing was saved. Fixes from the test:
+  - the pause button shows ▶ while paused;
+  - the dust shield readout says when it waits for the covers;
+  - a dusty camera window shows "Clean", not "Swap";
+  - the kit mass shows what is left;
+  - wording fixes (1 swap, 1 cycle).
+- Dev server: `v2/vite.config.ts` now drops watcher "change" events whose file content did not change. iCloud rewrites file metadata when other processes (tsc, git, tests) read files. Vite took that as edits, so the page reloaded at random (restarting the sim) and a double restart lost port 5174.
+- Generated docs refreshed (`npm run docs`). Goldens re-recorded (snapshot layout changed); every mission time is unchanged (M1-M10, CY 3118 s, M6 12904 s, NP, NP-real).

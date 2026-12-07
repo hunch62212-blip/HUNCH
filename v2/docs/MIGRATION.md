@@ -23,7 +23,7 @@ V2 is a clean-room rebuild of the browser simulator in `v2/`. The goal is the sa
 | `rover.js`, `dynamics.js`, `terramechanics.js` | `physics/rover.ts`, `linkage.ts`, `soil.ts`, `stability.ts` | ported, rebuilt (Bekker soil, quasi-static rocker-bogie, tip margin) |
 | `acmCarry.js`, `cargoContact.js`, `actuators.js` | `physics/physworld.ts` belly lift | ported |
 | `autonomy.js`, `autonomyArm.js`, `planner.js` | `exec/executive.ts`, `missions.ts`, `nav.ts` | ported as an HSM; missions M1-M10, NP, RTD |
-| `health.js` | `systems/health.ts`, `params/faults.ts` | ported; 20 LRUs with unique codes |
+| `health.js` | `systems/health.ts`, `params/faults.ts` | ported; 21 LRUs with unique codes |
 | `powerDock.js`, `chargingParams.js` | `systems/power.ts`, `dock.ts` | ported; energy ledger balances to about 1e-12 kWh |
 | `thermal.js` | `systems/thermal.ts` | ported |
 | `commsLink.js`, `commands.js` | `systems/comms.ts`, `exec/commands.ts` | ported; 2.6 s delay and loss of signal |

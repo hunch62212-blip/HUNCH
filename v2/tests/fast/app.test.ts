@@ -113,6 +113,12 @@ test('copilot: tool input becomes a command only when complete and in range', ()
   assert.deepEqual(toCommand({ kind: 'hold', reason: '' }), { kind: 'hold' });
   assert.equal(toCommand({ kind: 'fault', reason: '' }), null, 'the copilot cannot inject faults');
   assert.equal(toCommand({ kind: 'drive', reason: '' }), null);
+  assert.deepEqual(toCommand({ kind: 'covers', covers: 'closed', reason: '' }), { kind: 'covers', mode: 'closed' });
+  assert.equal(toCommand({ kind: 'covers', covers: 'half', reason: '' }), null);
+  assert.deepEqual(toCommand({ kind: 'eds', reason: '' }), { kind: 'eds' });
+  assert.deepEqual(toCommand({ kind: 'maint', maint: 'swap', fault: 'mc:FL', reason: '' }), { kind: 'maint', op: 'swap', key: 'mc:FL' });
+  assert.equal(toCommand({ kind: 'maint', maint: 'swap', reason: '' }), null, 'a swap needs the fault key');
+  assert.deepEqual(toCommand({ kind: 'maint', maint: 'cancel', reason: '' }), { kind: 'maint', op: 'cancel' });
 });
 
 test('per-frame paths allocate nothing (lerp, interp, cdlod select, governor)', { skip: typeof globalThis.gc !== 'function' && 'needs --expose-gc' }, () => {

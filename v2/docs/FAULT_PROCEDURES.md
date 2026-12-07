@@ -24,6 +24,7 @@ Generated from src/params/faults.ts; implemented in src/systems/health.ts; every
 | COM | Radio: surface network primary / UHF backup | AV | 2 | 3 | field | 15 min | Wi-Fi | 30000 |
 | HTR | Heater zone controller A/B | AV | 2 | 2 | field | 20 min | n/a | 50000 |
 | LOUV | Radiator louver actuator | RAD | 2 | 5 | field | 25 min | n/a | 40000 |
+| DCV | Radiator dust cover drive with spring release | RAD | 1 | 4 | field | 20 min | n/a | 40000 |
 | PIN | Belly-carry pin drive + detent | LFT | 2 | 14 | dock | 40 min | 8 mm pin + ball detent | 40000 |
 | LDC | Lift load cell | LFT | 4 | 1 | field | 20 min | load cell | 50000 |
 | ESL | E-stop hard-wired loop | AV | 1 | 1 | field | 20 min | V5 E-stop loop / 250 ms watchdog | 100000 |
@@ -228,6 +229,17 @@ LRU LOUV, severity caution, detected within 30 s.
 - **Automatic response:** Stuck open: heaters compensate, night margin recomputed. Stuck shut: avionics power derated.
 - **Operator:**
   1. Replace the actuator (25 min).
+
+### `fault cover` - Radiator dust cover drive stuck shut
+
+LRU DCV, severity warning, detected within 60 s.
+
+- **Detect:** Cover position switch reads shut while the covers are commanded open.
+- **Automatic response:** Spring release fires: the covers latch open (fail-safe: dust over heat). Dust now builds up while driving.
+- **Operator:**
+  1. Check the vault temperature and radiator dust on the thermal panel.
+  2. Run the dust shield at each stop.
+  3. Swap the cover drive and re-stow the spring release (field, 20 min).
 
 ### `fault pin <1|2>` - Pin drive / detent fault
 

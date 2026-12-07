@@ -39,6 +39,8 @@ export class Hud {
   private readonly warpBtns: HTMLButtonElement[] = [];
   private fpsT = 0;
   private readonly toasts: HTMLElement;
+  private readonly coverBtns = new Map<string, HTMLButtonElement>();
+  private maintSig = '';
 
   constructor(root: HTMLElement, ctx: AppCtx) {
     this.root = root; this.ctx = ctx;
@@ -103,6 +105,17 @@ export class Hud {
         c('Scout lead', { kind: 'scout', mode: 'lead' }, 'Send the scout ahead'), c('Scout hold', { kind: 'scout', mode: 'hold' }, 'Scout stops'),
         c('Scout recall', { kind: 'scout', mode: 'recall' }, 'Scout returns to the rover'), c('Survival', { kind: 'survival', mode: 'on' }, 'Force survival mode (use Auto to release)')),
       el('div', { class: 'cgrid', style: 'margin-top:4px' }, c('Surv. auto', { kind: 'survival', mode: 'auto' }, 'Survival mode by pack charge')),
+      el('div', { class: 'h', text: 'Radiators and dust covers' }),
+      span('rad', 'mono dyn'),
+      el('div', { class: 'cgrid' }, ...(['auto', 'open', 'closed'] as const).map((m) => {
+        const b = c(m === 'auto' ? 'Covers auto' : m === 'open' ? 'Covers open' : 'Covers shut', { kind: 'covers', mode: m },
+          m === 'auto' ? 'Dust covers shut while driving (wax heat sink soaks the heat), open at stops or when a node runs hot' : m === 'open' ? 'Force the radiator dust covers open (dust builds up while driving)' : 'Force the radiator dust covers shut (the vault heats up)');
+        this.coverBtns.set(m, b); return b;
+      })),
+      el('div', { class: 'cgrid', style: 'margin-top:4px' }, c('Dust clean', { kind: 'eds' }, 'One electrodynamic dust shield cycle on the radiators (60 s, covers open)')),
+      el('div', { class: 'h', text: 'Maintenance: swap a failed unit' }),
+      span('maint', 'mono dyn'),
+      ($.mlist = el('div', { class: 'mlist' })),
       el('div', { class: 'h', text: 'Drive' }),
       el('div', { class: 'dim', text: 'W/S forward/back, A/D turn, Space stop, Esc E-stop, F full round, U hide UI. Gamepad: left stick.' }),
     );
@@ -205,6 +218,7 @@ export class Hud {
     $.sun!.textContent = ` sun ${fmt(sun.elev, 1)}° ${sun.day ? `day, sunset in ${hours(w.toSunset)}` : `night, sunrise in ${hours(w.toSunrise)}`}`;
     $.ach!.textContent = u.paused ? 'paused' : u.macro > 1 ? `macro ×${fmt(u.macro, 0)}` : `×${fmt(u.achieved, u.achieved < 10 ? 1 : 0)}`;
     $.pause!.classList.toggle('on', u.paused);
+    $.pause!.textContent = u.paused ? '▶' : '❚❚';
     WARPS.forEach((v, i) => this.warpBtns[i]!.classList.toggle('on', !u.paused && u.warp === v));
     for (const [id, b] of this.missionBtns) b.classList.toggle('on', w.mission === id);
     const nv = u.nav, frac = nv.steps ? (nv.step - (w.mission ? 0.5 : 0)) / nv.steps : 0;
@@ -261,6 +275,44 @@ export class Hud {
       `scout ${u.scout.mode} ${fmt(u.scout.batt * 100, 0)} %`,
     ].join('<br>');
     if (w.estop) { $.mode!.textContent = 'E-STOP'; $.mode!.className = 'badge estop'; }
+    this.service(u);
+  }
+
+  /** Radiators and maintenance blocks. The fault list is rebuilt only when it changes, so its buttons stay clickable. */
+  private service(u: UiState): void {
+    const $ = this.$, R = u.rad, M = u.maint, pct = (x: number): string => `${fmt(x * 100, 0)}%`;
+    const dusty = (x: number): string => (x > 0.25 ? `<span class="warn">${pct(x)}</span>` : pct(x));
+    $.rad!.innerHTML = [
+      `vault ${fmt(R.vaultC, 1)} °C, battery ${fmt(R.batC, 1)} °C`,
+      `louvers ${pct(R.louverV)} / ${pct(R.louverB)}, covers ${R.cover > 0.98 ? 'open' : R.cover < 0.02 ? 'shut' : pct(R.cover)} (${R.coverFail ? '<span class="bad">drive failed</span>' : R.coverMode})`,
+      `dust side ${dusty(R.dustV)}, top ${dusty(R.dustB)}`,
+      `wax ${pct(R.wax)} melted, heaters ${fmt(R.heaterW, 0)} W`,
+      R.eds <= 0 ? `dust shield idle, ${R.edsRuns} cycle${R.edsRuns === 1 ? "" : "s"}`
+        : R.edsW > 0 ? `<span class="ok">dust shield ${fmt(R.eds, 0)} s</span>` : `<span class="warn">dust shield waits for the covers (${fmt(R.eds, 0)} s)</span>`,
+    ].join('<br>');
+    for (const [m, b] of this.coverBtns) b.classList.toggle('on', R.coverMode === m);
+    const sw = M.swap;
+    $.maint!.innerHTML = sw
+      ? `<span class="warn">${sw.src === 'none' ? 'cleaning' : 'swapping'} ${sw.lru}${sw.inst !== '-' ? ' ' + sw.inst : ''}</span> ${fmt(sw.left / 60, 1)} min left<div class="rprog"><i style="width:${fmt((1 - sw.left / Math.max(1, sw.total)) * 100, 0)}%"></i></div>`
+      : `field kit ${fmt(M.kitKg, 0)} of ${fmt(M.kitFullKg, 0)} kg, ${M.swaps} swap${M.swaps === 1 ? '' : 's'} done`;
+    const sig = JSON.stringify([sw?.key ?? '', M.faults.map((f) => [f.key, f.why, f.kit, f.depot])]);
+    if (sig === this.maintSig) return;
+    this.maintSig = sig;
+    const rows: HTMLElement[] = [];
+    if (sw) rows.push(el('button', { class: 'danger', text: 'Cancel swap', title: 'Stop the swap; the spare is kept', onclick: () => void this.ctx.send({ kind: 'maint', op: 'cancel' }) }));
+    for (const f of M.faults) {
+      const busy = sw?.key === f.key;
+      const b = el('button', {
+        text: busy ? (f.clean ? 'cleaning…' : 'swapping…') : `${f.clean ? 'Clean' : 'Swap'} ${f.lru} (${f.where} ${f.minutes} min)`,
+        title: f.why || (f.clean ? `${f.name}: cleaning, no spare needed` : `${f.name}: spares on the rover ${f.kit}, at the dock ${f.depot}`),
+        onclick: () => void this.ctx.send({ kind: 'maint', op: 'swap', key: f.key }),
+      }) as HTMLButtonElement;
+      b.disabled = busy || f.why !== '';
+      rows.push(el('div', { class: `mrow ${f.severity}` }, el('div', { text: `${f.key} ${f.title}` }), b,
+        el('div', { class: 'dim', text: f.why || (f.clean ? 'cleaning, no spare needed' : `spare: rover ${f.kit}, dock ${f.depot}`) })));
+    }
+    if (!M.faults.length && !sw) rows.push(el('div', { class: 'dim', text: 'no failed units' }));
+    $.mlist!.replaceChildren(...rows);
   }
 
   private gauge(id: string, frac: number, text: string, color?: string): void {
