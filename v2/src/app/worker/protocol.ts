@@ -42,6 +42,13 @@ export interface UiState {
   faults: { key: string; id: string; inst: string; title: string; severity: string; active: boolean; detected: boolean }[];
   comms: { pending: number; linked: boolean };
   tip: number; speed: number; lift: number; slip: number[]; loads: number[];
+  /** drive and stability readouts: measured accel (m/s^2), effort -1 (full brake) .. +1 (full drive), setpoint and
+   *  cap (m/s), pitch/roll (deg), counterbalance offset (m), traction-control share and hub torque per wheel, slide */
+  drive: {
+    accel: number; effort: number; cmdV: number; cap: number; accelCap: number; pitch: number; roll: number;
+    ballastX: number; ballastZ: number; ballastTx: number; ballastTz: number; ballastAuto: boolean;
+    tcs: number[]; torque: number[]; holding: boolean; slide: number; grip: number; yawRate: number; mass: number;
+  };
   thermal: { name: string; c: number }[];
   scout: { mode: string; x: number; z: number; batt: number };
   hazards: Float32Array; nHaz: number;

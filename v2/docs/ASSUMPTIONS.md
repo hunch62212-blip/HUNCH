@@ -2,7 +2,7 @@
 
 # Assumptions register
 
-324 values have no source yet. Each is an engineering estimate or a tuning value; replace it with a measured or cited value when one exists (then change its confidence in src/params).
+340 values have no source yet. Each is an engineering estimate or a tuning value; replace it with a measured or cited value when one exists (then change its confidence in src/params).
 
 ## Moon
 
@@ -116,12 +116,33 @@
 | `idlerViscous` | 4 N m s/rad | idler bearing viscous drag (V1 DRIVE) |
 | `tractionMu` | 0.79 - | regolith traction coefficient (tan 35 + cohesion share), V1 |
 | `tractionMargin` | 1.1 - | torque cap = margin x mu x Fz x r on each driven wheel |
+| `speedCap` | 1 m/s (3.6 km/h) | operator hard cap 2026-12-06: no setpoint, mission or manual drive exceeds it |
+| `speedEmpty` | 1 m/s (3.6 km/h) | operator cap 2026-12-06 (was 5.0 m/s, V1 LRV class) |
+| `speedLoaded` | 0.8 m/s (2.88 km/h) | operator cap 2026-12-06 (was 2.5 m/s, V1) |
+| `accelCap` | 0.3 m/s^2 | operator hard cap 2026-12-06 on the setpoint ramp (E-stop excepted) |
+| `accelLon` | 0.3 m/s^2 | operator cap 2026-12-06 (was 0.75, V1) |
 | `tyreK` | 210000 N/m | hoop tyre radial stiffness (V1 x unsprung ratio) |
 | `tyreC` | 3500 N s/m | hoop tyre radial damping |
 | `wheelMass` | 90 kg | wheel + hub rotating mass |
 | `wheelInertia` | 15 kg m^2 | wheel spin inertia |
 | `copperK` | 4.250e-5 W/(N m)^2 | hub winding loss = k tau^2 (about 3 kW per hub at peak torque) |
 | `regenEff` | 0.6 - | share of braking power returned to the pack |
+| `tcsSlip` | 0.4 - | traction control: per-wheel slip ratio above which the hub torque limit is cut (Janosi thrust is near its peak by then; more slip only digs in) |
+| `tcsCut` | 4 1/s | traction control: torque-limit cut rate per unit excess slip |
+| `tcsRecover` | 0.8 1/s | traction control: torque-limit recovery rate once the wheel grips |
+| `tcsMinSpeed` | 0.25 m/s (0.9 km/h) | traction control acts only above this ground speed (slip ratio meaningless at a crawl) |
+| `tcsFloor` | 0.25 - | traction control: lowest torque-limit share (keeps the rover able to climb out) |
+| `slideVy` | 0.08 m/s (0.288 km/h) | anti-slide: mean lateral wheel slide above which the governor slows the rover |
+
+## Auto counterbalance
+
+| name | value | why / note |
+|---|---|---|
+| `travelX` | 0.9 m | fore-aft stroke each way of the pack rails |
+| `travelZ` | 0.45 m | lateral stroke each way of the cross-slide |
+| `rate` | 0.12 m/s (0.432 km/h) | ball-screw slide speed |
+| `gain` | 1 - | share of the ideal CoM correction commanded (1 = put the CoM over the polygon centre if stroke allows) |
+| `deadband` | 0.01 m | no move for smaller errors (saves the screw and the pack harness) |
 
 ## Belly carry lift
 

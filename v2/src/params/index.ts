@@ -4,7 +4,7 @@ import type { AnyParam, GroupInfo } from './types.ts';
 import { SCALE } from './scale.ts';
 import { EARTH, MOON, REGOLITH, SUN, SUN_DERIVED } from './env.ts';
 import { TERRAIN, WORLD, WORLD_DERIVED } from './world.ts';
-import { DRIVE, GEOM, LIFT, LIFT_DERIVED, PORT } from './vehicle.ts';
+import { BALLAST, DRIVE, GEOM, LIFT, LIFT_DERIVED, PORT } from './vehicle.ts';
 import { MASS } from './mass.ts';
 import { BATTERY, DOCK_POWER, LOADS, POWER_DERIVED } from './power.ts';
 import { THERMAL } from './thermal.ts';
@@ -28,6 +28,7 @@ export const GROUPS: readonly GroupInfo[] = [
   { id: 'terrain', title: 'Procedural terrain', group: TERRAIN },
   { id: 'geom', title: 'Vehicle geometry', group: GEOM },
   { id: 'drive', title: 'Drive and traction', group: DRIVE },
+  { id: 'ballast', title: 'Auto counterbalance', group: BALLAST },
   { id: 'lift', title: 'Belly carry lift', group: { ...LIFT, ...LIFT_DERIVED } },
   { id: 'port', title: 'Habitat port (berthing)', group: PORT },
   { id: 'mass', title: 'Mass properties', group: MASS },

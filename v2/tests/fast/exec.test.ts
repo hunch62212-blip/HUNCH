@@ -164,7 +164,7 @@ test('snapshot/restore: a restored sim continues to the same state hash', async 
 test('macro-steps asleep on the dock match fine steps within tolerance', async () => {
   const s = await Sim.create({ seed: 1 });
   s.submit({ kind: 'mission', id: 'RTD' }, 'local');
-  assert.ok(s.runUntil((x) => x.exec.mission === '', 900), 'RTD completes');
+  assert.ok(s.runUntil((x) => x.exec.mission === '', 2400), 'RTD completes'); // 1 m/s speed cap
   assert.equal(s.world().docked, true);
   assert.equal(s.submit({ kind: 'mission', id: 'RTD' }, 'local').accepted, false, 'RTD refused when docked');
   s.submit({ kind: 'mission', id: 'NP' }, 'local');

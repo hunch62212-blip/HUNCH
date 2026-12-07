@@ -11,7 +11,7 @@ import { CARGO_TYPES } from '../params/cargo.ts';
 import { ENV } from '../params/env.ts';
 import { MASS_BASE } from '../params/mass.ts';
 import { PH } from '../params/physics.ts';
-import { G, L as LIFT, LIFT_DERIVED } from '../params/vehicle.ts';
+import { BAL, G, L as LIFT, LIFT_DERIVED } from '../params/vehicle.ts';
 import { W as WORLDP } from '../params/world.ts';
 import { loadRapier, type Rapier } from './rapier.ts';
 import { RoverDyn, type DriveCmd } from './rover.ts';
@@ -57,6 +57,18 @@ export interface PhysSnapshot {
   arm: [number, number, number, number];
   /** tip margin of the last step (computed from the filtered acceleration, not re-derivable from the pose) */
   tip: number;
+  /** counterbalance: pack offset x, z (m), targets x, z, auto on, offset last applied x, z */
+  ballast: [number, number, number, number, number, number, number];
+}
+
+/** Auto counterbalance state: battery packs on a cross-slide (params BALLAST). */
+export interface BallastState {
+  /** pack offset from the nominal station (body frame, m) and the controller target */
+  x: number; z: number; tx: number; tz: number;
+  /** controller on; off parks the packs at the centre */
+  auto: boolean;
+  /** offset last pushed to the Rapier mass properties */
+  ax: number; az: number;
 }
 
 const PATCH_CELLS = PH.patchCells;
@@ -72,6 +84,9 @@ export class PhysicsWorld {
   readonly lift: LiftState = { s: 0, target: 0, pinned: -1, carried: -1, unloading: false, miss: false, sZero: 0, force: 0, dx: 0, dz: 0, dyaw: 0 };
   readonly pose: RoverPose = { x: 0, y: 0, z: 0, qx: 0, qy: 0, qz: 0, qw: 1, vx: 0, vy: 0, vz: 0, wx: 0, wy: 0, wz: 0, yaw: 0, pitch: 0, roll: 0, speed: 0, yawRate: 0, tip: 1, mass: 0 };
   tick = 0;
+  readonly ballast: BallastState = { x: 0, z: 0, tx: 0, tz: 0, auto: true, ax: 0, az: 0 };
+  /** CoM without the pack offset (body frame), from the last mass update */
+  private readonly comNB: [number, number, number] = [0, 0, 0];
   /** rover + carried module (kg); set with the Rapier mass properties */
   mass = MASS_BASE.mass;
   private bodyH: number;
@@ -124,6 +139,7 @@ export class PhysicsWorld {
       this.placeCargo(st);
     }
     this.rover = new RoverDyn(ground, mb.mass);
+    this.comNB[0] = mb.com[0]; this.comNB[1] = mb.com[1]; this.comNB[2] = mb.com[2];
     this.readPose();
     if (opts.collide !== false) { this.buildPatch(x, z); this.refreshRocks(); }
     this.world.updateSceneQueries();
@@ -143,6 +159,7 @@ export class PhysicsWorld {
     const b = this.body;
     b.resetForces(true);
     b.resetTorques(true); // addForceAtPoint also adds torque, which resetForces leaves in place
+    this.stepBallast();
     this.rover.step(b, cmd, DT);
     this.stepLift();
     const e = this.ext, v = this.v3, p = this.p3;
@@ -165,6 +182,32 @@ export class PhysicsWorld {
       if (Math.hypot(this.pose.x - this.patch[0], this.pose.z - this.patch[1]) > PH.patchRecentre) this.buildPatch(this.pose.x, this.pose.z);
       this.refreshRocks();
     }
+  }
+
+  /**
+   * Auto counterbalance. The line of the net non-contact force (gravity minus m a, from the filtered acceleration)
+   * through the CoM should meet the ground at the support-polygon centre (body x = z = 0); the packs slide to move the
+   * CoM there as far as their stroke allows. Rate-limited like a ball screw; a deadband stops hunting.
+   */
+  private stepBallast(): void {
+    const B = this.ballast, P = this.pose;
+    if (B.auto) {
+      const qx = P.qx, qy = P.qy, qz = P.qz, qw = P.qw;
+      const fx = 1 - 2 * (qy * qy + qz * qz), fy = 2 * (qx * qy + qz * qw), fz = 2 * (qx * qz - qy * qw);
+      const ux = 2 * (qx * qy - qz * qw), uy = 1 - 2 * (qx * qx + qz * qz), uz = 2 * (qy * qz + qx * qw);
+      const rx = 2 * (qx * qz + qy * qw), ry = 2 * (qy * qz - qx * qw), rz = 1 - 2 * (qx * qx + qy * qy);
+      const gx = -this.acc[0], gy = -ENV.g - this.acc[1], gz = -this.acc[2];
+      const gf = gx * fx + gy * fy + gz * fz, gu = gx * ux + gy * uy + gz * uz, gr = gx * rx + gy * ry + gz * rz;
+      const h = Math.max(0.5, this.comNB[1]), k = (this.mass / BAL.mass) * BAL.gain, den = Math.min(-0.2 * ENV.g, gu);
+      // CoM target so the force line lands on the polygon centre: c + h g_f / (-g_u) = 0
+      const cxT = (h * gf) / den, czT = (h * gr) / den;
+      B.tx = Math.max(-BAL.travelX, Math.min(BAL.travelX, (cxT - this.comNB[0]) * k));
+      B.tz = Math.max(-BAL.travelZ, Math.min(BAL.travelZ, (czT - this.comNB[2]) * k));
+    } else { B.tx = 0; B.tz = 0; }
+    const st = BAL.rate * DT;
+    if (Math.abs(B.tx - B.x) > BAL.deadband || (B.tx === 0 && B.x !== 0)) B.x += Math.max(-st, Math.min(st, B.tx - B.x));
+    if (Math.abs(B.tz - B.z) > BAL.deadband || (B.tz === 0 && B.z !== 0)) B.z += Math.max(-st, Math.min(st, B.tz - B.z));
+    if (Math.abs(B.x - B.ax) > 2e-3 || Math.abs(B.z - B.az) > 2e-3) this.updateMass();
   }
 
   private readPose(): void {
@@ -398,6 +441,10 @@ export class PhysicsWorld {
       iz += m * ((cx - Cx) ** 2 + (cy - Cy) ** 2) + bz + M * ((px - Cx) ** 2 + (py - Cy) ** 2);
       m = tot; cx = Cx; cy = Cy; cz = Cz;
     }
+    this.comNB[0] = cx; this.comNB[1] = cy; this.comNB[2] = cz;
+    // counterbalance packs: same mass, moved CoM (their own inertia change about the CoM is small and left out)
+    const B = this.ballast;
+    cx += (BAL.mass * B.x) / m; cz += (BAL.mass * B.z) / m; B.ax = B.x; B.az = B.z;
     if (apply) this.body.setAdditionalMassProperties(m, { x: cx, y: cy, z: cz }, { x: ix, y: iy, z: iz }, { x: 0, y: 0, z: 0, w: 1 }, true);
     this.mass = m;
     this.rover.setMass(m);
@@ -463,6 +510,7 @@ export class PhysicsWorld {
       tick: this.tick, rapier: this.world.takeSnapshot(), rover: this.rover.snapshot(), lift: { ...this.lift },
       cargo: this.cargo.map((c) => ({ ...c })), patch: [...this.patch], rocks: [...this.rockCols.entries()],
       body: this.bodyH, module: this.moduleH, acc: [...this.acc], arm: [...this.armLoad], tip: this.pose.tip,
+      ballast: [this.ballast.x, this.ballast.z, this.ballast.tx, this.ballast.tz, +this.ballast.auto, this.ballast.ax, this.ballast.az],
     };
   }
 
@@ -483,7 +531,10 @@ export class PhysicsWorld {
     for (const [k, h] of s.rocks) this.rockCols.set(k, h);
     this.acc[0] = s.acc[0]; this.acc[1] = s.acc[1]; this.acc[2] = s.acc[2];
     for (let i = 0; i < 4; i++) this.armLoad[i] = s.arm[i]!;
+    const B = this.ballast, sb = s.ballast;
+    B.x = sb[0]; B.z = sb[1]; B.tx = sb[2]; B.tz = sb[3]; B.auto = sb[4] === 1;
     this.updateMass(false); // the snapshot already holds the body's mass properties
+    B.ax = sb[5]; B.az = sb[6]; // the offset the body actually carries (updateMass(false) reset it)
     this.readPose();
     this.pose.tip = s.tip;
   }
@@ -491,7 +542,7 @@ export class PhysicsWorld {
   hash(h: Hasher = new Hasher()): Hasher {
     const P = this.pose;
     h.f64(P.x).f64(P.y).f64(P.z).f64(P.qx).f64(P.qy).f64(P.qz).f64(P.qw).f64(P.vx).f64(P.vy).f64(P.vz).f64(P.wx).f64(P.wy).f64(P.wz);
-    h.arr(this.rover.W).arr(this.rover.omega).f64(this.rover.link.rho).f64(this.lift.s).u32(this.tick).arr(this.armLoad);
+    h.arr(this.rover.W).arr(this.rover.omega).f64(this.rover.link.rho).f64(this.lift.s).u32(this.tick).arr(this.armLoad).f64(this.ballast.x).f64(this.ballast.z);
     return h;
   }
 }

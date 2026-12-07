@@ -101,6 +101,7 @@ export class Scene3D {
     if (this.rocks) this.scene.add(this.rocks.mesh);
     this.massifs = new Massifs(data);
     this.cargo = new CargoModels(sc);
+    this.rover.clamps.setTypes(sc.cargo.map((c) => c.type));
     this.site = new SiteModels(sc, heightAt);
     this.overlays = new Overlays(heightAt, sc.site.relay);
     this.scene.add(this.rover.root, this.cargo.root, this.site.root, this.scout.root, this.sky.root, this.overlays.root, this.massifs.mesh, this.dust.points,

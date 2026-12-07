@@ -369,8 +369,8 @@ export class Mixer {
 }
 
 /** Speed governor: the lowest of every limit that applies. */
-export function governSpeed(o: { task: number; fxLimit: number; fxFactor: number; loaded: boolean; kappa: number; tip: number; remain: number; decel: number; rough?: number }): number {
-  let v = Math.min(o.task, o.fxLimit, (o.loaded ? D.speedLoaded : D.speedEmpty) * o.fxFactor);
+export function governSpeed(o: { task: number; fxLimit: number; fxFactor: number; loaded: boolean; kappa: number; tip: number; remain: number; decel: number; rough?: number; grip?: number }): number {
+  let v = Math.min(o.task, o.fxLimit, D.speedCap, (o.loaded ? D.speedLoaded : D.speedEmpty) * o.fxFactor * (o.grip ?? 1));
   const aLat = o.loaded ? D.accelLatLoaded : D.accelLat;
   if (Math.abs(o.kappa) > 1e-6) v = Math.min(v, Math.sqrt(aLat / Math.abs(o.kappa)));
   // tip-margin factor: full speed above twice the floor, crawl at the floor

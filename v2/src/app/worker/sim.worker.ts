@@ -7,6 +7,7 @@ import { DT } from '../../core/clock.ts';
 import type { SimEventType } from '../../core/events.ts';
 import { Sim } from '../../exec/sim.ts';
 import { paramsCanonical } from '../../params/index.ts';
+import { D } from '../../params/vehicle.ts';
 import { ARM_PHASES } from '../../systems/arm.ts';
 import { LOAD_IDS, SOURCE_IDS } from '../../systems/power.ts';
 import { NODES } from '../../systems/thermal.ts';
@@ -73,6 +74,33 @@ function publish(force = false): void {
   post({ type: 'frame', buf: copy }, [copy.buffer]);
 }
 
+let lastSpd = 0, lastSpdT = -1, accF = 0;
+/** Drive and stability readouts for the HUD (accel from the speed change between UI samples, low-passed). */
+function driveUi(s: NonNullable<typeof sim>): UiState['drive'] {
+  const p = s.phys.pose, rv = s.phys.rover, B = s.phys.ballast, t = s.world().t;
+  if (lastSpdT >= 0 && t > lastSpdT) accF += 0.5 * ((p.speed - lastSpd) / (t - lastSpdT) - accF);
+  else if (t < lastSpdT) accF = 0;
+  lastSpd = p.speed; lastSpdT = t;
+  const cmd = (rv.vCmdL + rv.vCmdR) / 2;
+  const dir = Math.abs(p.speed) > 0.02 ? Math.sign(p.speed) : Math.sign(cmd) || 1;
+  let thr = 0, brk = 0;
+  const A = rv.ax, slide = Math.abs(p.vx * A[6]! + p.vy * A[7]! + p.vz * A[8]!);
+  for (let i = 0; i < 6; i++) {
+    if (i !== 2 && i !== 3) { thr += rv.torque[i]! * dir; brk += Math.abs(rv.brakeTq[i]!); }
+  }
+  // drive torque against the motion is regenerative braking; the friction brake counts only while the rover moves
+  let effort = thr / (4 * D.peakTorque);
+  if (Math.abs(p.speed) > 0.02 || rv.estopped) effort -= brk / (4 * D.brakeTorque);
+  else if (rv.holding) effort = -0.05;
+  return {
+    accel: accF, effort: Math.max(-1, Math.min(1, effort)), cmdV: cmd, cap: D.speedCap, accelCap: D.accelCap,
+    pitch: p.pitch * 180 / Math.PI, roll: p.roll * 180 / Math.PI,
+    ballastX: B.x, ballastZ: B.z, ballastTx: B.tx, ballastTz: B.tz, ballastAuto: B.auto,
+    tcs: [...rv.tcs], torque: [...rv.torque], holding: rv.holding, slide, grip: s.exec.grip(),
+    yawRate: p.yawRate, mass: p.mass,
+  };
+}
+
 function sendUi(): void {
   const s = sim;
   if (!s) return;
@@ -97,6 +125,7 @@ function sendUi(): void {
     faults: sys.health.faults.filter((f) => f.active || f.detected).map((f) => ({ key: f.key, id: f.mode.id, inst: f.inst, title: f.mode.title, severity: f.mode.severity, active: f.active, detected: f.detected })),
     comms: { pending: sys.comms.pending(), linked: w.linked },
     tip: s.phys.pose.tip, speed: s.phys.pose.speed, lift: s.phys.lift.s, slip: [...rv.slip], loads: [...rv.W],
+    drive: driveUi(s),
     thermal: NODES.map((n, i) => ({ name: n, c: sys.thermal.T[i]! - 273.15 })),
     scout: { mode: sys.scout.mode, x: sys.scout.x, z: sys.scout.z, batt: sys.scout.soc() },
     hazards: Float32Array.from(hz.h.subarray(0, Math.min(hz.n, 600) * 3)), nHaz: Math.min(hz.n, 600),

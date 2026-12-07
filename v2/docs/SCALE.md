@@ -25,19 +25,19 @@ V1 scaled speeds by sqrt(K) with the same gravity on both sides (speed ratio 0.3
 | wheel radius | 0.53 m | 0.065 m | 0.065 m | 0.0508 m |
 | track | 3.836 m | 0.4701 m | 0.4701 m | 0.554 m |
 | wheelbase | 3.916 m | 0.4799 m | 0.4799 m | - |
-| speed limit, empty | 5 m/s | 4.3065 m/s | 1.7504 m/s | - |
-| speed limit, loaded | 2.5 m/s | 2.1533 m/s | 0.8752 m/s | - |
+| speed limit, empty | 1 m/s | 0.8613 m/s | 0.3501 m/s | - |
+| speed limit, loaded | 0.8 m/s | 0.689 m/s | 0.2801 m/s | - |
 | crawl speed | 0.3 m/s | 0.2584 m/s | 0.105 m/s | - |
 | braking limit (E-stop) | 0.853 m/s^2 | 5.1636 m/s^2 | 0.853 m/s^2 | - |
 | lift stroke | 0.88 m | 0.1078 m | - | - |
 | carried module axis height | 2.282 m | 0.2797 m | - | - |
 
-The loaded limit 2.5 m/s maps to 2.153 m/s on the bench: 405 rpm on the as-built 4 in wheels (V5 green cartridge tops out at 200 rpm, so loaded-speed runs need the 600 rpm blue cartridge).
+The loaded limit 0.8 m/s maps to 0.689 m/s on the bench: 130 rpm on the as-built 4 in wheels (V5 green cartridge tops out at 200 rpm, so loaded-speed runs need the 600 rpm blue cartridge).
 
 ## Invariants (checked by tests/fast/scale.test.ts)
 
 | invariant | full scale | prototype (design) |
 |---|---|---|
-| Froude number at the loaded limit (v^2 / g r) | 7.27929 | 7.27929 |
+| Froude number at the loaded limit (v^2 / g r) | 0.7454 | 0.7454 |
 | static roll tip angle, empty (deg) | 37.37 | 37.37 |
 | brake decel / g | 0.5265 | 0.5265 |

@@ -43,9 +43,11 @@ export const DRIVE = {
   idlerViscous: assumed(4, 'N m s/rad', 'idler bearing viscous drag (V1 DRIVE)'),
   tractionMu: assumed(0.79, '-', 'regolith traction coefficient (tan 35 + cohesion share), V1'),
   tractionMargin: assumed(1.1, '-', 'torque cap = margin x mu x Fz x r on each driven wheel'),
-  speedEmpty: cited(5.0, 'm/s', SRC.V1, 'operator decision v1.5.0 (LRV class)'),
-  speedLoaded: cited(2.5, 'm/s', SRC.V1, 'operator decision v1.5.0'),
-  accelLon: cited(0.75, 'm/s^2', SRC.V1),
+  speedCap: assumed(1.0, 'm/s', 'operator hard cap 2026-12-06: no setpoint, mission or manual drive exceeds it'),
+  speedEmpty: assumed(1.0, 'm/s', 'operator cap 2026-12-06 (was 5.0 m/s, V1 LRV class)'),
+  speedLoaded: assumed(0.8, 'm/s', 'operator cap 2026-12-06 (was 2.5 m/s, V1)'),
+  accelCap: assumed(0.3, 'm/s^2', 'operator hard cap 2026-12-06 on the setpoint ramp (E-stop excepted)'),
+  accelLon: assumed(0.3, 'm/s^2', 'operator cap 2026-12-06 (was 0.75, V1)'),
   accelLonLoaded: cited(0.2, 'm/s^2', SRC.V1, 'nose-over limit loaded'),
   accelLat: cited(0.8, 'm/s^2', SRC.V1),
   accelLatLoaded: cited(0.35, 'm/s^2', SRC.V1),
@@ -58,6 +60,23 @@ export const DRIVE = {
   wheelInertia: assumed(15, 'kg m^2', 'wheel spin inertia'),
   copperK: assumed(4.25e-5, 'W/(N m)^2', 'hub winding loss = k tau^2 (about 3 kW per hub at peak torque)'),
   regenEff: assumed(0.6, '-', 'share of braking power returned to the pack'),
+  tcsSlip: assumed(0.4, '-', 'traction control: per-wheel slip ratio above which the hub torque limit is cut (Janosi thrust is near its peak by then; more slip only digs in)'),
+  tcsCut: assumed(4, '1/s', 'traction control: torque-limit cut rate per unit excess slip'),
+  tcsRecover: assumed(0.8, '1/s', 'traction control: torque-limit recovery rate once the wheel grips'),
+  tcsMinSpeed: assumed(0.25, 'm/s', 'traction control acts only above this ground speed (slip ratio meaningless at a crawl)'),
+  tcsFloor: assumed(0.25, '-', 'traction control: lowest torque-limit share (keeps the rover able to climb out)'),
+  slideVy: assumed(0.08, 'm/s', 'anti-slide: mean lateral wheel slide above which the governor slows the rover'),
+} as const;
+
+/** Auto counterbalance: the two battery packs (900 kg) ride on a cross-slide (fore-aft ball screws on a lateral rail)
+ *  and are driven toward the uphill side / against the acceleration so the CoM stays over the support polygon centre. */
+export const BALLAST = {
+  mass: derived(900, 'kg', 'battery_L + battery_R (params/mass.ts)'),
+  travelX: assumed(0.9, 'm', 'fore-aft stroke each way of the pack rails'),
+  travelZ: assumed(0.45, 'm', 'lateral stroke each way of the cross-slide'),
+  rate: assumed(0.12, 'm/s', 'ball-screw slide speed'),
+  gain: assumed(1.0, '-', 'share of the ideal CoM correction commanded (1 = put the CoM over the polygon centre if stroke allows)'),
+  deadband: assumed(0.01, 'm', 'no move for smaller errors (saves the screw and the pack harness)'),
 } as const;
 
 export const LIFT = {
@@ -99,6 +118,7 @@ export const PORT = {
 export const G = vals(GEOM);
 export const D = vals(DRIVE);
 export const L = vals(LIFT);
+export const BAL = vals(BALLAST);
 export const P = vals(PORT);
 
 export const WHEELS = ['FL', 'FR', 'ML', 'MR', 'RL', 'RR'] as const;

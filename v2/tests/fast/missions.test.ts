@@ -20,7 +20,7 @@ test('M2 lines up and straddles the first module', async () => {
 });
 
 test('M3 picks up, M4 carries to the port approach, M5 berths inside the capture window', async () => {
-  const { sim, runs } = await runMissions(['M3', 'M4', 'M5'], 1500);
+  const { sim, runs } = await runMissions(['M3', 'M4', 'M5'], 5000);
   for (const r of runs) assert.equal(r.report.result, 'done', why(r));
   const cap = runs[2]!.events.find((e) => e.includes('"captured"'));
   assert.ok(cap, why(runs[2]!));

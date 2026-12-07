@@ -221,6 +221,7 @@ export class CadRover {
       for (const n of ['body', 'rockerL', 'rockerR', 'bogieL', 'bogieR', 'diff', 'tieL', 'tieR', 'carriage']) {
         const g = build(n); this.part.set(n, g); this.root.add(g);
       }
+      this.emphasiseSuspension();
       const tpl = { L: build('wheelL'), R: build('wheelR') };
       for (let i = 0; i < 6; i++) {
         const side = i % 2 === 0 ? 'L' : 'R';
@@ -234,6 +235,26 @@ export class CadRover {
     } catch (err) {
       console.warn('CAD rover not loaded, keeping the procedural model:', err);
       return false;
+    }
+  }
+
+  /**
+   * Makes the rocker-bogie read at a glance: the links' aluminium channel becomes hard-anodised orange (rocker) and
+   * burnt orange (bogie), and each pivot gets a large bearing housing with a bright race. Geometry is the CAD's own.
+   */
+  private emphasiseSuspension(): void {
+    const rockM = pbr(0xd4561e, 0.36, 0.55, 0.35, K_.paint)(false), bogM = pbr(0xa8401a, 0.4, 0.55, 0.35, K_.paint)(false);
+    const hubM = pbr(0x24262a, 0.4, 0.7, 0.3, K_.metal)(false), raceM = pbr(0xd0d4da, 0.25, 1.0, 0.2, K_.metal)(false);
+    const bb = new THREE.Box3(), c = new THREE.Vector3();
+    for (const n of ['rockerL', 'rockerR', 'bogieL', 'bogieR']) {
+      const g = this.part.get(n); if (!g) continue;
+      const m = n.startsWith('rocker') ? rockM : bogM;
+      g.traverse((o) => { if (o instanceof THREE.Mesh && o.material instanceof THREE.MeshStandardMaterial && o.material.metalness > 0.5) o.material = m; });
+      bb.setFromObject(g); bb.getCenter(c);
+      // bearing housing on the pivot (the part origin), on the outboard face of the link
+      const z = c.z, hub = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.36, 0.34, 32), hubM); hub.rotation.x = Math.PI / 2; hub.position.set(0, 0, z);
+      const race = new THREE.Mesh(new THREE.TorusGeometry(0.27, 0.04, 10, 40), raceM); race.position.set(0, 0, z + Math.sign(z) * 0.18);
+      hub.castShadow = true; g.add(hub, race);
     }
   }
 

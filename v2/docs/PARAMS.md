@@ -7,9 +7,9 @@ Every number the simulator uses, with its unit, confidence and source. Values ar
 | confidence | count |
 |---|---|
 | measured | 0 |
-| cited | 114 |
-| derived | 41 |
-| assumed | 324 |
+| cited | 111 |
+| derived | 42 |
+| assumed | 340 |
 
 ## Scale and profiles (`scale`)
 
@@ -181,9 +181,11 @@ Every number the simulator uses, with its unit, confidence and source. Values ar
 | `idlerViscous` | 4 N m s/rad | assumed | engineering estimate | idler bearing viscous drag (V1 DRIVE) |
 | `tractionMu` | 0.79 - | assumed | engineering estimate | regolith traction coefficient (tan 35 + cohesion share), V1 |
 | `tractionMargin` | 1.1 - | assumed | engineering estimate | torque cap = margin x mu x Fz x r on each driven wheel |
-| `speedEmpty` | 5 m/s (18 km/h) | cited | AEGIS-V1 src/sim/config.js | operator decision v1.5.0 (LRV class) |
-| `speedLoaded` | 2.5 m/s (9 km/h) | cited | AEGIS-V1 src/sim/config.js | operator decision v1.5.0 |
-| `accelLon` | 0.75 m/s^2 | cited | AEGIS-V1 src/sim/config.js |  |
+| `speedCap` | 1 m/s (3.6 km/h) | assumed | engineering estimate | operator hard cap 2026-12-06: no setpoint, mission or manual drive exceeds it |
+| `speedEmpty` | 1 m/s (3.6 km/h) | assumed | engineering estimate | operator cap 2026-12-06 (was 5.0 m/s, V1 LRV class) |
+| `speedLoaded` | 0.8 m/s (2.88 km/h) | assumed | engineering estimate | operator cap 2026-12-06 (was 2.5 m/s, V1) |
+| `accelCap` | 0.3 m/s^2 | assumed | engineering estimate | operator hard cap 2026-12-06 on the setpoint ramp (E-stop excepted) |
+| `accelLon` | 0.3 m/s^2 | assumed | engineering estimate | operator cap 2026-12-06 (was 0.75, V1) |
 | `accelLonLoaded` | 0.2 m/s^2 | cited | AEGIS-V1 src/sim/config.js | nose-over limit loaded |
 | `accelLat` | 0.8 m/s^2 | cited | AEGIS-V1 src/sim/config.js |  |
 | `accelLatLoaded` | 0.35 m/s^2 | cited | AEGIS-V1 src/sim/config.js |  |
@@ -196,6 +198,23 @@ Every number the simulator uses, with its unit, confidence and source. Values ar
 | `wheelInertia` | 15 kg m^2 | assumed | engineering estimate | wheel spin inertia |
 | `copperK` | 4.250e-5 W/(N m)^2 | assumed | engineering estimate | hub winding loss = k tau^2 (about 3 kW per hub at peak torque) |
 | `regenEff` | 0.6 - | assumed | engineering estimate | share of braking power returned to the pack |
+| `tcsSlip` | 0.4 - | assumed | engineering estimate | traction control: per-wheel slip ratio above which the hub torque limit is cut (Janosi thrust is near its peak by then; more slip only digs in) |
+| `tcsCut` | 4 1/s | assumed | engineering estimate | traction control: torque-limit cut rate per unit excess slip |
+| `tcsRecover` | 0.8 1/s | assumed | engineering estimate | traction control: torque-limit recovery rate once the wheel grips |
+| `tcsMinSpeed` | 0.25 m/s (0.9 km/h) | assumed | engineering estimate | traction control acts only above this ground speed (slip ratio meaningless at a crawl) |
+| `tcsFloor` | 0.25 - | assumed | engineering estimate | traction control: lowest torque-limit share (keeps the rover able to climb out) |
+| `slideVy` | 0.08 m/s (0.288 km/h) | assumed | engineering estimate | anti-slide: mean lateral wheel slide above which the governor slows the rover |
+
+## Auto counterbalance (`ballast`)
+
+| name | value | confidence | source | note |
+|---|---|---|---|---|
+| `mass` | 900 kg | derived | battery_L + battery_R (params/mass.ts) |  |
+| `travelX` | 0.9 m | assumed | engineering estimate | fore-aft stroke each way of the pack rails |
+| `travelZ` | 0.45 m | assumed | engineering estimate | lateral stroke each way of the cross-slide |
+| `rate` | 0.12 m/s (0.432 km/h) | assumed | engineering estimate | ball-screw slide speed |
+| `gain` | 1 - | assumed | engineering estimate | share of the ideal CoM correction commanded (1 = put the CoM over the polygon centre if stroke allows) |
+| `deadband` | 0.01 m | assumed | engineering estimate | no move for smaller errors (saves the screw and the pack harness) |
 
 ## Belly carry lift (`lift`)
 

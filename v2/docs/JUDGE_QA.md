@@ -18,7 +18,7 @@ The pin lead-in cone captures +-8.1 cm sideways and front-to-back and +-2.1 deg 
 Every load-path check has SF >= 2; the lowest is 2.23 (hoop tyre).
 
 **How fast does it go?**
-5 m/s empty, 2.5 m/s loaded; it can stop at 0.853 m/s^2 because only the four driven wheels brake.
+1 m/s empty, 0.8 m/s loaded; it can stop at 0.853 m/s^2 because only the four driven wheels brake.
 
 **How does the prototype relate?**
 1:8.16. Speeds follow Froude scaling with Earth gravity: prototype speed = 0.861 x full-scale speed.
@@ -30,4 +30,4 @@ The rover parks on the power dock; the dock bank carries it through the 354 h ni
 The hub is declutched and the rover drives on three driven wheels with a yaw-rate integral, at half speed (fault mc).
 
 **How many values are guesses?**
-324 of 479; all listed in ASSUMPTIONS.md.
+340 of 493; all listed in ASSUMPTIONS.md.

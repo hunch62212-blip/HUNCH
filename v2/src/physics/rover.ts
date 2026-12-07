@@ -48,6 +48,8 @@ export class RoverDyn {
   readonly wheelState = new Uint8Array(NW); readonly torqueScale = new Float64Array(NW).fill(1);
   /** motor and inverter heat per wheel (W), averaged over the last tick, for the thermal model */
   readonly heatW = new Float64Array(NW);
+  /** traction control: share of the hub torque limit each wheel may use (1 = full), cut while the wheel slips */
+  readonly tcs = new Float64Array(NW).fill(1);
   /** body axes in world (x forward, y up, z right) and the speed along x, refreshed each tick */
   readonly ax = new Float64Array(9); speed = 0;
   private kNom = 1e5;
@@ -188,8 +190,10 @@ export class RoverDyn {
 
   /** Hub drives, brakes and idlers over SUBSTEPS substeps; fills Fx, Fy (tick averages), omega, torque, elecW. */
   private drive(cmd: DriveCmd, dt: number): void {
-    const acc = (cmd.estop ? D.brakeCap : Math.max(0.01, cmd.accel)) * dt;
-    const tL = cmd.estop || cmd.brake ? 0 : cmd.vL, tR = cmd.estop || cmd.brake ? 0 : cmd.vR;
+    // hard caps: the setpoint ramp never exceeds accelCap (E-stop excepted) and no wheel setpoint exceeds speedCap
+    const acc = (cmd.estop ? D.brakeCap : Math.max(0.01, Math.min(D.accelCap, cmd.accel))) * dt;
+    const vc = D.speedCap;
+    const tL = cmd.estop || cmd.brake ? 0 : Math.max(-vc, Math.min(vc, cmd.vL)), tR = cmd.estop || cmd.brake ? 0 : Math.max(-vc, Math.min(vc, cmd.vR));
     this.vCmdL += Math.max(-acc, Math.min(acc, tL - this.vCmdL));
     this.vCmdR += Math.max(-acc, Math.min(acc, tR - this.vCmdR));
     if (cmd.brake) { this.vCmdL = 0; this.vCmdR = 0; }
@@ -233,7 +237,16 @@ export class RoverDyn {
             const motoring = tau * om >= 0;
             const env = motoring ? D.peakTorque * Math.min(1, Math.max(0, (W0 - Math.abs(om)) / (0.5 * W0))) : D.peakTorque;
             const trac = this.W[i]! > 1 ? D.tractionMargin * D.tractionMu * this.W[i]! * R : 60;
-            const lim = Math.min(env, trac) * this.torqueScale[i]!;
+            // traction control: cut this wheel's torque limit while it slips (drive spin or brake skid), restore it
+            // once it grips again. Only once the rover is really moving and the rim slides fast over the ground: at a
+            // crawl the slip ratio is ill-defined (tiny denominator) and cutting torque there stalls the start.
+            const moving = Math.abs(this.vx[i]!) > D.tcsMinSpeed && Math.abs(om * R - this.vx[i]!) > 0.1;
+            const ex = Math.abs(sw.slip) - D.tcsSlip;
+            let tc = this.tcs[i]!;
+            if (moving && ex > 0 && this.W[i]! > 1) tc -= h * D.tcsCut * ex; else tc += h * D.tcsRecover;
+            tc = tc < D.tcsFloor ? D.tcsFloor : tc > 1 ? 1 : tc;
+            this.tcs[i] = tc;
+            const lim = Math.min(env, trac) * this.torqueScale[i]! * tc;
             if (tau > lim || tau < -lim) { tau = tau > 0 ? lim : -lim; wn = om + (h * (tau - HR)) / Iw; } else this.integ[i] = this.integ[i]! + e * h;
             om = wn;
             const pm = tau * om;
@@ -280,6 +293,6 @@ export class RoverDyn {
   }
 
   private outputs(): (Float64Array | Uint8Array)[] {
-    return [this.torque, this.brakeTq, this.slip, this.sink, this.onRock, this.vx, this.vy, this.heatW, this.ax, this.wc, this.cp, this.n];
+    return [this.tcs, this.torque, this.brakeTq, this.slip, this.sink, this.onRock, this.vx, this.vy, this.heatW, this.ax, this.wc, this.cp, this.n];
   }
 }

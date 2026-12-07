@@ -7,7 +7,7 @@ import { MI } from '../../src/params/mission.ts';
 import { runMissions, why } from '../lib/missions.ts';
 
 test('M6 full logistics cycle: every module berthed, then parked on the dock', async () => {
-  const { sim, runs: [r] } = await runMissions(['M6'], 9000);
+  const { sim, runs: [r] } = await runMissions(['M6'], 30000);
   assert.equal(r!.report.result, 'done', why(r!));
   assert.equal(sim.world().berthed, CARGO_MANIFEST.length);
   assert.equal(sim.world().docked, true);
@@ -22,7 +22,7 @@ test('M7 dead reckoning over a 2 km loop stays inside the 5 % limit', async () =
 });
 
 test('M8 box cargo: pick CC-20B and berth it', async () => {
-  const { runs: [r] } = await runMissions(['M8'], 3000);
+  const { runs: [r] } = await runMissions(['M8'], 6000);
   assert.equal(r!.report.result, 'done', why(r!));
   assert.ok(r!.events.some((e) => e.includes('"captured"')));
 });
@@ -34,7 +34,7 @@ test('M9 scout lead: hazards reach the rover map and the planner replans', async
 });
 
 test('M11 container haul: deadlift CC-20B, set it down at the drop-off, return to the start', async () => {
-  const { sim, runs: [r] } = await runMissions(['M11'], 3000);
+  const { sim, runs: [r] } = await runMissions(['M11'], 8000);
   assert.equal(r!.report.result, 'done', why(r!));
   const c = sim.phys.cargo.find((q) => q.id === 'CC-20B')!;
   assert.equal(c.phase, 'ground');

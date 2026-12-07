@@ -403,6 +403,10 @@ class Link {
   }
 }
 
+/** Rocker and bogie accent: hard-anodised aluminium box beams (orange rocker, darker bogie) so the suspension reads. */
+export const ROCKER_MAT = std(0xd4561e, 0.34, 0.6);
+export const BOGIE_MAT = std(0xa8401a, 0.38, 0.6);
+
 const SCREW_LEAD = 0.11; // m per revolution at full scale (about 8 turns over the stroke) [ASSUMED]
 const SCREW_MAT = std(0x9aa0a8, 0.3, 0.95);
 {
@@ -427,10 +431,13 @@ export class RoverModel {
   readonly headlight: THREE.SpotLight;
   private readonly lamps: THREE.Mesh[] = [];
   private diffBar: THREE.Group | null = null;
+  /** belly pickup clamps (both detail levels) */
+  readonly clamps = new PickupClamps();
+  private lastT = 0;
 
   constructor() {
     const r = this.proc;
-    this.root.add(this.proc, this.cad.root);
+    this.root.add(this.proc, this.cad.root, this.clamps.root);
     this.cad.root.visible = false;
     if (typeof document !== 'undefined') void this.cad.load().then(() => this.setDetail(this.wantCad));
     const L = G.bodyLength, Wd = G.bodyWidth, yD = G.deckUnderY, tD = G.deckThick, zF = G.sideFrameZ;
@@ -480,8 +487,9 @@ export class RoverModel {
     }
     // ---- rocker and bogie links (posed every frame)
     for (let s = 0; s < 2; s++) {
-      this.links.push(new Link(r, VMAT.plaBlue, 0.34, 0.2, 0.22), new Link(r, VMAT.plaBlue, 0.3, 0.2, 0.2),
-        new Link(r, VMAT.plaOrange, 0.28, 0.18, 0.18), new Link(r, VMAT.plaOrange, 0.28, 0.18, 0.18));
+      // rocker-bogie emphasised: deep anodised box beams, large bearing bosses
+      this.links.push(new Link(r, ROCKER_MAT, 0.5, 0.3, 0.34), new Link(r, ROCKER_MAT, 0.44, 0.28, 0.3),
+        new Link(r, BOGIE_MAT, 0.4, 0.26, 0.28), new Link(r, BOGIE_MAT, 0.4, 0.26, 0.28));
       for (let k = 0; k < 3; k++) { const c = mesh(CYLX, VMAT.cable); c.scale.y = c.scale.z = 0.04; this.cables.push(c); r.add(c); }
     }
     // ---- wheels: 4 in VEX traction wheel look (grey hub, spokes, treaded tyre); axle stub to the link plane
@@ -655,7 +663,9 @@ export class RoverModel {
     for (const sc of this.screws) sc.rotation.y = (s / SCREW_LEAD) * Math.PI * 2;
     this.headlight.intensity = night ? 900 : 0;
     for (const l of this.lamps) l.visible = night;
-    if (this.cad.root.visible) this.cad.update(f, night, performance.now() / 1000);
+    const now = performance.now() / 1000, dt = Math.min(0.1, Math.max(0, now - this.lastT)); this.lastT = now;
+    this.clamps.update(f, dt);
+    if (this.cad.root.visible) this.cad.update(f, night, now);
     r.updateMatrixWorld();
   }
 }
@@ -714,6 +724,99 @@ export class CargoModels {
   private readonly types: string[] = [];
 }
 
+/**
+ * Cargo cradle (after the 40-ft logistics module reference): two box-section skid beams on the ground, a cross truss,
+ * curved saddles (cylinder) or flat bearers (box) and four splayed end legs with foot pads. Everything stays inside
+ * the rover's wheel lane (|z| < tunnelHalf) so the rover can straddle it; the legs splay fore and aft, not sideways.
+ */
+function cradle(g: THREE.Group, len: number, R: number, ground: number, saddle: boolean, boxBottom = 0): void {
+  const zs = Math.min(1.05, G.tunnelHalf - 0.35), top = ground + LV.skidH + 0.02, half = len / 2;
+  for (const z of [-zs, zs]) {
+    g.add(box(MAT.frame, len, 0.14, 0.22, 0, ground + 0.07, z));                 // skid beam
+    g.add(box(SITE.rail, len * 0.98, 0.02, 0.23, 0, ground + 0.145, z));         // wear strip
+  }
+  const nB = Math.max(3, Math.round(len / 2.4));
+  for (let i = 0; i < nB; i++) {
+    const x = -half + 0.3 + (i * (len - 0.6)) / (nB - 1);
+    g.add(box(MAT.frame, 0.16, 0.1, 2 * zs, x, ground + 0.07, 0));               // cross member
+    if (i < nB - 1) {                                                           // X-bracing between members
+      const xn = -half + 0.3 + ((i + 1) * (len - 0.6)) / (nB - 1);
+      for (const sz of [-1, 1]) { const d = box(MAT.frame, 1, 0.05, 0.05); beam(d, x, ground + 0.08, -sz * zs, xn, ground + 0.08, sz * zs); g.add(d); }
+    }
+    if (saddle) {
+      // curved saddle block hugging the hull bottom between +-55 deg, on two posts from the skids
+      const sg = new THREE.CylinderGeometry(R + 0.06, R + 0.06, 0.22, 24, 1, true, Math.PI - 0.96, 1.92); sg.rotateZ(Math.PI / 2);
+      const sd = new THREE.Mesh(sg, MAT.dark); sd.position.x = x; sd.castShadow = true; g.add(sd);
+      for (const sz of [-1, 1]) g.add(box(MAT.frame, 0.18, -R * 0.55 - ground, 0.16, x, (ground - R * 0.55) / 2, sz * Math.min(zs, R * 0.8)));
+    } else {
+      g.add(box(MAT.frame, 0.2, Math.max(0.02, boxBottom - top), 2 * zs, x, (boxBottom + top) / 2, 0)); // flat bearer
+    }
+  }
+  // four end legs: hinge high on the cradle end, splayed out along x to a round foot pad on the ground
+  const hy = saddle ? -R * 0.35 : boxBottom + 0.3;
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+    const ax = sx * (half - 0.2), az = sz * (zs - 0.05), fx = sx * (half + 0.9), fz = sz * (zs + 0.1);
+    const up = box(MAT.frame, 1, 0.16, 0.16); beam(up, ax, hy, az, fx, ground + 0.12, fz); g.add(up);
+    const st = box(MAT.frame, 1, 0.08, 0.08); beam(st, ax - sx * 0.9, ground + 0.15, az, sx * (half + 0.45), (hy + ground) / 2, (az + fz) / 2); g.add(st);
+    const foot = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.5, 0.08, 20), MAT.dark); foot.position.set(fx, ground + 0.04, fz); foot.castShadow = true; g.add(foot);
+    g.add(cylZ(MAT.dark, 0.11, 0.22, ax, hy, az));                               // leg hinge
+  }
+}
+
+/**
+ * Belly pickup mechanism, shared by the CAD and procedural rovers: under the lift carriage, four saddle clamps
+ * (fore and aft, both sides) on hinges swing down from stowed (tucked under the plate) to the load: on a cylinder they
+ * close on the hull shoulders at 50 deg, on a box or sled they bear on the top side rails. The two spine pins still
+ * take the load (physics); the clamps stop the module swinging and walking on rough ground. Animation only.
+ */
+export class PickupClamps {
+  readonly root = new THREE.Group();
+  private readonly arms: { pivot: THREE.Group; rod: THREE.Mesh; shoe: THREE.Mesh; side: number }[] = [];
+  private eng = 0; private ang = 0; private len = 0; private shoeA = 0;
+  private types: string[] = [];
+  private static readonly HZ = 0.62; private static readonly HY = -0.16;
+  constructor() {
+    const mat = std(0xd4561e, 0.36, 0.55), dark = MAT.dark;
+    for (const x of [-1.55, 1.55]) for (const side of [-1, 1]) {
+      const bracket = box(dark, 0.36, 0.16, 0.24, x, -0.08, side * PickupClamps.HZ); this.root.add(bracket);
+      const pivot = new THREE.Group(); pivot.position.set(x, PickupClamps.HY, side * PickupClamps.HZ);
+      pivot.add(cylX(dark, 0.09, 0.4));
+      const tube = box(mat, 0.2, 0.2, 0.5, 0, 0, side * 0.25); pivot.add(tube);          // cylinder barrel
+      const rod = box(VMAT.steel, 0.1, 0.1, 1, 0, 0, side * 0.5); pivot.add(rod);        // extending rod (scaled)
+      const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.08, 0.34), dark); shoe.castShadow = true; pivot.add(shoe);
+      this.arms.push({ pivot, rod, shoe, side });
+      this.root.add(pivot);
+    }
+  }
+  setTypes(t: readonly string[]): void { this.types = [...t]; }
+  /** f: frame; lift travel and carried cargo pick the pose; dt smooths the motion. */
+  update(f: Float64Array, dt: number): void {
+    this.root.position.y = G.deckUnderY - f[F.lift]!;
+    let carried = -1;
+    for (let k = 0; k < Math.min(this.types.length, f[F.nCargo]!); k++) if ((f[F.cargo + k * CARGO_STRIDE + 4]! | 0) === 1) carried = k;
+    const T = carried >= 0 ? CARGO_TYPES[this.types[carried]!] : undefined;
+    // contact point (y below the plate, z out from the centre) on the carried load
+    let tz = PickupClamps.HZ + 0.45, ty = PickupClamps.HY - 0.02, sa = 0;
+    if (T && T.handling === 'belly') {
+      const axis = -(T.radius + LV.padH);
+      if (T.shape === 'cylinder') { const a = 50 * Math.PI / 180; tz = Math.sin(a) * (T.radius + 0.06); ty = axis + Math.cos(a) * (T.radius + 0.06); sa = a; }
+      else { tz = T.width / 2 + 0.06; ty = axis + T.height / 2 - 0.15; sa = Math.PI / 2; }
+    }
+    const k = 1 - Math.exp(-dt * 2.5);
+    this.eng += ((T ? 1 : 0) - this.eng) * k;
+    const dz = tz - PickupClamps.HZ, dy = ty - PickupClamps.HY;
+    const ang = Math.atan2(-dy, dz), len = Math.hypot(dz, dy);
+    this.ang += (ang - this.ang) * k; this.len += (len - this.len) * k; this.shoeA += (sa - this.shoeA) * k;
+    for (const a of this.arms) {
+      a.pivot.rotation.x = a.side * this.ang;
+      const l = Math.max(0.4, this.len);
+      a.rod.scale.z = l; a.rod.position.z = a.side * l / 2;
+      a.shoe.position.set(0, 0, a.side * (l + 0.03));
+      a.shoe.rotation.x = a.side * (this.shoeA - this.ang);
+    }
+  }
+}
+
 /** Spine pad on the module top: the physics pad height, long enough for both pin sockets at the sim's pin pitch. */
 function spinePad(g: THREE.Group, top: number): void {
   g.add(box(MAT.orange, LV.pinPitch + 0.9, LV.padH, 0.6, 0, top + LV.padH / 2, 0));
@@ -765,8 +868,7 @@ function cargoMesh(type: string): THREE.Object3D {
       const d = decalCyl(R + 0.012, 2.4, 2.4, 0, 0.03); d.position.x = 1.2; if (z < 0) d.rotation.y = Math.PI; g.add(d);
       const hz = decalCyl(R + 0.012, 1.1, 0.35, 1, -0.37); hz.position.x = L / 2 - 1.5; if (z < 0) { hz.rotation.y = Math.PI; } g.add(hz);
     }
-    // skids
-    for (const z of [-0.9, 0.9]) g.add(box(MAT.frame, L - 2, 0.12, 0.18, 0, -R - 0.04, z));
+    cradle(g, L - 1.2, R, -(LV.skidH + R), true);
   } else if (T.shape === 'box' || T.shape === 'podrack') {
     const L = T.length, H = T.height, Wd = T.width;
     if (T.shape === 'box') {
@@ -785,8 +887,8 @@ function cargoMesh(type: string): THREE.Object3D {
     }
     // ring-adapter sled
     for (const x of [-L / 2 - 0.6, L / 2 + 0.6]) { const ring = cylX(MAT.frame, T.radius, 0.3, 32, true); ring.position.x = x; g.add(ring); }
-    // sled rails on the ground at the module's parked height (skid bottom = -(skidH + radius))
-    for (const z of [-1.0, 1.0]) g.add(box(MAT.frame, CARGO_PARAMS.sledLength.value, 0.15, 0.2, 0, -(LV.skidH + T.radius) + 0.075, z));
+    // sled: the same cradle frame as the 40-ft module (skid beams, cross truss, end legs), flat bearers for the box
+    cradle(g, CARGO_PARAMS.sledLength.value, T.radius, -(LV.skidH + T.radius), false, -H / 2);
     // spine: a beam from the container roof up to the pad the pins land in
     g.add(box(MAT.frame, LV.pinPitch + 0.6, T.radius - H / 2, 0.35, 0, (T.radius + H / 2) / 2, 0));
     spinePad(g, T.radius);

@@ -103,11 +103,21 @@ export class Hud {
     // ---- right: gauges, wheels, map
     const g = (label: string, id: string): HTMLElement => el('div', { class: 'g' }, el('span', { class: 'dim', text: label }), el('div', { class: 'bar' }, ($[`${id}Bar`] = el('i'))), span(id, 'mono'));
     const wheels = el('div', { class: 'wheels' });
+    const tcsRow = el('div', { class: 'wheels' });
+    for (let i = 0; i < 6; i++) tcsRow.append(($[`t${i}`] = el('div', { class: 'mono' })));
+    // accelerator / brake bar: fills up (green) with drive effort, down (red) with braking; zero at the middle
+    const pedal = el('div', { id: 'pedal', class: 'panel', title: 'Drive effort (up) and braking (down): hub torque share, regen and friction brake' },
+      el('div', { class: 'dim', text: 'DRIVE' }),
+      el('div', { class: 'vbar' }, ($.pedUp = el('i', { class: 'up' })), ($.pedDn = el('i', { class: 'dn' })), el('b')),
+      el('div', { class: 'dim', text: 'BRAKE' }), span('ped', 'mono'), span('pedAcc', 'mono dim'));
+    $.pedal = pedal;
     for (let i = 0; i < 6; i++) wheels.append(($[`w${i}`] = el('div', { class: 'mono' })));
     const right = el('div', { id: 'right', class: 'panel' },
       el('div', { class: 'h', text: 'Vehicle' }),
       g('Pack SoC', 'soc'), g('Pack power', 'pw'), g('Speed', 'spd'), g('Tip margin', 'tip'), g('Lift', 'lift'), g('Dock bank', 'bank'),
       el('div', { class: 'h', text: 'Wheel slip (FL FR ML MR RL RR)' }), wheels,
+      el('div', { class: 'h', text: 'Traction control (torque share)' }), tcsRow,
+      el('div', { class: 'h', text: 'Drive and stability' }), span('dyn', 'mono dyn'),
       el('div', { class: 'h', text: 'Status' }), span('status', 'mono'),
       el('div', { class: 'h', text: 'Site map' }), span('mapslot'),
     );
@@ -121,7 +131,7 @@ export class Hud {
     }
     $.ovl = ovl;
     this.toasts = el('div', { id: 'toasts' });
-    root.append(top, left, right, ovl, this.toasts);
+    root.append(top, left, right, $.pedal!, ovl, this.toasts);
     // the side panels sit below the top bar whatever its height (it wraps on narrow windows)
     new ResizeObserver(() => root.style.setProperty('--top-h', `${top.offsetHeight}px`)).observe(top);
     this.renderLink();
@@ -192,7 +202,30 @@ export class Hud {
     const P = u.power;
     this.gauge('soc', P.soc, `${fmt(P.soc * 100, 1)} %`, P.soc < 0.2 ? 'var(--bad)' : P.soc < 0.35 ? 'var(--warn)' : 'var(--ok)');
     this.gauge('pw', Math.min(1, Math.abs(P.packW) / 60000), `${fmt(P.packW / 1000, 1)} kW`);
-    this.gauge('spd', u.speed / 5, `${fmt(u.speed, 2)} m/s`);
+    const d = u.drive;
+    this.gauge('spd', Math.abs(u.speed) / d.cap, `${fmt(u.speed, 2)} m/s`, Math.abs(u.speed) > d.cap * 1.02 ? 'var(--bad)' : undefined);
+    const e = d.effort;
+    $.pedUp!.style.height = `${Math.max(0, e) * 50}%`; $.pedDn!.style.height = `${Math.max(0, -e) * 50}%`;
+    $.ped!.textContent = e >= 0 ? `+${fmt(e * 100, 0)}%` : `−${fmt(-e * 100, 0)}%`;
+    $.ped!.style.color = e < -0.02 ? 'var(--bad)' : e > 0.02 ? 'var(--ok)' : '';
+    $.pedAcc!.textContent = `${fmt(d.accel, 2)} m/s²`;
+    for (let i = 0; i < 6; i++) {
+      const t = $[`t${i}`]!, idler = i === 2 || i === 3, c = d.tcs[i] ?? 1;
+      t.textContent = idler ? 'idle' : `${fmt(c * 100, 0)}%`;
+      t.style.background = idler ? 'rgba(255,255,255,0.03)' : c < 0.6 ? 'rgba(248,113,113,0.35)' : c < 0.95 ? 'rgba(251,191,36,0.3)' : 'rgba(255,255,255,0.05)';
+    }
+    const kN = (i: number): string => fmt((u.loads[i] ?? 0) / 1000, 1);
+    $.dyn!.innerHTML = [
+      `set ${fmt(d.cmdV, 2)} / cap ${fmt(d.cap, 1)} m/s, accel cap ${fmt(d.accelCap, 2)}`,
+      `accel ${fmt(d.accel, 2)} m/s², yaw ${fmt(d.yawRate * 180 / Math.PI, 1)}°/s`,
+      `pitch ${fmt(d.pitch, 1)}°, roll ${fmt(d.roll, 1)}°, tip ${fmt(u.tip * 180 / Math.PI, 1)}°`,
+      `counterweight ${d.ballastAuto ? '<span class="ok">auto</span>' : 'off'} x ${fmt(d.ballastX, 2)} z ${fmt(d.ballastZ, 2)} m`,
+      `  → target x ${fmt(d.ballastTx, 2)} z ${fmt(d.ballastTz, 2)} m`,
+      `grip ${d.grip < 0.95 ? `<span class="warn">${fmt(d.grip * 100, 0)}%</span>` : '100%'}, side slide ${fmt(d.slide * 100, 1)} cm/s`,
+      `brake ${d.holding ? '<span class="warn">held</span>' : 'off'}, mass ${fmt(d.mass / 1000, 2)} t`,
+      `hub torque kN·m ${[0, 1, 4, 5].map((i) => fmt((d.torque[i] ?? 0) / 1000, 1)).join(' ')}`,
+      `loads kN ${[0, 1, 2, 3, 4, 5].map(kN).join(' ')}`,
+    ].join('<br>');
     this.gauge('tip', Math.max(0, Math.min(1, u.tip / 0.6)), fmt(u.tip, 2), u.tip < 0.15 ? 'var(--bad)' : u.tip < 0.3 ? 'var(--warn)' : 'var(--ok)');
     this.gauge('lift', u.lift, `${fmt(u.lift * 100, 0)} %`);
     this.gauge('bank', u.dock.bankKwh / Math.max(1, u.dock.bankCapKwh), `${fmt(u.dock.bankKwh, 0)} kWh`);

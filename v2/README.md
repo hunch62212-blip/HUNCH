@@ -36,10 +36,10 @@ Open http://127.0.0.1:5174. Quality starts at the tier that fits the machine and
 | Cargo module | 12.192 x 3.0 m, 14940 kg | cited |
 | Pack | 150 kWh, 400 V, 4 strings | cited |
 | Hub torque peak / brake | 8400 / 13500 N m | cited |
-| Speed empty / loaded | 5 / 2.5 m/s | cited (V1 operator decision) |
+| Speed empty / loaded | 1 / 0.8 m/s | cited (V1 operator decision) |
 | Lift stroke / carried axis height | 0.88 m / 2.282 m | derived |
 | Prototype scale | 1:8.16 | cited |
-| Assumed values | 324 of 479 | see docs/ASSUMPTIONS.md |
+| Assumed values | 340 of 493 | see docs/ASSUMPTIONS.md |
 <!-- /GEN:key-numbers -->
 
 ## Documents

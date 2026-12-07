@@ -62,8 +62,8 @@ test('settles on flat ground: weight carried, bogie loads balanced, sinkage plau
 test('drives straight to the commanded speed and E-stop stops at the brake cap', async () => {
   const w = await flat();
   run(w, cmd(0), 1);
-  run(w, cmd(2.0, 0.5), 10);
-  assert.ok(Math.abs(w.pose.speed - 2.0) < 0.12, `speed ${w.pose.speed}`);
+  run(w, cmd(2.0, 0.5), 10); // asks for 2 m/s at 0.5 m/s^2: the drive holds both caps
+  assert.ok(Math.abs(w.pose.speed - D.speedCap) < 0.08, `speed ${w.pose.speed} capped at ${D.speedCap}`);
   assert.ok(Math.abs(w.pose.yaw) < 0.02, `yaw drift ${w.pose.yaw}`);
   assert.ok(w.rover.elecW > 0, 'drive draws power');
   const x0 = w.pose.x, v0 = w.pose.speed;
@@ -71,7 +71,7 @@ test('drives straight to the commanded speed and E-stop stops at the brake cap',
   while (w.pose.speed > 0.02 && t < 10) { w.step(cmd(2.0, 0.5, { estop: true })); t += 1 / 120; }
   const decel = v0 / t, dist = w.pose.x - x0;
   assert.ok(decel > 0.6 && decel < 1.1, `decel ${decel}`);
-  assert.ok(dist < (v0 * v0) / (2 * 0.6), `stopping distance ${dist}`);
+  assert.ok(dist < (v0 * v0) / (2 * 0.6) + 0.1, `stopping distance ${dist}`); // + brake application lag
   run(w, cmd(2.0, 0.5, { estop: true }), 2);
   assert.ok(Math.abs(w.pose.speed) < 0.02 && w.rover.holding, 'brakes hold after the E-stop');
 });
@@ -79,7 +79,7 @@ test('drives straight to the commanded speed and E-stop stops at the brake cap',
 test('skid-steer turns left for a faster right side', async () => {
   const w = await flat();
   run(w, cmd(0), 0.5);
-  run(w, { vL: 0.6, vR: 1.4, accel: 0.5, brake: false, estop: false }, 8);
+  run(w, { vL: 0.3, vR: 0.7, accel: 0.3, brake: false, estop: false }, 16); // inside the 1 m/s speed cap
   assert.ok(w.pose.yawRate > 0.05, `yaw rate ${w.pose.yawRate}`);
   assert.ok(w.pose.yaw > 0.3, `yaw ${w.pose.yaw}`);
 });
@@ -90,7 +90,7 @@ test('climbs a 0.35 m rock with one front wheel', async () => {
   const w = await flat({}, g);
   run(w, cmd(0), 0.5);
   let maxRoll = 0;
-  for (let i = 0; i < 120 * 16; i++) { w.step(cmd(1.0, 0.4)); maxRoll = Math.max(maxRoll, Math.abs(w.pose.roll)); }
+  for (let i = 0; i < 120 * 24; i++) { w.step(cmd(1.0, 0.3)); maxRoll = Math.max(maxRoll, Math.abs(w.pose.roll)); }
   assert.ok(w.pose.x > 12, `progress ${w.pose.x}`);
   assert.ok(maxRoll > 0.01, 'the body felt the rock');
   assert.ok(w.pose.tip > 0.3, 'stable after the rock');

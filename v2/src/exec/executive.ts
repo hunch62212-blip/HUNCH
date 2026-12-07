@@ -401,6 +401,22 @@ export class Executive {
     return '';
   }
 
+  /**
+   * Anti-slip / anti-slide speed factor (0.3..1): slow down while the traction control is cutting torque on the
+   * driven wheels or the loaded wheels slide sideways (side slopes, loose soil), so the rover never skates.
+   */
+  grip(): number {
+    const rv = this.phys.rover, p = this.phys.pose, A = rv.ax;
+    let tc = 0;
+    for (const i of [0, 1, 4, 5]) tc += rv.tcs[i]!;
+    // side slide = the body's own lateral velocity (skid-steer turning slides the wheels sideways by design; the body
+    // drifting sideways is what a slope or loose soil does)
+    const tcs = tc / 4, slide = Math.abs(p.vx * A[6]! + p.vy * A[7]! + p.vz * A[8]!);
+    let g = 0.4 + 0.6 * tcs;
+    if (slide > D.slideVy) g = Math.min(g, D.slideVy / slide);
+    return Math.max(0.3, Math.min(1, g));
+  }
+
   /** Drive along the planned path; returns remaining distance. */
   followPath(): number {
     const r = this.run, se = this.sys.sensors, p = this.phys.pose, fx = this.sys.health.fx, loaded = this.phys.lift.carried >= 0;
@@ -411,7 +427,7 @@ export class Executive {
     const kappa = clamp(f.kappa, -kMax, kMax);
     const v = governSpeed({
       task: r.legV, fxLimit: fx.speedLimit, fxFactor: fx.speedFactor, loaded, kappa: f.kappa, tip: this.tipF, remain: f.remain,
-      decel: (loaded ? D.accelLonLoaded : D.accelLon) * 0.5, rough: this.hazards.rough,
+      decel: (loaded ? D.accelLonLoaded : D.accelLon) * 0.5, rough: this.hazards.rough, grip: this.grip(),
     });
     this.v = Math.max(v, f.remain > MI.goalTol ? 0.3 : 0);
     this.w = this.v * kappa;
@@ -504,8 +520,11 @@ type S = StateDef<Executive>;
 // rough ground slows the rover, so the time limit assumes no more than twice roughSpeed on average
 // leg limit: V1's distance / speed x factor + margin, plus the time to swing onto the goal bearing on a tight arc
 // (a leg that starts facing away, e.g. after backing out of a port, begins with a slow U-turn)
-const legTime = (c: Executive): number =>
-  MI.legTimeFactor * c.run.legDist / Math.max(0.1, Math.min(c.run.legV, 2 * MI.roughSpeed)) + MI.legTimeAdd + c.run.legTurn;
+/** Leg time limit; the speed follows any fault derate live (a hub lost mid-leg halves the speed, so the limit grows). */
+const legTime = (c: Executive): number => {
+  const fx = c.sys.health.fx, v = Math.min(c.run.legV, 2 * MI.roughSpeed, fx.speedLimit, D.speedCap * fx.speedFactor);
+  return MI.legTimeFactor * c.run.legDist / Math.max(0.1, v) + MI.legTimeAdd + c.run.legTurn;
+};
 
 /** Mission states: one table, docs/MODES.md lists it. */
 export function missionStates(): S[] {
