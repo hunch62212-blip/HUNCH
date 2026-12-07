@@ -32,6 +32,7 @@ export class Input {
       case 'KeyR': void c.send({ kind: 'reset' }); return;
       case 'KeyH': void c.send({ kind: 'hold' }); return;
       case 'KeyP': c.bridge.pause(!(c.ui?.paused ?? false)); return;
+      case 'KeyF': void c.send({ kind: 'mission', id: 'CY' }); return;
       case 'KeyJ': c.toggleJudge(); return;
       case 'KeyO': this.hud.toggleOverlays(); return;
       case 'KeyC': this.hud.cycleCam(); return;

@@ -66,6 +66,8 @@ export const DRIVE = {
   tcsMinSpeed: assumed(0.25, 'm/s', 'traction control acts only above this ground speed (slip ratio meaningless at a crawl)'),
   tcsFloor: assumed(0.25, '-', 'traction control: lowest torque-limit share (keeps the rover able to climb out)'),
   slideVy: assumed(0.08, 'm/s', 'anti-slide: mean lateral wheel slide above which the governor slows the rover'),
+  slipTarget: assumed(0.3, '-', 'slip limiter: a driven rim may turn at most this fraction faster than the ground (middle idler wheel speed); Janosi thrust is about 80 % mobilised there and slip sinkage stays small; swept 0.12-0.4 on 15-20 deg climbs'),
+  slipV0: assumed(0.06, 'm/s', 'slip limiter: rim-speed allowance over the ground speed at a standstill (lets the rover break away from rest)'),
 } as const;
 
 /** Auto counterbalance: the two battery packs (900 kg) ride on a cross-slide (fore-aft ball screws on a lateral rail)

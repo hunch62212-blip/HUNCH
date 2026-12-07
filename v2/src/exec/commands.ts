@@ -4,7 +4,7 @@
 import { MI } from '../params/mission.ts';
 import type { World } from './world.ts';
 
-export const MISSION_IDS = ['M1', 'M2', 'M3', 'M4', 'M5', 'M6', 'M7', 'M8', 'M9', 'M10', 'M11', 'NP', 'RTD'] as const;
+export const MISSION_IDS = ['M1', 'M2', 'M3', 'M4', 'M5', 'M6', 'M7', 'M8', 'M9', 'M10', 'M11', 'NP', 'RTD', 'CY'] as const;
 export type MissionId = (typeof MISSION_IDS)[number];
 
 export type Command =
@@ -89,6 +89,7 @@ export const MISSIONS: readonly MissionDef[] = [
   { id: 'M11', title: 'Container haul', text: 'Deadlift the 20 ft container (CC-20B) off the ground, haul it to the drop-off next to the solar power dock, lower it onto its skids, back out and drive back to the start.', pre: [...START, 'reserve', 'empty', 'liftOk'] },
   { id: 'NP', title: 'Night park', text: 'Park on the power dock and sleep through the night; if the dock cannot be reached before sunset, stop and survive the night in place.', pre: [...START] },
   { id: 'RTD', title: 'Return to dock', text: 'Drive to the power dock and couple for charging.', pre: [...START, 'notDocked'] },
+  { id: 'CY', title: 'Full round (one cycle)', text: 'One complete delivery round: pick up the next module on the pad row, carry it to a free habitat port, berth and hand it over, then drive back and park on the power dock to charge.', pre: [...START, 'reserve', 'empty', 'cargoLeft', 'portFree', 'liftOk'] },
 ];
 
 export const missionDef = (id: string): MissionDef | undefined => MISSIONS.find((m) => m.id === id);

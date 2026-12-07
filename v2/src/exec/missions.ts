@@ -68,6 +68,11 @@ export function program(id: MissionId, c: ProgramContext): Task[] {
       { k: 'place' }, { k: 'clear' }, { k: 'goto', goal: { at: 'start' }, speed: MI.returnSpeed }];
     case 'NP': return c.docked ? [{ k: 'sleep' }] : c.stranded ? [{ k: 'strand' }] : [...toDock(), { k: 'sleep' }];
     case 'RTD': return toDock();
+    case 'CY': {
+      // one full round: the first module still on the pad row (manifest order), its port, home to the dock
+      const cid = CARGO_MANIFEST.map((m) => m.id).find((id) => c.ground.includes(id));
+      return cid ? [...pickup(cid), ...deliver(), ...toDock()] : toDock();
+    }
   }
 }
 

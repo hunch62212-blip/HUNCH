@@ -148,18 +148,38 @@ export interface PlanInput {
   boxes: readonly Box[];
   /** slope of the ground at a point (rad), in the estimate frame; null = flat */
   slope: ((x: number, z: number) => number) | null;
+  /** optional straight lead-in: arrive at the goal driving along (ux, uz) after a straight run of `len` m (a berthing axis) */
+  lead?: { ux: number; uz: number; len: number } | null;
 }
 
 export interface PlanResult { ok: boolean; path: number[]; reason: string; cost: number }
 
 const SQ2 = Math.SQRT2;
 
-/** 8-connected A* on a cost grid around the start and goal, then string-pulled to a sparse waypoint list. */
+/**
+ * 8-connected A* on a cost grid around the start and goal, then string-pulled to a sparse waypoint list. With a lead-in
+ * the search goes to the start of the straight run, approached from outside a lane over the run, so the rover turns onto
+ * the axis there and arrives at the goal lined up; from inside that lane, or when no such route exists, it goes direct.
+ */
 export function planPath(p: PlanInput): PlanResult {
+  const ld = p.lead;
+  if (ld) {
+    const qx = p.gx - ld.ux * ld.len, qz = p.gz - ld.uz * ld.len;
+    const al = (p.sx - qx) * ld.ux + (p.sz - qz) * ld.uz, lt = Math.abs((p.sz - qz) * ld.ux - (p.sx - qx) * ld.uz);
+    if (!(al > 0 && al < ld.len + 2 * MI.plannerCell && lt < MI.leadLane)) {
+      const r = planCore(p, ld);
+      if (r.ok) return r;
+    }
+  }
+  return planCore(p, null);
+}
+
+function planCore(p: PlanInput, lead: { ux: number; uz: number; len: number } | null): PlanResult {
   const c = MI.plannerCell, m = MI.plannerMargin, infl = p.loaded ? MI.inflateLoaded : MI.inflateEmpty;
+  const gx = lead ? p.gx - lead.ux * lead.len : p.gx, gz = lead ? p.gz - lead.uz * lead.len : p.gz;
   const half = p.hazards.half - 10;
-  const x0 = clamp(Math.min(p.sx, p.gx) - m, -half, half), x1 = clamp(Math.max(p.sx, p.gx) + m, -half, half);
-  const z0 = clamp(Math.min(p.sz, p.gz) - m, -half, half), z1 = clamp(Math.max(p.sz, p.gz) + m, -half, half);
+  const x0 = clamp(Math.min(p.sx, gx, p.gx) - m, -half, half), x1 = clamp(Math.max(p.sx, gx, p.gx) + m, -half, half);
+  const z0 = clamp(Math.min(p.sz, gz, p.gz) - m, -half, half), z1 = clamp(Math.max(p.sz, gz, p.gz) + m, -half, half);
   const nx = Math.max(2, Math.ceil((x1 - x0) / c) + 1), nz = Math.max(2, Math.ceil((z1 - z0) / c) + 1), N = nx * nz;
   const cost = new Float32Array(N); // 0 = blocked, else cell cost multiplier
   const maxS = p.loaded ? MI.maxSlopeLoaded : MI.maxSlope;
@@ -174,27 +194,44 @@ export function planPath(p: PlanInput): PlanResult {
     if (!p.hazards.isSeen(x, z)) k += MI.unknownCost;
     cost[j * nx + i] = k;
   }
+  // hard inflation blocks; a soft band beyond it adds cost falling to zero, so routes keep clear of rocks and
+  // structures and prefer open ground to a rock field
+  const band = MI.clearBand, cc = MI.clearCost;
   const block = (cx: number, cz: number, r: number): void => {
-    const rr = r + infl, a0 = Math.max(0, Math.floor((cx - rr - x0) / c)), a1 = Math.min(nx - 1, Math.ceil((cx + rr - x0) / c));
-    const b0 = Math.max(0, Math.floor((cz - rr - z0) / c)), b1 = Math.min(nz - 1, Math.ceil((cz + rr - z0) / c));
+    const rr = r + infl, ro = rr + band, a0 = Math.max(0, Math.floor((cx - ro - x0) / c)), a1 = Math.min(nx - 1, Math.ceil((cx + ro - x0) / c));
+    const b0 = Math.max(0, Math.floor((cz - ro - z0) / c)), b1 = Math.min(nz - 1, Math.ceil((cz + ro - z0) / c));
     for (let j = b0; j <= b1; j++) for (let i = a0; i <= a1; i++) {
-      const dx = x0 + i * c - cx, dz = z0 + j * c - cz;
-      if (dx * dx + dz * dz <= rr * rr) cost[j * nx + i] = 0;
+      const dx = x0 + i * c - cx, dz = z0 + j * c - cz, d2 = dx * dx + dz * dz, id = j * nx + i;
+      if (d2 <= rr * rr) cost[id] = 0;
+      else if (d2 < ro * ro && cost[id]! > 0) { const u = 1 - (Math.sqrt(d2) - rr) / band; cost[id] = cost[id]! + cc * u * u; }
     }
   };
   const H = p.hazards.h;
   for (let k = 0; k < p.hazards.n; k++) block(H[3 * k]!, H[3 * k + 2]!, H[3 * k + 1]!);
   for (const b of p.boxes) {
-    const ux = Math.cos(b.yaw), uz = -Math.sin(b.yaw), hl = b.hl + infl, hw = b.hw + infl, R = Math.hypot(hl, hw);
+    const ux = Math.cos(b.yaw), uz = -Math.sin(b.yaw), hl = b.hl + infl, hw = b.hw + infl, R = Math.hypot(hl, hw) + band;
     const a0 = Math.max(0, Math.floor((b.x - R - x0) / c)), a1 = Math.min(nx - 1, Math.ceil((b.x + R - x0) / c));
     const b0 = Math.max(0, Math.floor((b.z - R - z0) / c)), b1 = Math.min(nz - 1, Math.ceil((b.z + R - z0) / c));
     for (let j = b0; j <= b1; j++) for (let i = a0; i <= a1; i++) {
-      const dx = x0 + i * c - b.x, dz = z0 + j * c - b.z;
-      if (Math.abs(dx * ux + dz * uz) <= hl && Math.abs(-dx * uz + dz * ux) <= hw) cost[j * nx + i] = 0;
+      const dx = x0 + i * c - b.x, dz = z0 + j * c - b.z, id = j * nx + i;
+      const qa = Math.abs(dx * ux + dz * uz) - hl, qb = Math.abs(-dx * uz + dz * ux) - hw;
+      if (qa <= 0 && qb <= 0) { cost[id] = 0; continue; }
+      const d = Math.hypot(Math.max(qa, 0), Math.max(qb, 0));
+      if (d < band && cost[id]! > 0) { const u = 1 - d / band; cost[id] = cost[id]! + cc * u * u; }
     }
   }
+  // lead-in lane: closed to the search (not an obstacle), so the route reaches the run's start from outside it
+  let lane: Uint8Array | null = null;
+  if (lead) {
+    lane = new Uint8Array(N);
+    for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
+      const dx = x0 + i * c - gx, dz = z0 + j * c - gz, al = dx * lead.ux + dz * lead.uz;
+      if (al > 0.75 * c && al < lead.len + 2 * c && Math.abs(dz * lead.ux - dx * lead.uz) < MI.leadLane) lane[j * nx + i] = 1;
+    }
+  }
+  const shut = (id: number): boolean => cost[id] === 0 || (lane !== null && lane[id] === 1);
   const cell = (x: number, z: number): number => clamp(Math.round((z - z0) / c), 0, nz - 1) * nx + clamp(Math.round((x - x0) / c), 0, nx - 1);
-  const s = cell(p.sx, p.sz), g = cell(p.gx, p.gz);
+  const s = cell(p.sx, p.sz), g = cell(gx, gz);
   // the rover's own cell and the goal are always enterable (it is standing there / was asked to go there)
   for (const id of [s, g]) {
     const i0 = id % nx, j0 = (id / nx) | 0;
@@ -222,8 +259,8 @@ export function planPath(p: PlanInput): PlanResult {
       const i = ui + di, j = uj + dj;
       if (i < 0 || j < 0 || i >= nx || j >= nz) continue;
       const v = j * nx + i, cv = cost[v]!;
-      if (cv === 0 || closed[v]) continue;
-      if (di && dj && (cost[uj * nx + i] === 0 || cost[j * nx + ui] === 0)) continue; // no corner cutting
+      if (cv === 0 || closed[v] || (lane !== null && lane[v] === 1)) continue;
+      if (di && dj && (shut(uj * nx + i) || shut(j * nx + ui))) continue; // no corner cutting
       const ng = gS[u]! + (di && dj ? SQ2 : 1) * c * 0.5 * (cu + cv);
       if (ng < gS[v]!) { gS[v] = ng; from[v] = u; heap.push(ng + hfun(v), v); }
     }
@@ -238,7 +275,7 @@ export function planPath(p: PlanInput): PlanResult {
     const steps = Math.max(Math.abs(bi - ai), Math.abs(bj - aj)) * 2;
     for (let k = 1; k < steps; k++) {
       const i = Math.round(ai + ((bi - ai) * k) / steps), j = Math.round(aj + ((bj - aj) * k) / steps);
-      if (cost[j * nx + i] === 0 || cost[j * nx + i]! > 1.5 * Math.min(cost[a]!, cost[b]!) + 0.5) return false;
+      if (shut(j * nx + i) || cost[j * nx + i]! > 1.5 * Math.min(cost[a]!, cost[b]!) + 0.5) return false;
     }
     return true;
   };
@@ -250,9 +287,126 @@ export function planPath(p: PlanInput): PlanResult {
     if (b < cells.length - 1) path.push(x0 + (cells[b]! % nx) * c, z0 + ((cells[b]! / nx) | 0) * c);
     a = b;
   }
-  path.push(p.gx, p.gz);
-  return { ok: true, path, reason: '', cost: gS[g]! };
+  path.push(gx, gz);
+  // round the corners with arcs the rover can drive (turn radius), shrunk where an arc would leave free ground
+  const ok = (x: number, z: number): boolean => cost[cell(x, z)] !== 0 && clearance(x, z, infl, p.hazards, p.boxes) >= 0;
+  const R = p.loaded ? MI.turnRadiusLoaded : MI.minTurnRadius;
+  if (!lead) return { ok: true, path: filletPath(path, R, ok), reason: '', cost: gS[g]! };
+  // the straight run itself must be clear (a rock on the axis): else the caller plans direct
+  for (let d = 0; d <= lead.len; d += 0.5 * c) {
+    if (!ok(gx + lead.ux * d, gz + lead.uz * d)) return { ok: false, path: [], reason: 'lead-in blocked', cost: Infinity };
+  }
+  // lead-in: the turn onto the axis may use two thirds of the run; the last third stays straight
+  path.push(p.gx - lead.ux * lead.len / 3, p.gz - lead.uz * lead.len / 3);
+  const out = filletPath(dropStraight(path), R, ok);
+  out.push(p.gx, p.gz);
+  return { ok: true, path: out, reason: '', cost: gS[g]! + lead.len };
 }
+
+/** Drops interior waypoints where the polyline runs straight on (under 2 deg), so a corner's arc gets the whole leg. */
+function dropStraight(path: readonly number[]): number[] {
+  const n = path.length / 2, out = [path[0]!, path[1]!];
+  for (let k = 1; k < n - 1; k++) {
+    const ax = out[out.length - 2]!, az = out[out.length - 1]!, bx = path[2 * k]!, bz = path[2 * k + 1]!, cx = path[2 * k + 2]!, cz = path[2 * k + 3]!;
+    const ux = bx - ax, uz = bz - az, vx = cx - bx, vz = cz - bz;
+    if (ux * vx + uz * vz > 0 && Math.abs(ux * vz - uz * vx) < 0.035 * Math.hypot(ux, uz) * Math.hypot(vx, vz)) continue;
+    out.push(bx, bz);
+  }
+  out.push(path[2 * n - 2]!, path[2 * n - 1]!);
+  return out;
+}
+
+/** Distance (m) from a point to the nearest hazard or structure grown by `infl`; negative inside one. */
+export function clearance(x: number, z: number, infl: number, hz: HazardMap, boxes: readonly Box[]): number {
+  let d = Infinity;
+  const H = hz.h;
+  for (let k = 0; k < hz.n; k++) {
+    const dx = H[3 * k]! - x, dz = H[3 * k + 2]! - z, e = Math.sqrt(dx * dx + dz * dz) - H[3 * k + 1]! - infl;
+    if (e < d) d = e;
+  }
+  for (const b of boxes) {
+    const ux = Math.cos(b.yaw), uz = -Math.sin(b.yaw), dx = x - b.x, dz = z - b.z;
+    const qa = Math.abs(dx * ux + dz * uz) - b.hl - infl, qb = Math.abs(-dx * uz + dz * ux) - b.hw - infl;
+    const e = Math.hypot(Math.max(qa, 0), Math.max(qb, 0)) + Math.min(Math.max(qa, qb), 0);
+    if (e < d) d = e;
+  }
+  return d;
+}
+
+/**
+ * Rounds each corner of a polyline (x, z pairs) with a circular arc of radius up to R tangent to both legs. The arc is
+ * shrunk to fit the legs (half of a shared leg each) and halved until every sample passes `ok`; a corner with no clear
+ * arc stays sharp. A skid-steer rover can pivot, but on regolith a pivot stalls and a pure-pursuit cut across a sharp
+ * corner leaves the planned clearance; a driven arc keeps both.
+ */
+export function filletPath(path: readonly number[], R: number, ok: (x: number, z: number) => boolean): number[] {
+  const n = path.length / 2;
+  if (n < 3) return path.slice();
+  const out: number[] = [path[0]!, path[1]!];
+  let px = path[0]!, pz = path[1]!;
+  const arc: number[] = [];
+  for (let k = 1; k < n - 1; k++) {
+    const bx = path[2 * k]!, bz = path[2 * k + 1]!, cx = path[2 * k + 2]!, cz = path[2 * k + 3]!;
+    const L1 = Math.hypot(bx - px, bz - pz), L2 = Math.hypot(cx - bx, cz - bz);
+    if (L1 < 1e-6 || L2 < 1e-6) continue;
+    const u1x = (bx - px) / L1, u1z = (bz - pz) / L1, u2x = (cx - bx) / L2, u2z = (cz - bz) / L2;
+    const th = Math.acos(clamp(u1x * u2x + u1z * u2z, -1, 1));
+    let done = false;
+    if (th > 0.035) {
+      const tanH = Math.tan(th / 2), room = Math.min(L1, k === n - 2 ? L2 : L2 / 2), sg = u1x * u2z - u1z * u2x > 0 ? 1 : -1;
+      // centre on the inside of the turn
+      let nX = -u1z, nZ = u1x;
+      if (nX * u2x + nZ * u2z < 0) { nX = -nX; nZ = -nZ; }
+      const m = Math.max(2, Math.ceil(th / (8 * Math.PI / 180)));
+      for (let r = Math.min(R, room / tanH); r >= 1 && !done; r *= 0.5) {
+        const t = r * tanH, t1x = bx - u1x * t, t1z = bz - u1z * t, ox = t1x + nX * r, oz = t1z + nZ * r;
+        const vx = t1x - ox, vz = t1z - oz;
+        arc.length = 0;
+        let clear = true;
+        for (let j = 0; j <= m && clear; j++) {
+          const a = (sg * th * j) / m, ca = Math.cos(a), sa = Math.sin(a);
+          const x = ox + vx * ca - vz * sa, z = oz + vx * sa + vz * ca;
+          if (!ok(x, z)) clear = false; else arc.push(x, z);
+        }
+        if (clear) { out.push(...arc); done = true; }
+      }
+    }
+    if (!done) out.push(bx, bz);
+    px = out[out.length - 2]!; pz = out[out.length - 1]!;
+  }
+  out.push(path[2 * n - 2]!, path[2 * n - 1]!);
+  return out;
+}
+
+/**
+ * Obstacle guard, the reactive layer under the planner: free distance (m) the front wheels (`reach` ahead of the
+ * centre) can still travel along the arc the rover is driving (curvature kappa, + left) before the swept corridor
+ * (`half` each side of the centreline) touches a rock in the camera hazard map. Infinity = clear for `range` metres.
+ * It catches what the planner cannot: a rock resolved late, or tracking error eating the planned clearance.
+ */
+export function guardAhead(x: number, z: number, yaw: number, kappa: number, reach: number, half: number, range: number, hz: HazardMap): number {
+  const H = hz.h, far = reach + range, step = 0.5;
+  let near = 0;
+  const idx = guardIdx;
+  for (let k = 0; k < hz.n; k++) {
+    const dx = H[3 * k]! - x, dz = H[3 * k + 2]! - z, lim = far + half + H[3 * k + 1]!;
+    if (dx * dx + dz * dz < lim * lim && near < idx.length) idx[near++] = k;
+  }
+  const sy = Math.sin(yaw), cy = Math.cos(yaw), k0 = Math.abs(kappa) < 1e-4 ? 0 : kappa;
+  for (let s = reach; s <= far; s += step) {
+    let px: number, pz: number;
+    if (k0 === 0) { px = x + s * cy; pz = z - s * sy; } else {
+      const a = yaw + k0 * s;
+      px = x + (Math.sin(a) - sy) / k0; pz = z + (Math.cos(a) - cy) / k0;
+    }
+    for (let q = 0; q < near; q++) {
+      const k = idx[q]!, dx = H[3 * k]! - px, dz = H[3 * k + 2]! - pz, rr = H[3 * k + 1]! + half;
+      if (dx * dx + dz * dz < rr * rr) return s - reach;
+    }
+  }
+  return Infinity;
+}
+const guardIdx = new Int32Array(256);
 
 /** Does a hazard sit on the remaining path (within the inflation radius)? */
 export function pathBlocked(path: readonly number[], from: number, hz: HazardMap, loaded: boolean): boolean {

@@ -9,7 +9,7 @@ Every number the simulator uses, with its unit, confidence and source. Values ar
 | measured | 0 |
 | cited | 111 |
 | derived | 42 |
-| assumed | 340 |
+| assumed | 348 |
 
 ## Scale and profiles (`scale`)
 
@@ -204,6 +204,8 @@ Every number the simulator uses, with its unit, confidence and source. Values ar
 | `tcsMinSpeed` | 0.25 m/s (0.9 km/h) | assumed | engineering estimate | traction control acts only above this ground speed (slip ratio meaningless at a crawl) |
 | `tcsFloor` | 0.25 - | assumed | engineering estimate | traction control: lowest torque-limit share (keeps the rover able to climb out) |
 | `slideVy` | 0.08 m/s (0.288 km/h) | assumed | engineering estimate | anti-slide: mean lateral wheel slide above which the governor slows the rover |
+| `slipTarget` | 0.3 - | assumed | engineering estimate | slip limiter: a driven rim may turn at most this fraction faster than the ground (middle idler wheel speed); Janosi thrust is about 80 % mobilised there and slip sinkage stays small; swept 0.12-0.4 on 15-20 deg climbs |
+| `slipV0` | 0.06 m/s (0.216 km/h) | assumed | engineering estimate | slip limiter: rim-speed allowance over the ground speed at a standstill (lets the rover break away from rest) |
 
 ## Auto counterbalance (`ballast`)
 
@@ -437,6 +439,7 @@ Every number the simulator uses, with its unit, confidence and source. Values ar
 | `voNoiseRel` | 0.005 - | assumed | engineering estimate | visual odometry speed noise, fraction of speed |
 | `voNoiseAbs` | 0.005 m/s (0.018 km/h) | assumed | engineering estimate | visual odometry speed noise floor |
 | `voRate` | 4 Hz | assumed | engineering estimate | visual odometry rate (monocular, wheel-odometry scaled) |
+| `voBetaSigma` | 0.005236 rad (0.3 deg) | assumed | engineering estimate | visual odometry ground-track (crab) angle noise per fix |
 | `camHfov` | 1.745 rad (100 deg) | assumed | engineering estimate | single wide-angle nose camera HFOV |
 | `camTilt` | -0.2094 rad (-12 deg) | assumed | engineering estimate | camera pitched nose-down (CAD 45_sensors: -12 deg) |
 | `hazCamRange` | 40 m | assumed | engineering estimate | depth-from-motion range at which a rock above climbMax is resolved by one 4K camera 4.8 m up (about 5 px per 10 cm at 40 m); 25 m was tried and the late swerves at 5 m/s tipped the rover in M6 |
@@ -495,6 +498,7 @@ Every number the simulator uses, with its unit, confidence and source. Values ar
 | `minTurnRadius` | 6 m | assumed | engineering estimate | tightest arc: pivoting in place stalls (lateral scrub vs drive moment at wheelbase/track 1.02) |
 | `yawGain` | 0.6 - | assumed | engineering estimate | skid-steer yaw rate / geometric (vR - vL) / track, measured on flat regolith |
 | `preLineUp` | 30 m | assumed | engineering estimate | straight run along the cargo or port axis before the line-up point |
+| `leadLane` | 24 m | assumed | engineering estimate | half-width of the lane over a port lead-in that the route search may not enter, so the route reaches the start of the straight run from outside it and turns onto the port axis there |
 | `portTrimS` | 0.1 m | assumed | engineering estimate | lift travel at which the carried module axis is at port height (trim +-0.1 m) |
 | `hazardRange` | 40 m | assumed | engineering estimate | nose-camera (4K) depth-from-motion range at which a rock taller than climbMax is resolved (SN.hazCamRange) |
 | `fiducialHz` | 10 Hz | assumed | engineering estimate | fiducial pose measurement rate (camera) |
@@ -510,6 +514,10 @@ Every number the simulator uses, with its unit, confidence and source. Values ar
 | `maxSlopeLoaded` | 0.1745 rad (10 deg) | assumed | engineering estimate | planner slope limit, loaded |
 | `slopeCost` | 6 - | assumed | engineering estimate | cost weight on slope / maxSlope |
 | `unknownCost` | 0.4 - | assumed | engineering estimate | extra cost of unmapped cells |
+| `clearBand` | 8 m | assumed | engineering estimate | soft clearance band beyond the hard inflation: cell cost rises toward hazards and structures, so routes keep a margin instead of grazing the inflation edge and avoid dense rock fields |
+| `clearCost` | 2 - | assumed | engineering estimate | extra cell cost at the hard inflation edge, falling to zero across clearBand |
+| `guardMargin` | 1 m | assumed | engineering estimate | obstacle guard: the rover stops this far short of a known hazard or structure in the swept corridor ahead, then backs off and replans |
+| `stuckMark` | 3 m | assumed | engineering estimate | keep-out radius marked ahead of the rover where it got stuck, so the replan routes around the spot |
 | `dockApproachSpeed` | 0.08 m/s (0.288 km/h) | assumed | engineering estimate | final approach into the bellows |
 | `contactStallS` | 10 s | assumed | engineering estimate | standing on the bellows this long without capture counts as a miss |
 | `dockFinalGap` | 0.5 m | assumed | engineering estimate | slow to the final approach speed this far from the bellows (a long 0.08 m/s crawl lets skid creep walk the tip sideways) |

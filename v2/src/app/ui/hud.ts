@@ -76,12 +76,19 @@ export class Hud {
     // ---- left: missions and controls
     const mgrid = el('div', { class: 'mgrid' });
     for (const m of MISSIONS) {
+      if (m.id === 'CY') continue;
       const b = el('button', { text: m.id, title: `${m.title}: ${m.text}`, onclick: () => void ctx.send({ kind: 'mission', id: m.id as MissionId }) });
       this.missionBtns.set(m.id, b); mgrid.append(b);
     }
+    // one-press full delivery round: next module -> free port -> back to the dock
+    const cy = MISSIONS.find((m) => m.id === 'CY')!;
+    const round = el('button', { class: 'round', text: '⟳  FULL ROUND', title: `${cy.title} (F): ${cy.text}`, onclick: () => void ctx.send({ kind: 'mission', id: 'CY' }) });
+    this.missionBtns.set('CY', round);
+    const rbox = el('div', { class: 'rbox' }, round, el('div', { class: 'rprog' }, ($.rprogBar = el('i'))), span('rstep', 'mono dim'));
     const c = (label: string, cmd: Command, title: string, cls = ''): HTMLButtonElement =>
       el('button', { text: label, title, class: cls, onclick: () => void ctx.send(cmd) });
     const left = el('div', { id: 'left', class: 'panel' },
+      el('div', { class: 'h', text: 'Autonomous round' }), rbox,
       el('div', { class: 'h', text: 'Missions' }), mgrid,
       span('mission-note', 'dim'),
       el('div', { class: 'h', text: 'Mission control' }),
@@ -97,7 +104,7 @@ export class Hud {
         c('Scout recall', { kind: 'scout', mode: 'recall' }, 'Scout returns to the rover'), c('Survival', { kind: 'survival', mode: 'on' }, 'Force survival mode (use Auto to release)')),
       el('div', { class: 'cgrid', style: 'margin-top:4px' }, c('Surv. auto', { kind: 'survival', mode: 'auto' }, 'Survival mode by pack charge')),
       el('div', { class: 'h', text: 'Drive' }),
-      el('div', { class: 'dim', text: 'W/S forward/back, A/D turn, Space stop, Esc E-stop. Gamepad: left stick.' }),
+      el('div', { class: 'dim', text: 'W/S forward/back, A/D turn, Space stop, Esc E-stop, F full round, U hide UI. Gamepad: left stick.' }),
     );
 
     // ---- right: gauges, wheels, map
@@ -118,6 +125,7 @@ export class Hud {
       el('div', { class: 'h', text: 'Wheel slip (FL FR ML MR RL RR)' }), wheels,
       el('div', { class: 'h', text: 'Traction control (torque share)' }), tcsRow,
       el('div', { class: 'h', text: 'Drive and stability' }), span('dyn', 'mono dyn'),
+      el('div', { class: 'h', text: 'Navigation' }), span('nav', 'mono dyn'),
       el('div', { class: 'h', text: 'Status' }), span('status', 'mono'),
       el('div', { class: 'h', text: 'Site map' }), span('mapslot'),
     );
@@ -126,7 +134,7 @@ export class Hud {
     const ovl = el('div', { id: 'ovl', class: 'panel' }, el('div', { class: 'h', text: 'Engineering overlays' }));
     for (const o of OVERLAYS) {
       const cb = el('input', { type: 'checkbox', onchange: (e) => { const s = ctx.scene; if (!s) return; s.overlays.on[o.id] = (e.target as HTMLInputElement).checked; s.overlays.apply(); } });
-      if (o.id === 'path') cb.checked = true;
+      if (o.id === 'path' || o.id === 'hazards') cb.checked = true;
       ovl.append(el('label', {}, cb, o.label));
     }
     $.ovl = ovl;
@@ -199,6 +207,15 @@ export class Hud {
     $.pause!.classList.toggle('on', u.paused);
     WARPS.forEach((v, i) => this.warpBtns[i]!.classList.toggle('on', !u.paused && u.warp === v));
     for (const [id, b] of this.missionBtns) b.classList.toggle('on', w.mission === id);
+    const nv = u.nav, frac = nv.steps ? (nv.step - (w.mission ? 0.5 : 0)) / nv.steps : 0;
+    $.rprogBar!.style.width = `${Math.max(0, Math.min(1, frac)) * 100}%`;
+    $.rstep!.textContent = w.mission ? `${w.mission} step ${nv.step}/${nv.steps}: ${nv.task}` : 'one press: next module → free port → dock';
+    const crab = (nv.crab * 180) / Math.PI;
+    $.nav!.innerHTML = [
+      `rocks mapped ${nv.nHaz}, replans ${nv.replans}`,
+      `guard ${nv.guard < 0 ? '<span class="ok">clear</span>' : nv.guard < 3 ? `<span class="bad">rock ${fmt(nv.guard, 1)} m</span>` : `<span class="warn">rock ${fmt(nv.guard, 1)} m</span>`}`,
+      `crab ${Math.abs(crab) > 2 ? `<span class="warn">${fmt(crab, 1)}°</span>` : `${fmt(crab, 1)}°`} (VO slide compensation)`,
+    ].join('<br>');
     const P = u.power;
     this.gauge('soc', P.soc, `${fmt(P.soc * 100, 1)} %`, P.soc < 0.2 ? 'var(--bad)' : P.soc < 0.35 ? 'var(--warn)' : 'var(--ok)');
     this.gauge('pw', Math.min(1, Math.abs(P.packW) / 60000), `${fmt(P.packW / 1000, 1)} kW`);

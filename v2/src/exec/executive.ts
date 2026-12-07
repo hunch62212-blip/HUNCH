@@ -9,7 +9,7 @@ import { clamp, wrapPi } from '../core/vec.ts';
 import { CARGO_TYPES } from '../params/cargo.ts';
 import { MI } from '../params/mission.ts';
 import { BAT, POWER_DERIVED } from '../params/power.ts';
-import { D, L as LIFT, P as PT } from '../params/vehicle.ts';
+import { D, G, L as LIFT, P as PT } from '../params/vehicle.ts';
 import type { PhysicsWorld } from '../physics/physworld.ts';
 import type { DriveCmd } from '../physics/rover.ts';
 import type { Site } from '../physics/terrain.ts';
@@ -20,7 +20,7 @@ import { Hsm, type StateDef } from './hsm.ts';
 import { program, type Task } from './missions.ts';
 import { type ModeId, resolveMode } from './modes.ts';
 import {
-  type Box, Frame, type Follow, followLine, followPath, governSpeed, HazardMap, type Line, type LineErr, Mixer, pathBlocked, planPath, siteBoxes, TargetFilter,
+  type Box, Frame, type Follow, followLine, followPath, governSpeed, guardAhead, HazardMap, type Line, type LineErr, Mixer, pathBlocked, planPath, siteBoxes, TargetFilter,
 } from './nav.ts';
 import { newWorld, type World } from './world.ts';
 import { W } from '../params/world.ts';
@@ -33,7 +33,7 @@ type Target = 'cargo' | 'port' | 'dock';
 interface Run {
   prog: Task[]; pc: number;
   k: number; j: number;
-  path: number[]; pathI: number; gx: number; gz: number; legDist: number; legTurn: number; legV: number; legOdo: number; injected: boolean; replans: number;
+  path: number[]; pathI: number; gx: number; gz: number; legDist: number; legTurn: number; leadLen: number; legV: number; legOdo: number; injected: boolean; replans: number;
   retries: number; stuck: number; backS: number;
   target: Target; lx: number; lz: number; ux: number; uz: number; sGoal: number;
   timer: number; nightSeen: boolean; minSoc: number;
@@ -41,7 +41,7 @@ interface Run {
 }
 
 const newRun = (): Run => ({
-  prog: [], pc: -1, k: -1, j: -1, path: [], pathI: 0, gx: 0, gz: 0, legDist: 0, legTurn: 0, legV: 1, legOdo: 0, injected: false, replans: 0,
+  prog: [], pc: -1, k: -1, j: -1, path: [], pathI: 0, gx: 0, gz: 0, legDist: 0, legTurn: 0, leadLen: 0, legV: 1, legOdo: 0, injected: false, replans: 0,
   retries: 0, stuck: 0, backS: 0, target: 'cargo', lx: 0, lz: 0, ux: 1, uz: 0, sGoal: 0, timer: 0, nightSeen: false, minSoc: 1,
   markX: 0, markZ: 0, odo: 0, minSep: Infinity,
 });
@@ -68,6 +68,8 @@ export class Executive {
   run: Run = newRun();
   /** this tick's request from the mission HSM */
   v = 0; w = 0;
+  /** obstacle guard: free distance (m) ahead of the front wheels on the arc being driven (Infinity = clear) */
+  guardFree = Infinity;
   t = 0;
   private nextScan = 0; private nextMatch = 0; private nextCheck = 0; private nextScout = 0;
   private readonly fol: Follow = { kappa: 0, remain: 0, i: 0, cte: 0 };
@@ -394,6 +396,7 @@ export class Executive {
     const res = planPath({
       sx: se.x, sz: se.z, gx: r.gx, gz: r.gz, loaded, hazards: this.hazards, boxes: this.boxes,
       slope: terr.slopeAt ? (x, z) => terr.slopeAt!(x, z) : null,
+      lead: r.leadLen > 0 ? { ux: this.site.t.x, uz: this.site.t.z, len: r.leadLen } : null,
     });
     this.hazards.fresh = 0;
     if (!res.ok) return res.reason;
@@ -421,7 +424,10 @@ export class Executive {
   followPath(): number {
     const r = this.run, se = this.sys.sensors, p = this.phys.pose, fx = this.sys.health.fx, loaded = this.phys.lift.carried >= 0;
     const look = Math.max(MI.lookaheadMin, MI.lookaheadSpeedS * Math.abs(p.speed)) * (loaded ? MI.lookaheadLoadedK : 1);
-    const f = followPath(r.path, r.pathI, se.x, se.z, se.yaw, look, this.fol, this.tmp);
+    // slip-compensated pursuit: aim the ground track (heading + VO crab angle), not the nose, at the lookahead point,
+    // so a side-slope slide is steered out instead of leaving a steady cross-track offset
+    const course = se.yaw + (Math.abs(se.speed) > 0.1 ? se.beta : 0);
+    const f = followPath(r.path, r.pathI, se.x, se.z, course, look, this.fol, this.tmp);
     r.pathI = f.i;
     const kMax = 1 / (loaded ? MI.turnRadiusLoaded : MI.minTurnRadius);
     const kappa = clamp(f.kappa, -kMax, kMax);
@@ -430,6 +436,11 @@ export class Executive {
       decel: (loaded ? D.accelLonLoaded : D.accelLon) * 0.5, rough: this.hazards.rough, grip: this.grip(),
     });
     this.v = Math.max(v, f.remain > MI.goalTol ? 0.3 : 0);
+    // obstacle guard: never drive into a mapped rock, whatever the plan says; stop guardMargin short of it
+    const dec = (loaded ? D.accelLonLoaded : D.accelLon) * 0.5;
+    this.guardFree = guardAhead(se.x, se.z, course, kappa, G.bodyLength / 2 + G.wheelR, G.halfTrack + G.wheelW / 2 + 0.1,
+      (se.speed * se.speed) / (2 * dec) + MI.guardMargin + 2, this.hazards);
+    if (this.guardFree < Infinity) this.v = Math.min(this.v, Math.sqrt(2 * dec * Math.max(0, this.guardFree - MI.guardMargin)));
     this.w = this.v * kappa;
     return f.remain;
   }
@@ -523,7 +534,7 @@ type S = StateDef<Executive>;
 /** Leg time limit; the speed follows any fault derate live (a hub lost mid-leg halves the speed, so the limit grows). */
 const legTime = (c: Executive): number => {
   const fx = c.sys.health.fx, v = Math.min(c.run.legV, 2 * MI.roughSpeed, fx.speedLimit, D.speedCap * fx.speedFactor);
-  return MI.legTimeFactor * c.run.legDist / Math.max(0.1, v) + MI.legTimeAdd + c.run.legTurn;
+  return MI.legTimeFactor * (c.run.legDist + 2 * (c.run.leadLen || 0)) / Math.max(0.1, v) + MI.legTimeAdd + c.run.legTurn;
 };
 
 /** Mission states: one table, docs/MODES.md lists it. */
@@ -552,6 +563,8 @@ export function missionStates(): S[] {
             const [gx, gz] = c.goalOf(t);
             r.gx = gx; r.gz = gz; r.legV = t.speed ?? (c.phys.lift.carried >= 0 ? D.speedLoaded : D.speedEmpty);
             r.legDist = Math.hypot(gx - c.sys.sensors.x, gz - c.sys.sensors.z); r.legOdo = 0; r.injected = false; r.retries = 0;
+            // a port is berthed straight off the approach point: arrive on the port axis, not across it
+            r.leadLen = t.goal.at === 'port' ? MI.preLineUp : 0;
             const turn = Math.abs(wrapPi(Math.atan2(-(gz - c.sys.sensors.z), gx - c.sys.sensors.x) - c.sys.sensors.yaw));
             r.legTurn = MI.legTimeFactor * turn * (c.phys.lift.carried >= 0 ? MI.turnRadiusLoaded : MI.minTurnRadius) / MI.turnSpeed;
             if (r.legDist < MI.goalTol) return 'next';
@@ -607,10 +620,19 @@ export function missionStates(): S[] {
         }
         const remain = c.followPath();
         if (remain < MI.goalTol) { c.v = 0; c.w = 0; if (c.sys.stopped()) { c.hsm.why = 'arrived'; return 'next'; } return ''; }
+        if (c.guardFree <= MI.guardMargin + 0.25 && c.sys.stopped()) {
+          if (++r.retries > MI.legRetries) { c.hsm.why = `rock in the way ${MI.legRetries + 1} times`; return 'failed'; }
+          r.backS = r.legOdo; c.hsm.why = `obstacle guard: rock ${c.guardFree.toFixed(1)} m ahead, backing off to replan`; return 'go.backup';
+        }
         r.stuck = Math.abs(c.sys.sensors.speed) < 0.05 && Math.abs(c.v) > 0.2 ? r.stuck + dt : 0;
         if (r.stuck > MI.stuckTime) {
           if (++r.retries > MI.legRetries) { c.hsm.why = `stuck ${MI.legRetries + 1} times`; return 'failed'; }
-          r.backS = r.legOdo; c.hsm.why = 'stuck: backing up'; return 'go.backup';
+          // mark the spot that stopped the rover (soft soil, a sill, a pit) as a keep-out so the replan goes around it,
+          // unless the goal itself is there
+          const se = c.sys.sensors, ahead = G.bodyLength / 2 + G.wheelR + MI.stuckMark;
+          const mx = se.x + Math.cos(se.yaw) * ahead, mz = se.z - Math.sin(se.yaw) * ahead;
+          if (Math.hypot(mx - r.gx, mz - r.gz) > 3 * MI.stuckMark + MI.goalTol) c.hazards.add(mx, mz, MI.stuckMark);
+          r.backS = r.legOdo; c.hsm.why = 'stuck: marking the spot, backing up'; return 'go.backup';
         }
         return '';
       },
@@ -771,15 +793,20 @@ export function missionStates(): S[] {
         const st = P.stateOf(r.j);
         if (st === 'captured' || st === 'latched' || st === 'hatch') { c.hsm.why = 'soft capture'; return 'berth.hold'; }
         if (P.missed || P.overForce) { c.hsm.why = P.missed ? 'missed the capture window' : 'contact force over the limit'; return 'berth.retreat'; }
-        // pushing on the bellows without reaching the latch gap (a corner on the collar): back off and try again
-        r.timer = st === 'contact' && c.sys.stopped() ? r.timer + dt : 0;
-        if (r.timer > MI.contactStallS) { c.hsm.why = 'stalled on the bellows short of capture'; return 'berth.retreat'; }
+        // standing still without capture, pushing on the bellows (a corner on the collar) or at the end of the axis run
+        // beside the port (arrived off the axis): back off and try again
+        if (r.timer > MI.contactStallS) {
+          c.hsm.why = st === 'contact' ? 'stalled on the bellows short of capture' : 'end of the port axis without capture';
+          return 'berth.retreat';
+        }
         const L = CARGO_TYPES[c.phys.cargo[k]!.type]!.length;
         const e = c.lineErr(), gap = -(e.s + L / 2) - PT.bellowsFree; // tip to the bellows face
         const v = gap > MI.crawlDock ? 1.0 : gap > MI.dockFinalGap ? MI.crawlSpeed : MI.dockApproachSpeed;
         if (gap < MI.crawlDock + 10 && Math.abs(P.vert) > 0.005 && P.along > -40) c.liftTo(c.phys.lift.s + P.vert);
         else if (gap >= MI.crawlDock + 10) c.liftTo(MI.portTrimS);
-        c.trackLine(1, v, -L / 2 - PT.bellowsFree + PT.captureGap + 0.1, L / 2);
+        const sEnd = -L / 2 - PT.bellowsFree + PT.captureGap + 0.1;
+        const e2 = c.trackLine(1, v, sEnd, L / 2);
+        r.timer = (st === 'contact' || e2.s >= sEnd - 0.05) && c.sys.stopped() ? r.timer + dt : 0;
         return '';
       },
     },
@@ -812,7 +839,8 @@ export function missionStates(): S[] {
       run: (c) => {
         const r = c.run, P = c.sys.ports;
         const e = c.lineErr();
-        if (Number.isNaN(r.sGoal)) r.sGoal = e.s - 15;
+        // 15 m, more when well off the axis so the rover has room to turn back onto it
+        if (Number.isNaN(r.sGoal)) r.sGoal = e.s - 15 - Math.max(0, 2 * (Math.abs(e.lat) - 1));
         const e2 = c.trackLine(-1, 0.5, r.sGoal);
         if (e2.s - r.sGoal <= 0.1 && c.sys.stopped()) {
           if (++r.retries > MI.legRetries) { c.hsm.why = 'berthing failed too often'; return 'failed'; }

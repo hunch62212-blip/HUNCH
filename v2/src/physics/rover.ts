@@ -208,6 +208,11 @@ export class RoverDyn {
     let energy = 0;
     this.Fx.fill(0); this.Fy.fill(0); this.slip.fill(0); this.heatW.fill(0);
     for (let ss = 0; ss < SUBSTEPS; ss++) {
+      // ground-speed reference per side: the free-rolling middle wheel (its rim speed is the ground speed, as on a real
+      // rover with hub encoders); a lifted or faulted idler hands over to the other side's, both lost = no reference
+      const okL = this.W[2]! > 50 && this.wheelState[2] === 0, okR = this.W[3]! > 50 && this.wheelState[3] === 0;
+      const gL = okL ? this.omega[2]! * R : okR ? this.omega[3]! * R : NaN;
+      const gR = okR ? this.omega[3]! * R : okL ? this.omega[2]! * R : NaN;
       for (let i = 0; i < NW; i++) {
         const sw = this.soil[i]!;
         let om = this.omega[i]!;
@@ -230,7 +235,15 @@ export class RoverDyn {
             om += (h * (tb - HR)) / Iw;
             this.integ[i] = 0;
           } else {
-            const wc = (i & 1 ? this.vCmdR : this.vCmdL) / R;
+            let wc = (i & 1 ? this.vCmdR : this.vCmdL) / R;
+            // slip limiter (anti-spin, works down to a standstill): the rim may outrun the ground by slipTarget plus a
+            // small allowance. Without it a steep or soft climb spins the wheels to the setpoint, slip sinkage digs
+            // them in and the rover stalls at a crawl where the torque-cut traction control below never engages.
+            const g = i & 1 ? gR : gL;
+            if (g === g) {
+              const cap = (Math.abs(g) * (1 + D.slipTarget) + D.slipV0) / R;
+              if (wc > 0 && g > -D.slipV0 && wc > cap) wc = cap; else if (wc < 0 && g < D.slipV0 && wc < -cap) wc = -cap;
+            }
             let wn = (Iw * om + h * (kp * wc + ki * (this.integ[i]! + wc * h) - HR)) / (Iw + h * (kp + ki * h));
             const e = wc - wn;
             tau = kp * e + ki * (this.integ[i]! + e * h);

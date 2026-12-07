@@ -25,6 +25,7 @@ export const SCENARIOS: Scenario[] = [
   { id: 'M3', title: 'pick up the first module', opts: S1, missions: ['M3'], maxS: 1500, fast: false },
   { id: 'M4', title: 'pick up, then carry to the port approach', opts: S1, missions: ['M3', 'M4'], maxS: 5000, fast: false },
   { id: 'M5', title: 'pick up, carry and berth inside the capture window', opts: S1, missions: ['M3', 'M4', 'M5'], maxS: 5000, fast: false },
+  { id: 'CY', title: 'full round: one module to a port, then back to the dock', opts: S1, missions: ['CY'], maxS: 8000, fast: false },
   { id: 'M6', title: 'full logistics cycle, then park on the dock', opts: S1, missions: ['M6'], maxS: 30000, fast: false },
   { id: 'M7', title: 'dead reckoning over a 2 km loop', opts: S1, missions: ['M7'], maxS: 3000, fast: false },
   { id: 'M8', title: 'box cargo: pick CC-20B and berth it', opts: S1, missions: ['M8'], maxS: 6000, fast: false },

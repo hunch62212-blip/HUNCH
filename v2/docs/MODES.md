@@ -143,6 +143,7 @@ Every command returns `{accepted, reason}`; the reason is the text of the first 
 | M11 | Container haul | Deadlift the 20 ft container (CC-20B) off the ground, haul it to the drop-off next to the solar power dock, lower it onto its skids, back out and drive back to the start. | noEstop, noSafe, noSurvival, driveOk, noMission, reserve, empty, liftOk |
 | NP | Night park | Park on the power dock and sleep through the night; if the dock cannot be reached before sunset, stop and survive the night in place. | noEstop, noSafe, noSurvival, driveOk, noMission |
 | RTD | Return to dock | Drive to the power dock and couple for charging. | noEstop, noSafe, noSurvival, driveOk, noMission, notDocked |
+| CY | Full round (one cycle) | One complete delivery round: pick up the next module on the pad row, carry it to a free habitat port, berth and hand it over, then drive back and park on the power dock to charge. | noEstop, noSafe, noSurvival, driveOk, noMission, reserve, empty, cargoLeft, portFree, liftOk |
 
 ### Task programs
 
@@ -163,3 +164,4 @@ For a fresh site with every module on the pad row. Point goals are shown in a fr
 | M11 | select cargo CC-20B → drive to the cargo approach → line → straddle → pick → exit → drive to the drop-off → place → clear → drive to the start area |
 | NP | drive to the dock approach → park → sleep |
 | RTD | drive to the dock approach → park |
+| CY | select cargo CM-40A → drive to the cargo approach → line → straddle → pick → exit → drive to the port approach → berth → drive to the dock approach → park |

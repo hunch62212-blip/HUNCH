@@ -5,6 +5,7 @@
 import { hashString } from '../../core/hash.ts';
 import { DT } from '../../core/clock.ts';
 import type { SimEventType } from '../../core/events.ts';
+import { taskText } from '../../exec/missions.ts';
 import { Sim } from '../../exec/sim.ts';
 import { paramsCanonical } from '../../params/index.ts';
 import { D } from '../../params/vehicle.ts';
@@ -101,6 +102,14 @@ function driveUi(s: NonNullable<typeof sim>): UiState['drive'] {
   };
 }
 
+function navUi(s: NonNullable<typeof sim>): UiState['nav'] {
+  const r = s.exec.run, t = s.exec.mission ? r.prog[r.pc] : undefined, g = s.exec.guardFree;
+  return {
+    step: Math.max(0, Math.min(r.prog.length, r.pc + 1)), steps: s.exec.mission ? r.prog.length : 0, task: t ? taskText(t) : '',
+    replans: r.replans, nHaz: s.exec.hazards.n, guard: Number.isFinite(g) ? g : -1, crab: s.sys.sensors.beta,
+  };
+}
+
 function sendUi(): void {
   const s = sim;
   if (!s) return;
@@ -126,6 +135,7 @@ function sendUi(): void {
     comms: { pending: sys.comms.pending(), linked: w.linked },
     tip: s.phys.pose.tip, speed: s.phys.pose.speed, lift: s.phys.lift.s, slip: [...rv.slip], loads: [...rv.W],
     drive: driveUi(s),
+    nav: navUi(s),
     thermal: NODES.map((n, i) => ({ name: n, c: sys.thermal.T[i]! - 273.15 })),
     scout: { mode: sys.scout.mode, x: sys.scout.x, z: sys.scout.z, batt: sys.scout.soc() },
     hazards: Float32Array.from(hz.h.subarray(0, Math.min(hz.n, 600) * 3)), nHaz: Math.min(hz.n, 600),

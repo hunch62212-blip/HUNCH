@@ -49,6 +49,9 @@ export interface UiState {
     ballastX: number; ballastZ: number; ballastTx: number; ballastTz: number; ballastAuto: boolean;
     tcs: number[]; torque: number[]; holding: boolean; slide: number; grip: number; yawRate: number; mass: number;
   };
+  /** mission progress and navigation: task step of steps, task text, replans, rocks mapped, free distance to the
+   *  nearest rock ahead on the driven arc (-1 = clear), visual-odometry crab angle (rad) */
+  nav: { step: number; steps: number; task: string; replans: number; nHaz: number; guard: number; crab: number };
   thermal: { name: string; c: number }[];
   scout: { mode: string; x: number; z: number; batt: number };
   hazards: Float32Array; nHaz: number;

@@ -13,6 +13,7 @@ export const SENSORS = {
   voNoiseRel: assumed(0.005, '-', 'visual odometry speed noise, fraction of speed'),
   voNoiseAbs: assumed(0.005, 'm/s', 'visual odometry speed noise floor'),
   voRate: assumed(4, 'Hz', 'visual odometry rate (monocular, wheel-odometry scaled)'),
+  voBetaSigma: assumed(0.3 * DEG, 'rad', 'visual odometry ground-track (crab) angle noise per fix'),
   // One nose camera (no LiDAR, no stereo pair): hazards from depth-from-motion on the vision computer, fiducials from
   // the same images; three short-range time-of-flight sensors watch the left, right and rear flanks.
   camHfov: assumed(100 * DEG, 'rad', 'single wide-angle nose camera HFOV'),

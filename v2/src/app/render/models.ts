@@ -263,6 +263,56 @@ function lumpy<T extends THREE.BufferGeometry>(g: T, amp: number, freq: number):
   return g;
 }
 
+/**
+ * One continuous bulldozed berm around a circle (centre cx, cz, radius R), open over +-gap rad around angle `road`:
+ * a swept mound profile, steeper on the pad side (the blade face) and long on the outside (the spill slope), whose
+ * height and width wander along the ring with periodic noise, tapering to nothing at the road ends and sitting on the
+ * terrain. Small lumps break up the surface. Replaces a ring of identical mounds, which read as scallops.
+ */
+function bermRing(cx: number, cz: number, R: number, road: number, gap: number, heightAt: (x: number, z: number) => number): THREE.BufferGeometry {
+  const span = 2 * Math.PI - 2 * gap, N = Math.ceil((span * R) / 1.2), M = 16;
+  const per = (a: number, seed: number): number => {
+    let v = 0;
+    for (let k = 2; k < 18; k++) v += Math.sin(k * a + seed * 12.9898 * k) / k;
+    return v * 0.55;
+  };
+  const lump = (x: number, z: number): number => Math.sin(x * 1.31 + z * 0.77) * Math.sin(z * 1.13 - x * 0.59) * 0.16 + Math.sin(x * 3.7 + z * 2.9) * 0.05;
+  const pos = new Float32Array((N + 1) * M * 3), uv = new Float32Array((N + 1) * M * 2), idx: number[] = [];
+  for (let i = 0; i <= N; i++) {
+    const a = road + gap + (i / N) * span, ca = Math.cos(a), sa = Math.sin(a);
+    const e = Math.min(i, N - i) / N * span * R;                           // metres from the nearest road end
+    const taper = Math.min(1, e / 14), tp = taper * taper * (3 - 2 * taper);
+    const H = 3.0 * (0.8 + 0.35 * per(a, 1)) * tp, Wd = 11 * (0.85 + 0.2 * per(a, 2)) * (0.6 + 0.4 * tp), off = 1.2 * per(a, 3);
+    for (let j = 0; j < M; j++) {
+      const u = (j / (M - 1)) * 2 - 1;                                     // -1 pad side .. +1 outside
+      const f = u < 0 ? Math.pow(1 - Math.min(1, -u * 1.0), 1.2) : Math.pow(Math.cos(u * Math.PI / 2), 1.6);
+      const r = R + off + u * (u < 0 ? 0.38 : 0.62) * Wd;
+      const x = cx + ca * r, z = cz + sa * r;
+      const y = heightAt(x, z) - 0.35 + H * Math.max(0, f) + (H > 0.3 ? lump(x, z) * Math.min(1, H) * (1 - Math.abs(u) * 0.5) : 0);
+      const o = (i * M + j) * 3; pos[o] = x; pos[o + 1] = y; pos[o + 2] = z;
+      uv[(i * M + j) * 2] = (i / N) * span * R / 6; uv[(i * M + j) * 2 + 1] = u * Wd / 12;
+    }
+  }
+  for (let i = 0; i < N; i++) for (let j = 0; j < M - 1; j++) {
+    const a = i * M + j, b = a + M;
+    idx.push(a, a + 1, b, b, a + 1, b + 1);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  // the winding above faces down for this sweep direction: flip if the mean normal points down
+  const nrm = g.attributes.normal!;
+  let ny = 0; for (let i = 0; i < nrm.count; i++) ny += nrm.getY(i);
+  if (ny < 0) {
+    const ix = g.index!.array as Uint16Array | Uint32Array;
+    for (let i = 0; i < ix.length; i += 3) { const t = ix[i + 1]!; ix[i + 1] = ix[i + 2]!; ix[i + 2] = t; }
+    g.computeVertexNormals();
+  }
+  return g;
+}
+
 const BOX = typeof document === 'undefined' ? new THREE.BoxGeometry(1, 1, 1) : new RoundedBoxGeometry(1, 1, 1, 2, 0.05);
 const box = (m: THREE.Material, sx: number, sy: number, sz: number, x = 0, y = 0, z = 0): THREE.Mesh => {
   const o = new THREE.Mesh(BOX, m); o.scale.set(sx, sy, sz); o.position.set(x, y, z); o.castShadow = true; o.receiveShadow = true; return o;
@@ -764,65 +814,224 @@ function cradle(g: THREE.Group, len: number, R: number, ground: number, saddle: 
 }
 
 /**
- * Belly pickup mechanism, shared by the CAD and procedural rovers: under the lift carriage, four saddle clamps
- * (fore and aft, both sides) on hinges swing down from stowed (tucked under the plate) to the load: on a cylinder they
- * close on the hull shoulders at 50 deg, on a box or sled they bear on the top side rails. The two spine pins still
- * take the load (physics); the clamps stop the module swinging and walking on rough ground. Animation only.
+ * Belly pickup mechanism (render), shared by the CAD and procedural rovers. Everything hangs from the lift carriage
+ * (root y = plate underside, it travels with the lift screws):
+ * - a spreader: two box-section beams under the plate edges carrying the hinge brackets, actuator clevises, the pin
+ *   lock flags and the status light bars;
+ * - four saddle clamps: rigid arms on hinges, swung by outboard ball-screw actuators. On a cylinder their curved,
+ *   rubber-lined saddle pads close on the hull shoulders at 50 deg; on a box or sled the flat pads bear on the side
+ *   rails. They stow folded under the plate when nothing is carried. The spine pins still take the load (physics);
+ *   the saddles stop the module swinging and walking on rough ground;
+ * - pin lock flags (red open, green locked) and light bars: blue idle, amber while lowering onto a load, green carrying;
+ * - a down-looking alignment camera with its ring light (reads the pad fiducials) and a cable drag chain from the deck.
+ * Animation only: the poses follow the lift travel and the carried cargo's type.
  */
+const PAD_PAINT = std(0xd4561e, 0.36, 0.55, { side: THREE.DoubleSide });
+const PAD_LINER = std(0x18181a, 0.85, 0.0, { side: THREE.DoubleSide });
+
 export class PickupClamps {
   readonly root = new THREE.Group();
-  private readonly arms: { pivot: THREE.Group; rod: THREE.Mesh; shoe: THREE.Mesh; side: number }[] = [];
-  private eng = 0; private ang = 0; private len = 0; private shoeA = 0;
+  private readonly arms: { pivot: THREE.Group; tip: THREE.Group; arc: THREE.Object3D; flat: THREE.Object3D; barrel: THREE.Mesh; rod: THREE.Mesh; x: number; side: number }[] = [];
+  private readonly flags: THREE.Mesh[] = [];
+  private readonly lightMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0.2, 0.6, 2.5), toneMapped: false });
+  private readonly flagOpen = new THREE.MeshBasicMaterial({ color: new THREE.Color(3.5, 0.25, 0.15), toneMapped: false });
+  private readonly flagLocked = new THREE.MeshBasicMaterial({ color: new THREE.Color(0.25, 3.2, 0.6), toneMapped: false });
+  private readonly chain: THREE.InstancedMesh;
+  private readonly m4 = new THREE.Matrix4(); private readonly q = new THREE.Quaternion(); private readonly e = new THREE.Euler();
+  private readonly p = new THREE.Vector3(); private readonly one = new THREE.Vector3(1, 1, 1);
+  private eng = 0; private ang = 0; private shoeA = 0; private lock = 0; private lowering = 0; private lastLift = 0; private cyl = 1;
   private types: string[] = [];
-  private static readonly HZ = 0.62; private static readonly HY = -0.16;
+  /** hinge station: under the spreader beams (z), below the plate (y); arm length to the saddle contact */
+  private static readonly HZ = 0.62; private static readonly HY = -0.16; private static readonly ARM = 0.8;
+  private static readonly CLEVIS_Z = 1.36; private static readonly CLEVIS_Y = -0.05; private static readonly RA = 0.55;
+  private static readonly CHAIN_N = 24; private static readonly CHAIN_X = 2.3; private static readonly CHAIN_Z = 1.36;
+
   constructor() {
-    const mat = std(0xd4561e, 0.36, 0.55), dark = MAT.dark;
+    const paint = std(0xd4561e, 0.36, 0.55), dark = MAT.dark, steel = VMAT.steel, rubber = VMAT.rubber;
+    const beamMat = std(0x4a4e55, 0.42, 0.75);
+    // spreader beams with end gussets and lightening holes (dark discs) along the web
+    for (const side of [-1, 1]) {
+      const z = side * PickupClamps.HZ;
+      this.root.add(box(beamMat, 4.4, 0.14, 0.18, 0, -0.07, z));
+      for (const x of [-2.2, 2.2]) this.root.add(box(beamMat, 0.06, 0.2, 0.3, x, -0.1, z));
+      for (let k = -3; k <= 3; k++) {
+        if (k === 0) continue;
+        const h = cylZ(dark, 0.035, 0.19, k * 0.55, -0.07, z); this.root.add(h);
+      }
+      // light bars on the outer web, fore and aft
+      for (const x of [-1.9, 1.9]) {
+        const lb = new THREE.Mesh(BOX, this.lightMat); lb.scale.set(0.55, 0.03, 0.012); lb.position.set(x, -0.07, z + side * 0.097); this.root.add(lb);
+      }
+    }
+    // saddle clamps
     for (const x of [-1.55, 1.55]) for (const side of [-1, 1]) {
-      const bracket = box(dark, 0.36, 0.16, 0.24, x, -0.08, side * PickupClamps.HZ); this.root.add(bracket);
-      const pivot = new THREE.Group(); pivot.position.set(x, PickupClamps.HY, side * PickupClamps.HZ);
-      pivot.add(cylX(dark, 0.09, 0.4));
-      const tube = box(mat, 0.2, 0.2, 0.5, 0, 0, side * 0.25); pivot.add(tube);          // cylinder barrel
-      const rod = box(VMAT.steel, 0.1, 0.1, 1, 0, 0, side * 0.5); pivot.add(rod);        // extending rod (scaled)
-      const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.08, 0.34), dark); shoe.castShadow = true; pivot.add(shoe);
-      this.arms.push({ pivot, rod, shoe, side });
+      const z = side * PickupClamps.HZ;
+      this.root.add(box(dark, 0.34, 0.12, 0.22, x, -0.13, z));                       // hinge bracket
+      this.root.add(box(dark, 0.2, 0.1, 0.16, x, PickupClamps.CLEVIS_Y, side * PickupClamps.CLEVIS_Z)); // actuator clevis
+      const pivot = new THREE.Group(); pivot.position.set(x, PickupClamps.HY, z);
+      const pin = cylX(steel, 0.07, 0.42); pivot.add(pin);
+      // rigid arm: tapered box beam along the pivot's local side*z, with a gusset at the root
+      const A = PickupClamps.ARM;
+      pivot.add(box(paint, 0.2, 0.16, A * 0.92, 0, 0, side * A * 0.46));
+      pivot.add(box(paint, 0.12, 0.26, 0.22, 0, -0.04, side * 0.12));
+      const tip = new THREE.Group(); tip.position.set(0, 0, side * A); pivot.add(tip);
+      tip.add(cylX(steel, 0.06, 0.36));                                              // pad pin
+      // curved saddle pad (cylinder): an arc of the hull radius, contact point at the origin, normal +y, liner inside
+      const Rp = 1.56, span = 0.5;
+      const arc = new THREE.Group();
+      for (const [r, m] of [[Rp + 0.05, PAD_PAINT], [Rp + 0.005, PAD_LINER]] as const) {
+        const g = new THREE.CylinderGeometry(r, r, 0.7, 14, 1, true, Math.PI / 2 - span / 2, span);
+        g.rotateZ(Math.PI / 2); g.translate(0, -Rp, 0);
+        const ms = new THREE.Mesh(g, m); ms.castShadow = true; arc.add(ms);
+      }
+      arc.add(box(paint, 0.7, 0.05, 0.3, 0, 0.07, 0));                               // pad backing plate
+      tip.add(arc);
+      // flat pad (box / sled side rail)
+      const flat = new THREE.Group();
+      flat.add(box(paint, 0.7, 0.08, 0.34, 0, 0.04, 0), box(rubber, 0.66, 0.02, 0.3, 0, -0.005, 0));
+      tip.add(flat);
+      // ball-screw actuator: barrel from the clevis, rod from the arm (both re-aimed every frame)
+      const barrel = new THREE.Mesh(BOX, beamMat); barrel.scale.set(0.45, 0.13, 0.13); barrel.castShadow = true;
+      const rod = new THREE.Mesh(BOX, steel); rod.scale.set(0.5, 0.06, 0.06); rod.castShadow = true;
+      this.root.add(barrel, rod);
+      this.arms.push({ pivot, tip, arc, flat, barrel, rod, x, side });
       this.root.add(pivot);
     }
+    // pin lock flags beside each spine pin, on the outer beam face
+    for (const x of [-LV.pinPitch / 2, LV.pinPitch / 2]) for (const side of [-1, 1]) {
+      const f = new THREE.Mesh(BOX, this.flagOpen); f.scale.set(0.16, 0.03, 0.12); f.position.set(x, -0.02, side * (PickupClamps.HZ + 0.17));
+      this.flags.push(f); this.root.add(f);
+      this.root.add(cylZ(dark, 0.03, 0.08, x, -0.02, side * (PickupClamps.HZ + 0.11)));
+    }
+    // down-looking alignment camera with a ring light (reads the pad fiducials on the way down)
+    const cam = new THREE.Group(); cam.position.set(0.25, -0.08, 0.42);
+    cam.add(box(VMAT.v5, 0.2, 0.12, 0.16, 0, 0, 0));
+    const lens = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.05, 0.05, 16), VMAT.lens); lens.position.y = -0.08; cam.add(lens);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.075, 0.012, 6, 20), this.lightMat); ring.rotation.x = Math.PI / 2; ring.position.y = -0.1; cam.add(ring);
+    this.root.add(cam);
+    // drag chain: fixed length, one end on the deck, the other on the carriage end face; the loop rolls with the lift
+    const link = new THREE.BoxGeometry(0.075, 0.06, 0.12);
+    this.chain = new THREE.InstancedMesh(link, std(0x1d1f23, 0.55, 0.3), PickupClamps.CHAIN_N);
+    this.chain.castShadow = true; this.chain.frustumCulled = false;
+    this.root.add(this.chain);
+    this.pose(0);
   }
+
   setTypes(t: readonly string[]): void { this.types = [...t]; }
+
   /** f: frame; lift travel and carried cargo pick the pose; dt smooths the motion. */
   update(f: Float64Array, dt: number): void {
-    this.root.position.y = G.deckUnderY - f[F.lift]!;
+    const lift = f[F.lift]!;
+    this.root.position.y = G.deckUnderY - lift;
     let carried = -1;
     for (let k = 0; k < Math.min(this.types.length, f[F.nCargo]!); k++) if ((f[F.cargo + k * CARGO_STRIDE + 4]! | 0) === 1) carried = k;
     const T = carried >= 0 ? CARGO_TYPES[this.types[carried]!] : undefined;
-    // contact point (y below the plate, z out from the centre) on the carried load
-    let tz = PickupClamps.HZ + 0.45, ty = PickupClamps.HY - 0.02, sa = 0;
+    const H = PickupClamps.HZ, HY = PickupClamps.HY;
+    // contact point (below the plate, out from the centre) and the pad normal angle from vertical
+    let ang = -0.12, sa = 0; // stowed: arms folded flat under the plate, pads up
     if (T && T.handling === 'belly') {
       const axis = -(T.radius + LV.padH);
+      let tz: number, ty: number;
       if (T.shape === 'cylinder') { const a = 50 * Math.PI / 180; tz = Math.sin(a) * (T.radius + 0.06); ty = axis + Math.cos(a) * (T.radius + 0.06); sa = a; }
       else { tz = T.width / 2 + 0.06; ty = axis + T.height / 2 - 0.15; sa = Math.PI / 2; }
+      ang = Math.atan2(-(ty - HY), tz - H);
+      this.cyl = T.shape === 'cylinder' ? 1 : 0;
     }
     const k = 1 - Math.exp(-dt * 2.5);
     this.eng += ((T ? 1 : 0) - this.eng) * k;
-    const dz = tz - PickupClamps.HZ, dy = ty - PickupClamps.HY;
-    const ang = Math.atan2(-dy, dz), len = Math.hypot(dz, dy);
-    this.ang += (ang - this.ang) * k; this.len += (len - this.len) * k; this.shoeA += (sa - this.shoeA) * k;
+    this.ang += (ang - this.ang) * k; this.shoeA += (sa - this.shoeA) * k;
+    // lock flags rotate a quarter turn as the pins lock; light bars: lowering onto a load (lift moving down) = amber
+    this.lock += ((T ? 1 : 0) - this.lock) * (1 - Math.exp(-dt * 4));
+    const dl = dt > 0 ? (lift - this.lastLift) / dt : 0; this.lastLift = lift;
+    this.lowering += ((!T && lift > 0.05 && dl > 0.002 ? 1 : !T && lift > 0.3 ? 0.6 : 0) - this.lowering) * (1 - Math.exp(-dt * 3));
+    this.pose(lift);
+  }
+
+  private pose(lift: number): void {
+    const H = PickupClamps.HZ, A = PickupClamps.ARM, RA = PickupClamps.RA;
     for (const a of this.arms) {
       a.pivot.rotation.x = a.side * this.ang;
-      const l = Math.max(0.4, this.len);
-      a.rod.scale.z = l; a.rod.position.z = a.side * l / 2;
-      a.shoe.position.set(0, 0, a.side * (l + 0.03));
-      a.shoe.rotation.x = a.side * (this.shoeA - this.ang);
+      a.tip.rotation.x = a.side * (this.shoeA - this.ang);
+      a.arc.visible = this.cyl === 1; a.flat.visible = this.cyl !== 1;
+      // actuator from the outboard clevis to the arm at RA of its length (pivot frame -> root frame by hand)
+      const c = Math.cos(this.ang), s = Math.sin(this.ang), d = RA * A;
+      const ay = PickupClamps.HY - s * d, az = a.side * (H + c * d);
+      const cy = PickupClamps.CLEVIS_Y, cz = a.side * PickupClamps.CLEVIS_Z;
+      const L = Math.hypot(ay - cy, az - cz);
+      beam(a.barrel, a.x, cy, cz, a.x, cy + (ay - cy) * Math.min(1, 0.45 / L), cz + (az - cz) * Math.min(1, 0.45 / L));
+      a.barrel.scale.y = a.barrel.scale.z = 0.13;
+      beam(a.rod, a.x, ay, az, a.x, ay + (cy - ay) * Math.min(1, 0.5 / L), az + (cz - az) * Math.min(1, 0.5 / L));
+      a.rod.scale.y = a.rod.scale.z = 0.06;
     }
+    const lk = this.lock;
+    for (const fl of this.flags) { fl.rotation.y = lk * Math.PI / 2; fl.material = lk > 0.5 ? this.flagLocked : this.flagOpen; }
+    const g = this.eng, w = this.lowering;
+    // idle blue -> amber while lowering -> green when carrying (HDR values feed the bloom)
+    this.lightMat.color.setRGB(0.2 + 3.2 * w * (1 - g) + 0.3 * g, 0.6 + 1.6 * w * (1 - g) + 2.6 * g, 2.5 * (1 - w) * (1 - g) + 0.5 * g);
+    // drag chain: fixed length Lc, ends at the deck (y = lift in this frame) and on the plate end face
+    const N = PickupClamps.CHAIN_N, r = 0.1, Lc = 1.1, x0 = PickupClamps.CHAIN_X, z = PickupClamps.CHAIN_Z;
+    const yF = lift, yM = -0.05, xF = x0 + 2 * r, xM = x0;
+    const yc = (yF + yM - Lc + Math.PI * r) / 2; // loop centre height
+    const a1 = Math.max(0, yF - yc), a2 = Math.max(0, yM - yc), tot = a1 + Math.PI * r + a2;
+    for (let i = 0; i < N; i++) {
+      const u = ((i + 0.5) / N) * tot;
+      let x: number, y: number, rot: number;
+      if (u < a1) { x = xF; y = yF - u; rot = Math.PI / 2; }
+      else if (u < a1 + Math.PI * r) { const t = (u - a1) / r; x = x0 + r + r * Math.cos(t); y = yc - r * Math.sin(t); rot = Math.PI / 2 + t; }
+      else { x = xM; y = yc + (u - a1 - Math.PI * r); rot = -Math.PI / 2; }
+      this.p.set(x, y, z); this.e.set(0, 0, rot); this.q.setFromEuler(this.e);
+      this.chain.setMatrixAt(i, this.m4.compose(this.p, this.q, this.one));
+    }
+    this.chain.instanceMatrix.needsUpdate = true;
   }
 }
 
 /** Spine pad on the module top: the physics pad height, long enough for both pin sockets at the sim's pin pitch. */
+/** Fiducial tag (AprilTag-like 6 x 6 code in a black border) for the spreader's alignment camera; two codes. */
+function tagMap(): THREE.CanvasTexture | null {
+  const t = canvasTex(256, 128, (g) => {
+    g.fillStyle = '#f2f2ee'; g.fillRect(0, 0, 256, 128);
+    const codes = [0x9a5c3e1b7, 0x6c39d25e4];
+    for (let k = 0; k < 2; k++) {
+      const x0 = k * 128 + 8, s = 112 / 10;
+      g.fillStyle = '#0b0b0c'; g.fillRect(x0, 8, 112, 112);
+      g.fillStyle = '#f2f2ee';
+      for (let i = 0; i < 6; i++) for (let j = 0; j < 6; j++) if ((codes[k]! / 2 ** (i * 6 + j)) % 2 >= 1) g.fillRect(x0 + (2 + i) * s, 8 + (2 + j) * s, s, s);
+    }
+  }, true);
+  if (t) { t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; t.magFilter = THREE.NearestFilter; }
+  return t;
+}
+const tagTex = tagMap();
+const TAG_MAT = std(0xffffff, 0.9, 0.0, tagTex ? { map: tagTex } : {});
+const SOCKET_RING = new THREE.TorusGeometry(LV.pinDia * 0.95, 0.035, 8, 24).rotateX(Math.PI / 2);
+const SOCKET_CONE = new THREE.CylinderGeometry(LV.pinDia * 0.95, LV.pinDia * 0.55, 0.05, 20, 1, true);
+
+/**
+ * Spine pad on the module top: the physics pad height, long enough for both pin sockets at the sim's pin pitch. Each
+ * socket has a chamfered lead-in cone and a steel collar; two fiducial tags between them give the spreader camera
+ * the pad's pose on the way down.
+ */
 function spinePad(g: THREE.Group, top: number): void {
   g.add(box(MAT.orange, LV.pinPitch + 0.9, LV.padH, 0.6, 0, top + LV.padH / 2, 0));
+  const y = top + LV.padH;
   for (const x of [-LV.pinPitch / 2, LV.pinPitch / 2]) {
-    const s = new THREE.Mesh(new THREE.CylinderGeometry(LV.pinDia * 0.8, LV.pinDia * 0.8, 0.01, 20), MAT.dark);
-    s.position.set(x, top + LV.padH + 0.004, 0); g.add(s);
+    const s = new THREE.Mesh(new THREE.CylinderGeometry(LV.pinDia * 0.55, LV.pinDia * 0.55, 0.01, 20), MAT.dark);
+    s.position.set(x, y + 0.004, 0); g.add(s);
+    const cone = new THREE.Mesh(SOCKET_CONE, MAT.dark); cone.position.set(x, y - 0.015, 0); g.add(cone);
+    const ring = new THREE.Mesh(SOCKET_RING, VMAT.steel); ring.position.set(x, y + 0.01, 0); ring.castShadow = true; g.add(ring);
+  }
+  const tag = new THREE.Mesh(new THREE.PlaneGeometry(1.0, 0.5).rotateX(-Math.PI / 2), TAG_MAT); tag.position.set(0, y + 0.006, 0); g.add(tag);
+}
+
+/** Saddle strike plates where the spreader's clamp pads land: curved on a cylinder hull at +-50 deg, flat on rails. */
+function strikePlates(g: THREE.Group, T: { shape: string; radius: number; width: number; height: number }): void {
+  for (const x of [-1.55, 1.55]) for (const side of [-1, 1]) {
+    if (T.shape === 'cylinder') {
+      const a = 50 * Math.PI / 180, th = side > 0 ? Math.PI / 2 - a : Math.PI / 2 + a, span = 0.42;
+      const q = new THREE.CylinderGeometry(T.radius + 0.018, T.radius + 0.018, 0.78, 10, 1, true, th - span / 2, span); q.rotateZ(Math.PI / 2);
+      const m = new THREE.Mesh(q, PAD_LINER); m.position.x = x; g.add(m);
+    } else g.add(box(MAT.dark, 0.78, 0.42, 0.03, x, T.height / 2 - 0.15, side * (T.width / 2 + 0.02)));
   }
 }
 
@@ -860,6 +1069,7 @@ function cargoMesh(type: string): THREE.Object3D {
     const hatch = cylX(MAT.frame, 0.7, 0.44, 32); hatch.position.x = L / 2 - 0.1; g.add(hatch);
     for (let k = 0; k < 4; k++) { const a = (k / 4) * Math.PI * 2 + Math.PI / 4; const pt = box(MAT.frame, 0.35, 0.3, 0.06, L / 2 + 0.15, Math.sin(a) * 0.85, Math.cos(a) * 0.85); pt.rotation.x = -a; g.add(pt); }
     spinePad(g, R);
+    strikePlates(g, T);
     // handrails along both upper flanks, stencil and hazard band on each side
     for (const z of [-1, 1]) {
       const yy = R * 0.62, zz = z * R * 0.8;
@@ -892,6 +1102,7 @@ function cargoMesh(type: string): THREE.Object3D {
     // spine: a beam from the container roof up to the pad the pins land in
     g.add(box(MAT.frame, LV.pinPitch + 0.6, T.radius - H / 2, 0.35, 0, (T.radius + H / 2) / 2, 0));
     spinePad(g, T.radius);
+    strikePlates(g, T);
   } else {
     g.add(wbox(body, T.length, T.height, T.width, 0, 0, 0, 2));
     g.add(box(MAT.frame, 0.2, 0.2, 0.2, 0, T.height / 2 + 0.1, 0));
@@ -1097,16 +1308,9 @@ export class SiteModels {
     // ejecta berm around the pad: bulldozed regolith mounds, ~3 m high, outside the graded pad, open toward the haul road
     {
       const pz = s.flat.find((f) => f.id === 'pad'), R = (pz?.r ?? 70) + 8, road = Math.atan2(s.t.z, s.t.x);
-      const g = new THREE.Group(), mound = lumpy(new THREE.SphereGeometry(1, 20, 9, 0, Math.PI * 2, 0, Math.PI / 2), 0.09, 3.0), soil = SITE.regolith;
-      const n = Math.round((2 * Math.PI * R) / 5);
-      for (let i = 0; i < n; i++) {
-        const a = (i / n) * Math.PI * 2, da = Math.atan2(Math.sin(a - road), Math.cos(a - road));
-        if (Math.abs(da) < 22 / R) continue;                                  // 44 m gap for the haul road
-        const x = s.pad.x + Math.cos(a) * R, z = s.pad.z + Math.sin(a) * R, w = ((i * 7919) % 13) / 13;
-        const m = new THREE.Mesh(mound, soil); m.position.set(x, heightAt(x, z) - 0.4, z);
-        m.scale.set(4.2 + w, 3.0 + w * 0.6, 5.5); m.rotation.y = -a; g.add(m);
-      }
-      this.root.add(bakeInPlace(g));
+      const berm = new THREE.Mesh(bermRing(s.pad.x, s.pad.z, R, road, 22 / R, heightAt), SITE.regolith);
+      berm.castShadow = true; berm.receiveShadow = true;
+      this.root.add(berm);
     }
     // lander on the pad: foil-wrapped octagonal descent stage, white crew/cargo deck, four cantilevered legs with
     // secondary struts and pads, descent engine bell, RCS quads, tanks peeking from the bays, ladder, nav lights

@@ -14,6 +14,18 @@ test('M6 full logistics cycle: every module berthed, then parked on the dock', a
   assert.ok(Number(r!.report.dockOffset) < 0.1, why(r!));
 });
 
+test('CY full round: the first module berthed, then parked on the dock, all in one press', async () => {
+  const { sim, runs: [r] } = await runMissions(['CY'], 8000);
+  assert.equal(r!.report.result, 'done', why(r!));
+  assert.equal(sim.world().berthed, 1);
+  assert.equal(sim.world().docked, true);
+  assert.ok(Number(r!.report.dockOffset) < 0.1, why(r!));
+  // a second press runs the next round from the dock
+  const { sim: s2 } = await runMissions(['CY', 'CY'], 8000);
+  assert.equal(s2.world().berthed, 2);
+  assert.equal(s2.world().docked, true);
+});
+
 test('M7 dead reckoning over a 2 km loop stays inside the 5 % limit', async () => {
   const { runs: [r] } = await runMissions(['M7'], 3000);
   assert.equal(r!.report.result, 'done', why(r!));

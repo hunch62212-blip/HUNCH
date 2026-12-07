@@ -20,6 +20,7 @@ const SCENARIOS: { id: string; title: string; opts: Partial<StartOptions>; missi
   { id: 'M3', title: 'Pick up cargo', opts: {}, missions: ['M3'] },
   { id: 'M4', title: 'Transport (M3, then M4)', opts: {}, missions: ['M3', 'M4'] },
   { id: 'M5', title: 'Berth (M3, M4, then M5)', opts: {}, missions: ['M3', 'M4', 'M5'] },
+  { id: 'CY', title: 'Full round: one module to a port, back to the dock', opts: {}, missions: ['CY'] },
   { id: 'M6', title: 'Full logistics cycle', opts: {}, missions: ['M6'] },
   { id: 'M7', title: 'Dead-reckoning loop', opts: {}, missions: ['M7'] },
   { id: 'M8', title: 'Box cargo cycle', opts: {}, missions: ['M8'] },

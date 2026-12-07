@@ -254,3 +254,36 @@ Terrain shader: mid-range relief bends the normal out to the horizon, ejecta ray
 - Auto counterbalance (`physworld.ts` `stepBallast`, params `BALLAST`): the two battery packs (900 kg) ride on a cross-slide, +-0.9 m fore-aft and +-0.45 m lateral at 0.12 m/s. The controller moves them so the line of gravity-minus-acceleration through the CoM lands on the support-polygon centre; the Rapier mass properties follow. In the snapshot and the hash.
 - HUD: vertical accelerator/brake bar (drive torque up, regen and friction brake down) with measured acceleration; traction-control share per wheel; drive and stability block (setpoint vs cap, accel, yaw rate, pitch, roll, tip margin in degrees, counterweight position and target, grip, side slide, brake, mass, hub torques, wheel loads). Speed gauge now scales to the cap.
 - Render: cargo cradle after the 40-ft logistics module reference (skid beams, cross truss, saddles or flat bearers, four splayed end legs with foot pads, all inside the rover's wheel lane); belly pickup clamps (four hinged saddle clamps that close on the cylinder shoulders or the box side rails when a module is carried); rocker-bogie emphasised (anodised orange box beams on the procedural model; orange links and large bearing housings on the CAD model). Animation only: the spine pins still carry the load in physics.
+
+## 2026-12-07 V2: slip limiter, crab-compensated odometry, clearance-aware routes, obstacle guard, port lead-in, Full round button, pickup spreader
+- Slip limiter (`rover.ts`, `D.slipTarget` 0.3 and `D.slipV0` 0.06 m/s, both [ASSUMED]): the free-rolling middle idler on each side measures ground speed; a driven rim may turn at most 30 % faster (plus 0.06 m/s from rest), so the wheels stop digging in on climbs and soft ground. Works below the traction-control speed gate. Measured over 30 s from rest: 15 deg climb 4.37 -> 17.63 m (mean slip 0.85 -> 0.30), 12 deg soft soil 3.89 -> 19.18 m, flat ground unchanged (26.8 m).
+- Crab compensation (`sensors.ts` `beta`, `SN.voBetaSigma` 0.3 deg [ASSUMED]): visual odometry measures the ground-track angle; dead reckoning integrates along yaw + beta, and pure pursuit steers the course instead of the nose, so side slip on slopes no longer pulls the rover off its path.
+- Route planner (`nav.ts`): soft clearance band 8 m beyond the hard inflation (extra cost 2 u^2; `MI.clearBand`, `MI.clearCost`), so routes keep a margin and go around rock fields; corners are rounded with drivable arcs (6 m empty, 18 m loaded), shrunk to fit and checked against hazards and structures (`filletPath`, `clearance`).
+- Port lead-in (`MI.leadLane` 24 m [ASSUMED]): a route to a port now reaches a point 30 m back on the port axis from outside a lane over that run, then drives the last 30 m straight, so the loaded rover arrives on the axis. If a rock sits on the run, or the rover is already inside the lane, it plans direct. This fixes M6 with the new planner: the second module's route arrived 155 deg off the axis, the 18 m turn left the rover 30 m beside the port, and `berth.approach` stood still until its 880 s timeout.
+- `berth.approach`: stopping at the end of the axis run without capture now counts as a stall, like pushing on the bellows (10 s), and backs off. `berth.retreat` backs off 15 m, plus 2 m for every metre of lateral error above 1 m.
+- Obstacle guard (`guardAhead`, `MI.guardMargin` 1 m [ASSUMED]): checks the arc the rover is actually driving (body width + 0.1 m) against mapped rocks, out to the stopping distance + 3 m. It slows so the rover stops 1 m short, then backs off and replans, and fails the leg after `legRetries`. It covers rocks only; the planner and the berthing states handle structures.
+- Stuck marks (`MI.stuckMark` 3 m [ASSUMED]): when stuck, a 3 m keep-out is added just ahead of the nose (unless that is near the goal) before backing off, so the replan goes around it.
+- Mission CY "Full round (one cycle)": pick up the next pad-row module, berth it at a free port, then drive back and park on the power dock. It comes with:
+  - a HUD "FULL ROUND" button with step progress, and the F key;
+  - a judge scenario, the golden `replays/CY.json`, and a slow test (one round, then two rounds);
+  - a HUD Navigation panel showing rocks mapped, replans, guard distance and crab angle.
+- Render:
+  - The pickup is redesigned as a spreader frame: twin beams with gussets and light bars; four rigid saddle arms on ball-screw actuators; lock flags; an alignment camera with a ring light; and a drag chain.
+  - Spine pads get fiducial tags, socket cones and steel rings, and the cargo gets strike plates.
+  - The ejecta berm is one continuous swept ring instead of repeated mounds.
+  - Hazards are drawn as red rings. This fixes the old overlay, which used the radius as z.
+  - New dashed camera-range ring, and the hazard overlay is now on by default.
+  - The path is drawn as a ribbon with chevrons flowing to the goal, plus a goal ring.
+  - The camera framing is lower and closer.
+- Goldens re-recorded, because the drive, odometry and planner changed. Mission times:
+
+  | Mission | Before (s) | After (s) |
+  |---|---|---|
+  | M4 | 2720 | 2742 |
+  | M5 | 2903 | 2922 |
+  | M6 | 12754 | 12904 |
+  | M8 | 2870 | 2901 |
+  | CY | new | 3118 |
+
+  M1-M3, M7, M9, M10, NP and NP-real take the same time as before.
+- Verified: typecheck, layer lint, fast tests, `test:long` (18/18), and all 13 goldens. The render changes have not been checked by eye in the live app.

@@ -121,7 +121,7 @@ export class Scene3D {
     const s = sc.site.start;
     const y0 = this.terrain.heightAt(s.x, s.z);
     this.controls.target.set(s.x, y0 + 2, s.z);
-    this.camera.position.set(s.x - 26, y0 + 13, s.z + 18);
+    this.camera.position.set(s.x - 17, y0 + 6.5, s.z + 12); // low three-quarter hero framing
     this.lastFocus.copy(this.controls.target);
 
     this.horizon = typeof Worker !== 'undefined' ? new Worker(new URL('../worker/horizon.worker.ts', import.meta.url), { type: 'module' }) : null;
@@ -267,7 +267,7 @@ export class Scene3D {
         this.tmp.subVectors(this.focus, this.lastFocus);
         if (this.tmp.lengthSq() > 400 * 400) { // teleport (restart): re-frame
           this.controls.target.copy(this.focus);
-          this.camera.position.set(this.focus.x - 26, this.focus.y + 11, this.focus.z + 18);
+          this.camera.position.set(this.focus.x - 17, this.focus.y + 4.5, this.focus.z + 12);
         } else { this.controls.target.add(this.tmp); this.camera.position.add(this.tmp); }
       }
       this.controls.update();

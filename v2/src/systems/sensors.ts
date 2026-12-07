@@ -17,7 +17,9 @@ export class Sensors {
   readonly encAngle = new Float64Array(6); readonly encSpeed = new Float64Array(6);
   private readonly trueAngle = new Float64Array(6);
   /** visual odometry ground speed (m/s), last VO fix position */
-  vo = 0; private voX = NaN; private voZ = NaN; private nextVo = 0; private nextSun = 0;
+  vo = 0;
+  /** visual odometry ground-track angle to the heading (rad, + left): the crab angle of a side-slope slide, low-passed */
+  beta = 0; private voX = NaN; private voZ = NaN; private nextVo = 0; private nextSun = 0;
   /** estimate: position, heading, speed; heading error budget grows without sun fixes */
   x = 0; z = 0; yaw = 0; speed = 0; headingSigma = 0;
   /** slip estimate (0 = rolling, 1 = spinning) left, right, mean */
@@ -55,9 +57,14 @@ export class Sensors {
       if (!Number.isNaN(this.voX)) {
         const dx = p.x - this.voX, dz = p.z - this.voZ;
         const dist = Math.sqrt(dx * dx + dz * dz) * (1 + SN.voNoiseRel * r.normal()) + SN.voNoiseAbs * r.normal();
-        const fwd = dx * Math.cos(p.yaw) - dz * Math.sin(p.yaw);
+        const fwd = dx * Math.cos(p.yaw) - dz * Math.sin(p.yaw), lat = -(dx * Math.sin(p.yaw) + dz * Math.cos(p.yaw));
         this.vo = (fwd >= 0 ? dist : -dist) / per;
-      }
+        // the same frame pair gives the direction of travel in the camera frame: the slide angle on a side slope
+        if (Math.abs(fwd) > 0.02) {
+          const sg = fwd >= 0 ? 1 : -1, b = Math.atan2(sg * lat, sg * fwd) + SN.voBetaSigma * r.normal();
+          this.beta += (Math.max(-0.35, Math.min(0.35, b)) - this.beta) * 0.5;
+        } else this.beta *= 0.5;
+      } else this.beta = 0;
       this.voX = p.x; this.voZ = p.z;
     }
     // heading: gyro integration, sun-sensor fixes
@@ -75,8 +82,10 @@ export class Sensors {
     // speed and position: VO when it has a fix, else encoders
     const enc = this.encMean();
     this.speed = Number.isNaN(this.voX) ? enc : this.vo;
-    this.x += this.speed * Math.cos(this.yaw) * dt;
-    this.z -= this.speed * Math.sin(this.yaw) * dt;
+    // dead reckoning along the measured ground track (heading + VO crab angle), not the heading alone
+    const course = this.yaw + this.beta;
+    this.x += this.speed * Math.cos(course) * dt;
+    this.z -= this.speed * Math.sin(course) * dt;
     // slip per side from the driven wheels with working encoders
     const sl = this.sideSpeed(0), sr = this.sideSpeed(1);
     const sv = (v: number): number => (Math.abs(v) > 0.05 ? Math.max(0, Math.min(1, (v - this.vo) / v)) : 0);
@@ -97,7 +106,7 @@ export class Sensors {
 
   snapshot(): number[] {
     return [this.gyro, this.pitch, this.roll, this.bias, this.biasEst, ...this.encAngle, ...this.encSpeed, ...this.trueAngle, this.vo, this.voX, this.voZ,
-      this.nextVo, this.nextSun, this.x, this.z, this.yaw, this.speed, this.headingSigma, this.slipL, this.slipR, this.slip, +this.imuOk, +this.sunOk, ...this.encOk];
+      this.nextVo, this.nextSun, this.x, this.z, this.yaw, this.speed, this.headingSigma, this.slipL, this.slipR, this.slip, this.beta, +this.imuOk, +this.sunOk, ...this.encOk];
   }
 
   restore(a: readonly number[]): void {
@@ -106,7 +115,7 @@ export class Sensors {
     this.gyro = n(); this.pitch = n(); this.roll = n(); this.bias = n(); this.biasEst = n();
     for (const arr of [this.encAngle, this.encSpeed, this.trueAngle]) for (let i = 0; i < 6; i++) arr[i] = n();
     this.vo = n(); this.voX = n(); this.voZ = n(); this.nextVo = n(); this.nextSun = n();
-    this.x = n(); this.z = n(); this.yaw = n(); this.speed = n(); this.headingSigma = n(); this.slipL = n(); this.slipR = n(); this.slip = n();
+    this.x = n(); this.z = n(); this.yaw = n(); this.speed = n(); this.headingSigma = n(); this.slipL = n(); this.slipR = n(); this.slip = n(); this.beta = n();
     this.imuOk = !!n(); this.sunOk = !!n();
     for (let i = 0; i < 6; i++) this.encOk[i] = n();
   }

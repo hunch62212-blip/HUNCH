@@ -37,6 +37,14 @@ button:disabled { opacity: 0.45; cursor: default; }
 
 /* left: missions and controls */
 #left { position: absolute; top: calc(var(--top-h, 48px) + 16px); left: 8px; width: 236px; padding: 8px 10px; max-height: calc(100% - var(--top-h, 48px) - 32px); overflow: auto; }
+.rbox { display: grid; gap: 4px; }
+button.round { padding: 9px 0; font-weight: 800; letter-spacing: 0.08em; color: #04141a; border: 0;
+  background: linear-gradient(180deg, #5eead4, #22d3ee); box-shadow: 0 0 0 1px rgba(94, 234, 212, 0.5), 0 6px 18px rgba(34, 211, 238, 0.25); }
+button.round:hover { filter: brightness(1.08); }
+button.round.on { background: linear-gradient(180deg, #fde68a, #f59e0b); box-shadow: 0 0 0 1px rgba(253, 230, 138, 0.6), 0 6px 18px rgba(245, 158, 11, 0.3); }
+.rprog { height: 4px; border-radius: 2px; background: rgba(255, 255, 255, 0.08); overflow: hidden; }
+.rprog i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #22d3ee, #a7f3d0); transition: width 0.4s; }
+#rstep { font-size: 10.5px; line-height: 1.3; min-height: 2.6em; }
 .mgrid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
 .mgrid button { padding: 6px 0; font-weight: 600; }
 .cgrid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }

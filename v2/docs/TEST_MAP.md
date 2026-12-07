@@ -139,9 +139,10 @@ Which checks cover each requirement of the rebuild, then every test by file. Fas
 
 - golden ${sc.id}: replay matches every recorded hash
 
-## slow/missions.test.ts (7)
+## slow/missions.test.ts (8)
 
 - M6 full logistics cycle: every module berthed, then parked on the dock
+- CY full round: the first module berthed, then parked on the dock, all in one press
 - M7 dead reckoning over a 2 km loop stays inside the 5 % limit
 - M8 box cargo: pick CC-20B and berth it
 - M9 scout lead: hazards reach the rover map and the planner replans
