@@ -40,6 +40,8 @@ export class Battery {
   /** last tick: terminal voltage, current (+ discharge), resistance, heat (W) */
   V = BAT.nominalV; I = 0; R = BAT.internalR; heatW = 0;
   overload = false;
+  /** dock charge cycle running: set at chargeStartSoc, cleared at chargeTargetSoc */
+  charging = false;
 
   nClosed(): number { let n = 0; for (let i = 0; i < NS; i++) n += this.closed[i]!; return n; }
   /** stored energy in all strings (J) */
@@ -54,13 +56,14 @@ export class Battery {
     return n ? ((BAT.internalR * NS) / n) * (1 + BAT.coldRperK * Math.max(0, BAT.coldRref - this.T)) : Infinity;
   }
 
-  /** Terminal power the pack takes right now (W). */
-  chargeAcceptW(): number {
+  /** Terminal power the pack takes right now (W). The dock waits for a charge cycle; regen and the blanket do not. */
+  chargeAcceptW(dock = true): number {
     const n = this.nClosed();
     if (!n || this.T < BAT.chargeMinT) return 0;
     const soc = this.soc();
-    if (soc >= 0.999) return 0;
-    return Math.min(DOCKP.roverDockMaxW * (n / NS), DOCKP.chargeCRate * ((n * CS) / 3600) * chargeTaper(soc));
+    if (soc >= BAT.chargeTargetSoc || (dock && !this.charging && soc > BAT.chargeStartSoc)) return 0;
+    return Math.min(DOCKP.roverDockMaxW * (n / NS), DOCKP.chargeCRate * ((n * CS) / 3600) * chargeTaper(soc))
+      * Math.min(1, (BAT.chargeTargetSoc - soc) / 0.005); // ease into the limit so long time steps do not overshoot it
   }
 
   /**
@@ -158,9 +161,9 @@ export class PowerSystem {
     let L = 0;
     for (let i = 0; i < lw.length; i++) L += lw[i]!;
     const room = L + this.bat.chargeAcceptW();
-    const dockIn = Math.min(dockW, room);
-    const regenIn = Math.min(regen, Math.max(0, room - dockIn));
-    const solarIn = Math.min(solarW, Math.max(0, room - dockIn - regenIn));
+    const dockIn = Math.min(dockW, room), free = L + this.bat.chargeAcceptW(false);
+    const regenIn = Math.min(regen, Math.max(0, free - dockIn));
+    const solarIn = Math.min(solarW, Math.max(0, free - dockIn - regenIn));
     this.dumpW = regen - regenIn;
     const s = this.srcW;
     s[SRC_I.dock] = dockIn; s[SRC_I.solar] = solarIn; s[SRC_I.regen] = regenIn;
@@ -174,6 +177,8 @@ export class PowerSystem {
 
   private updateModes(): void {
     const soc = this.bat.soc();
+    if (soc <= BAT.chargeStartSoc) this.bat.charging = true;
+    else if (soc >= BAT.chargeTargetSoc - 0.001) this.bat.charging = false;
     const want = this.survivalCmd === 'on' ? true : this.survivalCmd === 'off' ? false
       : this.survival ? soc < BAT.survivalExit : soc < BAT.survivalEnter;
     if (want !== this.survival) {
@@ -201,7 +206,7 @@ export class PowerSystem {
     const b = this.bat;
     return [...b.E, ...b.closed, b.T, b.V, b.I, b.R, b.heatW, +b.overload, ...this.loadW, ...this.srcW, ...this.outJ, ...this.inJ,
       this.lossJ, this.clampJ, this.stored0, +this.arrayCmd, this.arrayDeploy, this.arrayW,
-      ['auto', 'on', 'off'].indexOf(this.survivalCmd), +this.survival, +this.low, +this.depleted, this.dumpW];
+      ['auto', 'on', 'off'].indexOf(this.survivalCmd), +this.survival, +this.low, +this.depleted, this.dumpW, +b.charging];
   }
 
   restore(a: readonly number[]): void {
@@ -214,7 +219,7 @@ export class PowerSystem {
     this.lossJ = next(); this.clampJ = next(); this.stored0 = next();
     this.arrayCmd = !!next(); this.arrayDeploy = next(); this.arrayW = next();
     this.survivalCmd = (['auto', 'on', 'off'] as const)[next()] ?? 'auto';
-    this.survival = !!next(); this.low = !!next(); this.depleted = !!next(); this.dumpW = next();
+    this.survival = !!next(); this.low = !!next(); this.depleted = !!next(); this.dumpW = next(); b.charging = !!next();
   }
 }
 

@@ -10,7 +10,7 @@ import { Sim } from '../../exec/sim.ts';
 import { paramsCanonical } from '../../params/index.ts';
 import { D } from '../../params/vehicle.ts';
 import { ARM_PHASES } from '../../systems/arm.ts';
-import { LOAD_IDS, SOURCE_IDS } from '../../systems/power.ts';
+import { LOAD_IDS, SOURCE_IDS, SRC_I } from '../../systems/power.ts';
 import { COVER_MODES, NB, NODES, NV } from '../../systems/thermal.ts';
 import { KIT_KG, LRUS } from '../../params/faults.ts';
 import { FRAME_LEN, FrameWriter, packFrame } from './frame.ts';
@@ -154,6 +154,8 @@ function sendUi(): void {
       sources: SOURCE_IDS.map((n, i) => ({ name: n, kwh: pw.inJ[i]! * KWH })),
       lossKwh: pw.lossJ * KWH, clampKwh: pw.clampJ * KWH, storedKwh: pw.bat.stored() * KWH, stored0Kwh: pw.stored0 * KWH,
       balanceJ: pw.balance(), soc: pw.bat.soc(), survival: pw.survival, packW: rv.elecW,
+      dockW: pw.srcW[SRC_I.dock]!, solarW: pw.srcW[SRC_I.solar]!, regenW: pw.srcW[SRC_I.regen]!,
+      outW: pw.loadW.reduce((a, b) => a + b, 0), dumpW: pw.dumpW,
     },
     dock: { bankKwh: sys.dock.bank * KWH, bankCapKwh: sys.dock.bankCap * KWH, solarW: sys.dock.solarW, deliveredW: sys.dock.deliveredW, coupled: sys.dock.coupled, night: sys.dock.night },
     faults: sys.health.faults.filter((f) => f.active || f.detected).map((f) => ({ key: f.key, id: f.mode.id, inst: f.inst, title: f.mode.title, severity: f.mode.severity, active: f.active, detected: f.detected })),
@@ -163,7 +165,6 @@ function sendUi(): void {
     nav: navUi(s),
     thermal: NODES.map((n, i) => ({ name: n, c: sys.thermal.T[i]! - 273.15 })),
     rad: radUi(s), maint: maintUi(s),
-    scout: { mode: sys.scout.mode, x: sys.scout.x, z: sys.scout.z, batt: sys.scout.soc() },
     hazards: Float32Array.from(hz.h.subarray(0, Math.min(hz.n, 600) * 3)), nHaz: Math.min(hz.n, 600),
     path: pathArr, pathVersion,
   };

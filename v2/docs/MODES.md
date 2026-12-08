@@ -49,6 +49,7 @@ Every state has an exit-to-safe path: a failing entry precondition, guard (on th
 | next | mission | Advance to the next task of the program and dispatch it. | - | - |
 | go | mission | Drive to a point on a planned path. | - | - |
 | go.plan | go | Plan an A* path over slope, hazards and structures to the goal. | - | - |
+| go.depart | go | Back straight out of the dust shed on the dock axis, then plan. | 120 s | - |
 | go.follow | go | Pure pursuit along the path with the speed governor; replan when a new hazard blocks it. | per leg | - |
 | go.backup | go | Reverse straight for backupDist, then replan. | 40 s | - |
 | line | mission | Line up on the cargo axis with fiducials. | - | - |
@@ -78,7 +79,7 @@ Every state has an exit-to-safe path: a failing entry precondition, guard (on th
 | park.retreat | park | Reverse 10 m along the dock axis and try again. | 200 s | - |
 | sleep | mission | Asleep on the dock (avionics low power, macro-steps) until the sun rises after a night. | - | - |
 | strand | mission | Cannot reach the dock before sunset: stop, force survival mode and wait for sunrise. | - | - |
-| act | mission | One-shot scenario action (scout, scan-match switch, mark, report). | - | - |
+| act | mission | One-shot scenario action (scan-match switch, mark, report, next haul). | - | - |
 | wait | mission | Wait a fixed time. | - | - |
 | done | - | Program complete. | - | - |
 | failed | - | Exit-to-safe: latch safe mode with the reason and stop. | - | - |
@@ -105,7 +106,6 @@ Every command returns `{accepted, reason}`; the reason is the text of the first 
 | portFree | every habitat port is taken |
 | liftOk | lift inhibited by a fault |
 | armIdle | the arm is busy |
-| scoutAlive | the scout battery is flat |
 | resetNeeded | nothing to reset: no E-stop or safe stop is latched |
 | notDocked | already coupled to the power dock |
 | causeClear | the drive-stop fault is still active: repair it first |
@@ -122,7 +122,6 @@ Every command returns `{accepted, reason}`; the reason is the text of the first 
 | resume | mission, held |
 | lift | noEstop, noSafe, noMission, standing, liftOk |
 | arm | noEstop, noSafe, noMission, standing, armIdle |
-| scout | scoutAlive |
 | survival | (always accepted) |
 | fault | (always accepted) |
 | maint | (always accepted) |
@@ -141,12 +140,11 @@ Every command returns `{accepted, reason}`; the reason is the text of the first 
 | M6 | Full logistics cycle | Every module on the pad row to a port in manifest order, then park on the power dock. | noEstop, noSafe, noSurvival, driveOk, noMission, reserve, empty, cargoLeft, portFree, liftOk |
 | M7 | Dead-reckoning check | Drive a 2 km loop without fiducials and report the estimate error against the 5 % limit. | noEstop, noSafe, noSurvival, driveOk, noMission, reserve |
 | M8 | Box cargo cycle | Pick up the 20 ft box (CC-20B) and berth it. | noEstop, noSafe, noSurvival, driveOk, noMission, reserve, empty, portFree, liftOk |
-| M9 | Scout lead | Send the scout ahead on a 400 m leg; its hazards go into the rover map and the planner avoids them. | noEstop, noSafe, noSurvival, driveOk, noMission, reserve, scoutAlive |
 | M10 | Fault on the move | Drive a 300 m leg, lose the front-left hub controller on the way; FDIR detects it, applies the response and the rover arrives. | noEstop, noSafe, noSurvival, driveOk, noMission, reserve |
 | M11 | Container haul | Deadlift the 20 ft container (CC-20B) off the ground, haul it to the drop-off next to the solar power dock, lower it onto its skids, back out and drive back to the start. | noEstop, noSafe, noSurvival, driveOk, noMission, reserve, empty, liftOk |
 | NP | Night park | Park on the power dock and sleep through the night; if the dock cannot be reached before sunset, stop and survive the night in place. | noEstop, noSafe, noSurvival, driveOk, noMission |
 | RTD | Return to dock | Drive to the power dock and couple for charging. | noEstop, noSafe, noSurvival, driveOk, noMission, notDocked |
-| CY | Full round (one cycle) | One complete delivery round: pick up the next module on the pad row, carry it to a free habitat port, berth and hand it over, then drive back and park on the power dock to charge. | noEstop, noSafe, noSurvival, driveOk, noMission, reserve, empty, cargoLeft, portFree, liftOk |
+| CY | Haul until charge is due | Carry modules from the pad row to free habitat ports, one after another. Return to the power dock only when the pack is down to the charging level, or when there is nothing left to carry. | noEstop, noSafe, noSurvival, driveOk, noMission, reserve, empty, cargoLeft, portFree, liftOk |
 
 ### Task programs
 
@@ -162,9 +160,8 @@ For a fresh site with every module on the pad row. Point goals are shown in a fr
 | M6 | select cargo CM-40A → drive to the cargo approach → line → straddle → pick → exit → drive to the port approach → berth → select cargo CC-20B → drive to the cargo approach → line → straddle → pick → exit → drive to the port approach → berth → select cargo CP-36C → drive to the cargo approach → line → straddle → pick → exit → drive to the port approach → berth → drive to the dock approach → park |
 | M7 | scan-off → mark → drive to (500, -20) → drive to (1000, 0) → drive to (500, 20) → drive to (0, 0) → report → scan-on |
 | M8 | select cargo CC-20B → drive to the cargo approach → line → straddle → pick → exit → drive to the port approach → berth |
-| M9 | mark → scout-lead → drive to (400, 0) → scout-recall → report |
 | M10 | mark → drive to (300, 0) → report |
 | M11 | select cargo CC-20B → drive to the cargo approach → line → straddle → pick → exit → drive to the drop-off → place → clear → drive to the start area |
 | NP | drive to the dock approach → park → sleep |
 | RTD | drive to the dock approach → park |
-| CY | select cargo CM-40A → drive to the cargo approach → line → straddle → pick → exit → drive to the port approach → berth → drive to the dock approach → park |
+| CY | select cargo CM-40A → drive to the cargo approach → line → straddle → pick → exit → drive to the port approach → berth → next-haul |

@@ -581,6 +581,7 @@ export function siteBoxes(site: Site, cargo: readonly { type: string; x: number;
   out.length = 0;
   out.push({ x: site.hab.x, z: site.hab.z, yaw: site.heading, hl: W.habDepth / 2, hw: W.habWidth / 2 });
   for (const m of site.dockMasts) out.push({ x: m.x, z: m.z, yaw: 0, hl: 0.6, hw: 0.6 });
+  for (const side of [-1, 1]) out.push({ x: site.dock.x + site.l.x * side * W.shedHalfW, z: site.dock.z + site.l.z * side * W.shedHalfW, yaw: site.heading, hl: W.shedHalfL, hw: W.shedWallT / 2 });
   // lander on the pad (no-go core) and the relay mast are surveyed obstacles too
   // (the lander's footprint, legs out to ~6.8 m; the 32 m blast core is a no-go only while a lander flies)
   out.push({ x: site.lander.x, z: site.lander.z, yaw: 0, hl: LANDER_HALF, hw: LANDER_HALF });

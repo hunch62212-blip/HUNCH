@@ -4,7 +4,7 @@
 import { MI } from '../params/mission.ts';
 import type { World } from './world.ts';
 
-export const MISSION_IDS = ['M1', 'M2', 'M3', 'M4', 'M5', 'M6', 'M7', 'M8', 'M9', 'M10', 'M11', 'NP', 'RTD', 'CY'] as const;
+export const MISSION_IDS = ['M1', 'M2', 'M3', 'M4', 'M5', 'M6', 'M7', 'M8', 'M10', 'M11', 'NP', 'RTD', 'CY'] as const;
 export type MissionId = (typeof MISSION_IDS)[number];
 
 export type Command =
@@ -18,7 +18,6 @@ export type Command =
   | { kind: 'resume' }
   | { kind: 'lift'; s: number }
   | { kind: 'arm'; op: 'pick' | 'place' }
-  | { kind: 'scout'; mode: 'lead' | 'hold' | 'recall' | 'parked' }
   | { kind: 'survival'; mode: 'auto' | 'on' | 'off' }
   | { kind: 'fault'; op: 'inject' | 'repair'; id: string; inst?: string }
   /** swap the line-replaceable unit behind a detected fault (key 'mode:instance'), or cancel the swap under way */
@@ -53,7 +52,6 @@ export const PRE = {
   portFree: pre('portFree', 'every habitat port is taken', (w) => w.freePort >= 0),
   liftOk: pre('liftOk', 'lift inhibited by a fault', (w) => !w.fx.liftInhibit),
   armIdle: pre('armIdle', 'the arm is busy', (w) => !w.armBusy),
-  scoutAlive: pre('scoutAlive', 'the scout battery is flat', (w) => w.scoutMode !== 'dead'),
   resetNeeded: pre('resetNeeded', 'nothing to reset: no E-stop or safe stop is latched', (w) => w.estop || w.safeReason !== ''),
   notDocked: pre('notDocked', 'already coupled to the power dock', (w) => !w.docked),
   causeClear: pre('causeClear', 'the drive-stop fault is still active: repair it first', (w) => !w.fx.driveStop),
@@ -74,7 +72,6 @@ export const COMMAND_PRE: { readonly [K in CommandKind]: readonly PreId[] } = {
   resume: ['mission', 'held'],
   lift: ['noEstop', 'noSafe', 'noMission', 'standing', 'liftOk'],
   arm: ['noEstop', 'noSafe', 'noMission', 'standing', 'armIdle'],
-  scout: ['scoutAlive'],
   survival: [],
   fault: [],
   maint: [],
@@ -93,12 +90,11 @@ export const MISSIONS: readonly MissionDef[] = [
   { id: 'M6', title: 'Full logistics cycle', text: 'Every module on the pad row to a port in manifest order, then park on the power dock.', pre: [...START, 'reserve', 'empty', 'cargoLeft', 'portFree', 'liftOk'] },
   { id: 'M7', title: 'Dead-reckoning check', text: 'Drive a 2 km loop without fiducials and report the estimate error against the 5 % limit.', pre: [...START, 'reserve'] },
   { id: 'M8', title: 'Box cargo cycle', text: 'Pick up the 20 ft box (CC-20B) and berth it.', pre: [...START, 'reserve', 'empty', 'portFree', 'liftOk'] },
-  { id: 'M9', title: 'Scout lead', text: 'Send the scout ahead on a 400 m leg; its hazards go into the rover map and the planner avoids them.', pre: [...START, 'reserve', 'scoutAlive'] },
   { id: 'M10', title: 'Fault on the move', text: 'Drive a 300 m leg, lose the front-left hub controller on the way; FDIR detects it, applies the response and the rover arrives.', pre: [...START, 'reserve'] },
   { id: 'M11', title: 'Container haul', text: 'Deadlift the 20 ft container (CC-20B) off the ground, haul it to the drop-off next to the solar power dock, lower it onto its skids, back out and drive back to the start.', pre: [...START, 'reserve', 'empty', 'liftOk'] },
   { id: 'NP', title: 'Night park', text: 'Park on the power dock and sleep through the night; if the dock cannot be reached before sunset, stop and survive the night in place.', pre: [...START] },
   { id: 'RTD', title: 'Return to dock', text: 'Drive to the power dock and couple for charging.', pre: [...START, 'notDocked'] },
-  { id: 'CY', title: 'Full round (one cycle)', text: 'One complete delivery round: pick up the next module on the pad row, carry it to a free habitat port, berth and hand it over, then drive back and park on the power dock to charge.', pre: [...START, 'reserve', 'empty', 'cargoLeft', 'portFree', 'liftOk'] },
+  { id: 'CY', title: 'Haul until charge is due', text: 'Carry modules from the pad row to free habitat ports, one after another. Return to the power dock only when the pack is down to the charging level, or when there is nothing left to carry.', pre: [...START, 'reserve', 'empty', 'cargoLeft', 'portFree', 'liftOk'] },
 ];
 
 export const missionDef = (id: string): MissionDef | undefined => MISSIONS.find((m) => m.id === id);
@@ -121,7 +117,6 @@ export function describe(c: Command): string {
     case 'mission': return `mission ${c.id}`;
     case 'lift': return `lift ${c.s.toFixed(2)} m`;
     case 'arm': return `arm ${c.op}`;
-    case 'scout': return `scout ${c.mode}`;
     case 'survival': return `survival ${c.mode}`;
     case 'fault': return `fault ${c.op} ${c.id}${c.inst ? ':' + c.inst : ''}`;
     case 'maint': return `maintenance ${c.op}${c.key ? ' ' + c.key : ''}`;

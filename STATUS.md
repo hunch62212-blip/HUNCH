@@ -5,6 +5,8 @@ Update this at the end of each session. Keep it short (under ~40 lines). Decisio
 Last updated: 2026-12-07
 
 ## Current state
+- 2026-12-07 newest (`feat/v2-rebuild`): HUD power in/out chart; scout and M9 removed; CY button is now HAUL CARGO (hauls modules until the pack is at 25 %, then docks and charges). Goldens re-recorded; test:quick and test:long (17/17) pass, run from a copy of v2 off iCloud (iCloud makes tsc/git slow and evicts files).
+- 2026-12-07 latest (`feat/v2-rebuild`): carried cargo now drawn; charge limit 80 %; self-aligning wireless dock coupler (8 s engage); dust shed over the dock (walls are obstacles; rover backs out 20 m before turning); dock charges only from 25 % up to 80 %. See CHANGES.md.
 - 2026-12-07 later (`feat/v2-rebuild`): NASA design features in V2 (`docs/NASA_DESIGN_FEATURES.md`): radiator dust covers, wheel dust, dust shield, wax heat sink, cover drive fault with spring release, timed LRU swaps with field kit and dock depot, HUD radiator and maintenance blocks, render service kit (radiators, covers, LRU drawers). Every HUD button and key tested live; small fixes. Vite now ignores iCloud metadata-only file events (random page reloads). Goldens re-recorded (times unchanged).
 - 2026-12-07 (`feat/v2-rebuild`): V2 slip limiter, VO crab compensation, clearance-aware A* with drivable arcs, obstacle guard, stuck marks, port lead-in, FULL ROUND button (mission CY, F key), pickup spreader redesign, overlays. Goldens re-recorded; quick parts + `test:long` 18/18 pass; render not checked by eye.
 - 2026-12-05 night: three-way "8K game" graphics pass pushed (`69699c1`): terrain/rocks/sky (linear radiance, earthshine+bounce fill, micro-craters, clasts, micro-shadows, maturity map, true-size phased Earth), CAD rover/site materials and detail, shadowed dust, tread tracks, sun-aware env, CAS sharpening. Not yet seen in the live app; fps on the real scene unmeasured (user will check).
@@ -32,6 +34,7 @@ Last updated: 2026-12-07
 - 2026-12-03 judge pass: drive/track/scale/pack numbers made consistent, PROS 4 motor API, Nav2 footprint, `docs/DESIGN_RATIONALE.md`.
 
 ## Open issues / next steps
+- Dust shed has no thermal / dust effect in the sim (no ambient dust or shed radiative view modelled).
 - Night survival decided (night park on the dock); run the long `fdir` and `power_dock` tests to confirm. Write a V5-battery power budget for the VEX build (PROTOTYPE_POWER_BUDGET is the old 12 V build). Compile `v5_drive` on a Brain.
 - Not done: lift S-curve retune (kept the min-jerk curve), slip-nav (`NAV.slip`) stays off, belly-carry axial capture.
 - Prototype: compile on a Brain (`make_pros_project.sh`), measure V5 motor for `v5_clamp.scad`, confirm track 0.554 m with the spin test, pick LiDAR model, check COBS on USB serial.

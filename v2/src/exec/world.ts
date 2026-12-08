@@ -16,7 +16,7 @@ export interface World {
   carrying: number; pinned: number; liftS: number;
   soc: number; survival: boolean; day: boolean; toSunset: number; toSunrise: number;
   linked: boolean; commsLost: boolean; docked: boolean; dockOffset: number;
-  armBusy: boolean; armCargo: number; scoutMode: string;
+  armBusy: boolean; armCargo: number;
   /** next cargo in manifest order still on the ground (-1 none), first free port (-1 none), modules berthed */
   nextCargo: number; freePort: number; berthed: number;
   fx: Effects;
@@ -27,6 +27,6 @@ export function newWorld(fx: Effects): World {
     t: 0, mode: 'idle', modeReason: '', mission: '', state: 'idle', note: '', estop: false, safeReason: '', held: false,
     x: 0, z: 0, yaw: 0, speed: 0, tip: 1, pitch: 0, roll: 0, stopped: true, carrying: -1, pinned: -1, liftS: 0,
     soc: 1, survival: false, day: true, toSunset: Infinity, toSunrise: 0, linked: true, commsLost: false, docked: false, dockOffset: Infinity,
-    armBusy: false, armCargo: -1, scoutMode: 'parked', nextCargo: -1, freePort: -1, berthed: 0, fx,
+    armBusy: false, armCargo: -1, nextCargo: -1, freePort: -1, berthed: 0, fx,
   };
 }

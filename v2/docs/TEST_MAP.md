@@ -73,13 +73,14 @@ Which checks cover each requirement of the rebuild, then every test by file. Fas
 - source tree obeys the layer order and the sim bans
 - lint catches upward imports and banned globals, ignores comments and strings
 
-## fast/missions.test.ts (5)
+## fast/missions.test.ts (6)
 
 - M1 drives to staging
 - M2 lines up and straddles the first module
 - M3 picks up, M4 carries to the port approach, M5 berths inside the capture window
 - a mission is refused with the reason the operator sees
 - night park on the demo sun with the dock out of reach: stops and survives the night in place
+- leaving the charging bay: backs straight out of the dust shed without touching its walls
 
 ## fast/params.test.ts (6)
 
@@ -134,7 +135,7 @@ Which checks cover each requirement of the rebuild, then every test by file. Fas
 - radiators: shut covers cut the night heater power on a parked rover
 - power dock: night park carries the rover bus so its pack holds through a 354 h night; ledgers close
 - power dock by day: the arrays charge the bank, surplus is curtailed
-- arm IK/FK round trip; scout leads around a rock and maps it
+- arm IK/FK round trip
 - systems: fixed tick order runs with the physics; ledgers close; snapshot/restore replays the hash
 - arm kit: picks an ACM onto the deck and sets it down; misses outside tolerance; trips on overload
 
@@ -145,10 +146,10 @@ Which checks cover each requirement of the rebuild, then every test by file. Fas
 ## slow/missions.test.ts (8)
 
 - M6 full logistics cycle: every module berthed, then parked on the dock
-- CY full round: the first module berthed, then parked on the dock, all in one press
+- CY haul: one press moves every module, charging only at the end
+- CY with the pack at the charging level: one module, then the dock charges
 - M7 dead reckoning over a 2 km loop stays inside the 5 % limit
 - M8 box cargo: pick CC-20B and berth it
-- M9 scout lead: hazards reach the rover map and the planner replans
 - M11 container haul: deadlift CC-20B, set it down at the drop-off, return to the start
 - M10 hub controller lost on the move: detected, responded to, the rover arrives
 - RTD then night park through the real lunar night on the dock

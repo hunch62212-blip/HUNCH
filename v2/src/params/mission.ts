@@ -4,7 +4,7 @@ import { DEG, HOUR } from './units.ts';
 
 export const MISSION = {
   reserveSoc: cited(0.2, '-', 'V1 autonomy.js:70', 'return to the dock at or below this SoC'),
-  selfParkSoc: cited(0.95, '-', 'V1 autonomy.js:2280', 'M6 parks once charged to this SoC'),
+  selfParkSoc: assumed(0.8, '-', 'M6 parks once charged to this SoC (the pack charge limit)'),
   cycleLimit: assumed(14999, 's', 'M6 full logistics cycle time bound (V1 logistics test)'),
   legTimeFactor: cited(1.6, '-', 'V1 autonomy.js:1489', 'leg limit = dist / v x factor + legTimeAdd'),
   turnSpeed: assumed(0.25, 'm/s', 'speed on the tightest arc (leg time allowance for the initial swing)'),

@@ -28,7 +28,6 @@ const CASES: { [K in PreId]: [(w: World) => void, (w: World) => void] } = {
   portFree: [(w) => { w.freePort = 2; }, () => {}],
   liftOk: [() => {}, (w) => { w.fx.liftInhibit = true; }],
   armIdle: [() => {}, (w) => { w.armBusy = true; }],
-  scoutAlive: [() => {}, (w) => { w.scoutMode = 'dead'; }],
   resetNeeded: [(w) => { w.estop = true; }, () => {}],
   notDocked: [() => {}, (w) => { w.docked = true; }],
   causeClear: [() => {}, (w) => { w.fx.driveStop = true; }],

@@ -16,7 +16,7 @@ import { MATERIALS, STRENGTH_DERIVED } from './strength.ts';
 import { PROTO_POWER, ROLLUP_DERIVED } from './rollup.ts';
 import { PROTO } from './vex.ts';
 import { PHYS } from './physics.ts';
-import { ARM, SCOUT } from './aux.ts';
+import { ARM } from './aux.ts';
 
 export const GROUPS: readonly GroupInfo[] = [
   { id: 'scale', title: 'Scale and profiles', group: SCALE },
@@ -40,7 +40,6 @@ export const GROUPS: readonly GroupInfo[] = [
   { id: 'comms', title: 'Comms', group: COMMS },
   { id: 'sensors', title: 'Sensors', group: SENSORS },
   { id: 'mission', title: 'Mission executive and navigation', group: MISSION },
-  { id: 'scout', title: 'Scout robot (SCOUT-1)', group: SCOUT },
   { id: 'arm', title: 'Arm kit (ACM handling)', group: ARM },
   { id: 'cargo', title: 'Cargo', group: CARGO_PARAMS },
   { id: 'materials', title: 'Materials and strength inputs', group: { ...MATERIALS, ...STRENGTH_DERIVED } },

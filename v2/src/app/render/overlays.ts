@@ -1,5 +1,5 @@
 // Engineering overlays, each toggled from the HUD: planned path, wheel loads (bar height) and slip (colour), the
-// support polygon coloured by tip margin, LiDAR/scout hazards, the comms line of sight, the sun vector, and LOD tiles.
+// support polygon coloured by tip margin, LiDAR hazards, the comms line of sight, the sun vector, and LOD tiles.
 // Fixed-size buffers written in place, so toggling or updating allocates nothing per frame.
 import * as THREE from 'three';
 import { MI } from '../../params/mission.ts';

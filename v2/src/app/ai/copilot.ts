@@ -12,7 +12,7 @@ import { el } from '../ui/dom.ts';
 const KEY_STORE = 'aegis.copilot.key';
 const MODEL = 'claude-opus-5-5';
 
-const KINDS = ['stop', 'estop', 'reset', 'mission', 'abort', 'hold', 'resume', 'lift', 'arm', 'scout', 'survival', 'covers', 'eds', 'maint'] as const;
+const KINDS = ['stop', 'estop', 'reset', 'mission', 'abort', 'hold', 'resume', 'lift', 'arm', 'survival', 'covers', 'eds', 'maint'] as const;
 
 const TOOLS: Anthropic.Beta.BetaTool[] = [{
   name: 'propose_command',
@@ -28,7 +28,6 @@ const TOOLS: Anthropic.Beta.BetaTool[] = [{
       mission: { type: 'string', enum: [...MISSION_IDS], description: 'For kind "mission": the mission id.' },
       lift: { type: 'number', description: 'For kind "lift": carriage set point 0..1.' },
       arm: { type: 'string', enum: ['pick', 'place'], description: 'For kind "arm".' },
-      scout: { type: 'string', enum: ['lead', 'hold', 'recall'], description: 'For kind "scout".' },
       survival: { type: 'string', enum: ['auto', 'on', 'off'], description: 'For kind "survival".' },
       covers: { type: 'string', enum: ['auto', 'open', 'closed'], description: 'For kind "covers": radiator dust cover mode.' },
       maint: { type: 'string', enum: ['swap', 'cancel'], description: 'For kind "maint": swap the unit behind a detected fault, or cancel the swap under way.' },
@@ -37,7 +36,7 @@ const TOOLS: Anthropic.Beta.BetaTool[] = [{
   },
 }];
 
-interface Proposal { kind: string; reason: string; mission?: string; lift?: number; arm?: string; scout?: string; survival?: string; covers?: string; maint?: string; fault?: string }
+interface Proposal { kind: string; reason: string; mission?: string; lift?: number; arm?: string; survival?: string; covers?: string; maint?: string; fault?: string }
 
 /** Turns a tool input into a command, or null when a field is missing or out of range. */
 export function toCommand(p: Proposal): Command | null {
@@ -46,7 +45,6 @@ export function toCommand(p: Proposal): Command | null {
     case 'mission': return (MISSION_IDS as readonly string[]).includes(p.mission ?? '') ? { kind: 'mission', id: p.mission as MissionId } : null;
     case 'lift': return typeof p.lift === 'number' && p.lift >= 0 && p.lift <= 1 ? { kind: 'lift', s: p.lift } : null;
     case 'arm': return p.arm === 'pick' || p.arm === 'place' ? { kind: 'arm', op: p.arm } : null;
-    case 'scout': return p.scout === 'lead' || p.scout === 'hold' || p.scout === 'recall' ? { kind: 'scout', mode: p.scout } : null;
     case 'survival': return p.survival === 'auto' || p.survival === 'on' || p.survival === 'off' ? { kind: 'survival', mode: p.survival } : null;
     case 'covers': return p.covers === 'auto' || p.covers === 'open' || p.covers === 'closed' ? { kind: 'covers', mode: p.covers } : null;
     case 'eds': return { kind: 'eds' };

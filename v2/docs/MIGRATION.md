@@ -28,7 +28,7 @@ V2 is a clean-room rebuild of the browser simulator in `v2/`. The goal is the sa
 | `thermal.js` | `systems/thermal.ts` | ported |
 | `commsLink.js`, `commands.js` | `systems/comms.ts`, `exec/commands.ts` | ported; 2.6 s delay and loss of signal |
 | `sensors.js`, `lidarParams.js` | `systems/sensors.ts`, `params/sensors.ts` | ported |
-| `scout.js` | `systems/scout.ts` | ported (M9) |
+| `scout.js` | `systems/scout.ts` | ported, then removed 2026-12-07 (user request) |
 | `arm.js` | `systems/arm.ts` | ported (arm kit, M8) |
 | `terrain.js`, `rockShapes.js` | `physics/terrain.ts`, `app/render/rocks.ts` | ported |
 | `render/*`, `ui/hud.js` | `app/render/*`, `app/ui/*` | rebuilt: CDLOD terrain, tiers, governor, horizon-mask shadows, simple HUD with overlay toggles, judge panel, report export (md and csv) |

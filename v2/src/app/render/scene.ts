@@ -11,7 +11,7 @@ import type { StaticScene, TerrainData } from '../worker/protocol.ts';
 import { Dust } from './dust.ts';
 import { LunarEnvironment } from './envmap.ts';
 import { Massifs } from './massifs.ts';
-import { CargoModels, RoverModel, ScoutModel, SiteModels, type ServiceState } from './models.ts';
+import { CargoModels, RoverModel, SiteModels, type ServiceState } from './models.ts';
 import { Overlays } from './overlays.ts';
 import { Post } from './post.ts';
 import { Governor, TIERS, type Tier } from './quality.ts';
@@ -52,7 +52,6 @@ export class Scene3D {
   private readonly rover = new RoverModel();
   private readonly cargo: CargoModels;
   private readonly site: SiteModels;
-  private readonly scout = new ScoutModel();
   private readonly sky = new Sky();
   private readonly massifs: Massifs;
   private readonly dust = new Dust(12000);
@@ -104,7 +103,7 @@ export class Scene3D {
     this.rover.clamps.setTypes(sc.cargo.map((c) => c.type));
     this.site = new SiteModels(sc, heightAt);
     this.overlays = new Overlays(heightAt, sc.site.relay);
-    this.scene.add(this.rover.root, this.cargo.root, this.site.root, this.scout.root, this.sky.root, this.overlays.root, this.massifs.mesh, this.dust.points,
+    this.scene.add(this.rover.root, this.cargo.root, this.site.root, this.sky.root, this.overlays.root, this.massifs.mesh, this.dust.points,
       this.sun, this.sun.target, this.sunFar, this.sunFar.target, this.earth, this.earth.target, this.bounce);
     // tight bias: under a grazing polar sun the small rocks' long shadows are the look, so no peter-panning
     this.sun.shadow.bias = -0.0001; this.sun.shadow.normalBias = 0.25;
@@ -348,8 +347,7 @@ export class Scene3D {
         this.dust.emit(this.clock, x, this.terrain.heightAt(x, z), z, -uz * side * 1.6, ux * side * 1.6, 1, 0.06);
       }
     }
-    this.site.update(f, performance.now() / 1000);
-    this.scout.update(f);
+    this.site.update(f);
     this.rocks?.update(fx, fz);
     // headlight in the terrain shader (the SpotLight lights the models)
     const hl = this.rover.headlight;

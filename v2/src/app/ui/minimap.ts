@@ -1,4 +1,4 @@
-// Site map: a hillshade of the heightfield drawn once, with the site, cargo, path, hazards, scout and the rover drawn
+// Site map: a hillshade of the heightfield drawn once, with the site, cargo, path, hazards and the rover drawn
 // over it at the UI rate (5 Hz). Click to centre on a point; the view follows the rover with a 600 m window.
 import type { StaticScene, TerrainData, UiState } from '../worker/protocol.ts';
 import { F } from '../worker/frame.ts';
@@ -66,8 +66,6 @@ export class Minimap {
       for (let i = 0; i < ui.nHaz; i++) c.fillRect(px(ui.hazards[3 * i]!) - 1.5, pz(ui.hazards[3 * i + 1]!) - 1.5, 3, 3);
     }
     if (f) {
-      // scout
-      c.fillStyle = '#c084fc'; c.beginPath(); c.arc(px(f[F.scout]!), pz(f[F.scout + 2]!), 2.5, 0, 7); c.fill();
       // rover: arrow along heading (yaw from the quaternion, about +Y)
       const qx = f[F.qx]!, qy = f[F.qy]!, qz = f[F.qz]!, qw = f[F.qw]!;
       const yaw = Math.atan2(2 * (qw * qy + qx * qz), 1 - 2 * (qy * qy + qz * qz));

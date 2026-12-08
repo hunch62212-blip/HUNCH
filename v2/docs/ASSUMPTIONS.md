@@ -2,7 +2,7 @@
 
 # Assumptions register
 
-362 values have no source yet. Each is an engineering estimate or a tuning value; replace it with a measured or cited value when one exists (then change its confidence in src/params).
+353 values have no source yet. Each is an engineering estimate or a tuning value; replace it with a measured or cited value when one exists (then change its confidence in src/params).
 
 ## Moon
 
@@ -57,6 +57,12 @@
 | `dockT` | -24 m | power dock pad, habitat frame t |
 | `dockL` | 62 m | power dock pad, habitat frame l |
 | `dockArrayOffset` | 11 m | array masts sit +-this along l from the dock pad |
+| `shedHalfW` | 5 m | dust shed side wall centreline either side of the dock (rover half-width 2.5 m) |
+| `shedHalfL` | 4.5 m | dust shed half length along the approach axis; both ends open with strip curtains |
+| `shedWallH` | 6 m | dust shed eave height (rover antenna 5.2 m) |
+| `shedRise` | 1.8 m | dust shed arched roof rise above the eaves |
+| `shedWallT` | 0.3 m | dust shed wall thickness |
+| `shedExitS` | 20 m | a rover in the bay backs straight out to this far behind the pad (room for its turning arc) before it turns |
 | `dropT` | 0 m | container laydown, power dock frame t |
 | `dropL` | -30 m | container laydown, power dock frame l: off the dock approach lane, between dock and habitat |
 | `relayL` | -18 m | comms relay mast, habitat frame l |
@@ -204,7 +210,9 @@
 | `coldRperK` | 0.03 1/K | R rises 3 %/K below coldRref (V1) |
 | `coldRref` | 293.1 K (20 C) | reference temperature of internalR |
 | `coulombEff` | 0.995 - | charge coulombic efficiency |
-| `socInit` | 0.9 - | state of charge at scenario start |
+| `socInit` | 0.8 - | state of charge at scenario start (the daily charge limit) |
+| `chargeTargetSoc` | 0.8 - | charging stops here to reduce cell wear |
+| `chargeStartSoc` | 0.25 - | the dock starts charging only once the pack has dropped to this (operator rule); then runs to chargeTargetSoc |
 | `survivalEnter` | 0.06 - | enter survival below this SoC (V1 FAILURES) |
 | `survivalExit` | 0.3 - | leave survival above this SoC (V1) |
 | `depleted` | 0.005 - | pack treated as empty |
@@ -240,9 +248,10 @@
 | `masts` | 2 - | azimuth-tracking vertical masts (VSAT-style) |
 | `arrayDerate` | 0.8 - | dust 0.93 x temp 0.90 x wiring 0.97 x ageing 0.98 |
 | `mpptEff` | 0.96 - | MPPT efficiency |
-| `linkEff` | 0.85 - | inductive DC-DC at centre |
-| `linkOffsetLoss` | 0.25 - | efficiency loss at full coupler offset, quadratic |
-| `couplerTol` | 1 m | park offset at which the coupler still mates (V1 used 3 m) |
+| `linkEff` | 0.92 - | inductive DC-DC, self-centred head at a ~2 cm gap |
+| `linkOffsetLoss` | 0.02 - | efficiency loss at full park offset, quadratic (residual after the stage centres) |
+| `engageS` | 8 s | lid open, stage centres under the receiver, column rises (must stay under the 10 s park retry) |
+| `couplerTol` | 1 m | park offset the self-aligning stage can reach (V1 used 3 m) |
 | `roverDockMaxW` | 20000 W | full-scale charger cap (V1 dockMaxW) |
 | `vaultC` | 25000 J/K | bank vault heat capacity |
 | `vaultG` | 0.04 W/K | bermed MLI vault conductance |
@@ -351,6 +360,7 @@
 
 | name | value | why / note |
 |---|---|---|
+| `selfParkSoc` | 0.8 - | M6 parks once charged to this SoC (the pack charge limit) |
 | `cycleLimit` | 15000 s (4.166 h) | M6 full logistics cycle time bound (V1 logistics test) |
 | `turnSpeed` | 0.25 m/s (0.9 km/h) | speed on the tightest arc (leg time allowance for the initial swing) |
 | `minTipMargin` | 0.2094 rad (12 deg) | force-angle stability floor; speed governor holds above it |
@@ -405,30 +415,6 @@
 | `stabilityHold` | 5 s | hold after lift: watch tip margin and pin loads |
 | `approachYawGain` | 1.2 1/s | line-up heading gain |
 | `approachLatGain` | 0.6 1/m | line-up cross-track gain (rad per m) |
-
-## Scout robot (SCOUT-1)
-
-| name | value | why / note |
-|---|---|---|
-| `length` | 1.05 m | SCOUT-1 track length (V1 scout.js) |
-| `width` | 0.88 m | SCOUT-1 width (V1) |
-| `height` | 0.8 m | SCOUT-1 height (V1) |
-| `mass` | 24 kg | SCOUT-1 mass (V1) |
-| `vMax` | 3.6 m/s (12.96 km/h) | SCOUT-1 top speed (V1) |
-| `accel` | 0.8 m/s^2 | SCOUT-1 acceleration |
-| `yawRate` | 1.2 rad/s (68.75 deg/s) | SCOUT-1 pivot rate |
-| `stepMax` | 0.13 m | largest rock step the tracks climb (V1) |
-| `slopeMax` | 0.4363 rad (25 deg) | steepest slope the scout drives (V1) |
-| `lidarRange` | 14 m | scout hazard-mapping range (V1; the scout keeps its own small LiDAR, the rover has none) |
-| `lead` | 70 m | distance the scout runs ahead along the route (V1) |
-| `separation` | 22 m | minimum distance kept from the rover (V1) |
-| `batteryWh` | 1500 Wh | scout pack |
-| `driveW` | 260 W | scout traction power at top speed |
-| `hotelW` | 45 W | scout avionics, LiDAR and radio |
-| `parkedW` | 12 W | scout parked: radio and avionics asleep |
-| `probe` | 2 m | look-ahead distance of the scout hazard check |
-| `scanHz` | 1 Hz | scout hazard map update rate |
-| `avoid` | 7 m | clearance the scout keeps from the rover centre when it passes |
 
 ## Arm kit (ACM handling)
 

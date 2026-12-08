@@ -1,5 +1,5 @@
-// Power dock beside the habitat: two sun-tracking array masts charge a battery bank by day; a ground coupler on the
-// pad charges a parked rover and, through the night, carries the rover's bus so its own pack stays full (night park).
+// Power dock beside the habitat: two sun-tracking array masts charge a battery bank by day; a self-aligning wireless coupler
+// in the shed floor (no exposed contacts for dust to foul) charges a parked rover and, through the night, carries the rover's bus so its own pack stays full (night park).
 // The dock is specified in prototype units (V1 POWER_DOCK) and coupled to the full-scale rover by SCALE.packRatio,
 // the ratio of the two packs' energies, so every dock power and energy below is prototype value x packRatio.
 import type { Bus } from '../core/bus.ts';
@@ -20,6 +20,8 @@ export class PowerDock {
   solarW = 0; hotelW = 0; linkInW = 0; deliveredW = 0; bankW = 0; curtailW = 0;
   /** coupler mated (rover parked within tolerance), link efficiency, coupler healthy */
   coupled = false; eff = 0; couplerOk = true;
+  /** coupler engage progress 0..1: lid, XY stage and column; power flows only at 1 */
+  align = 0;
   night = false; bankLow = false;
   /** the bank could not carry the dock hotel load (dock browned out) */
   dark = false;
@@ -32,9 +34,10 @@ export class PowerDock {
   bankSoc(): number { return this.bank / this.bankCap; }
 
   /** Rover parked with its coupler `offset` metres from the pad coupler (Infinity when not on the pad). */
-  linkLimit(offset: number): number {
-    const u = offset / DOCKP.couplerTol;
-    this.coupled = this.couplerOk && u <= 1;
+  linkLimit(offset: number, dt: number): number {
+    const u = offset / DOCKP.couplerTol, inReach = this.couplerOk && u <= 1;
+    this.align = inReach ? Math.min(1, this.align + dt / DOCKP.engageS) : 0;
+    this.coupled = inReach && this.align >= 1;
     this.eff = this.coupled ? DOCKP.linkEff * (1 - DOCKP.linkOffsetLoss * u * u) : 0;
     return this.coupled ? DOCKP.linkMaxW * K * this.eff : 0;
   }
@@ -55,7 +58,7 @@ export class PowerDock {
     const hotelDemand = (DOCKP.hotelW + DOCKP.padStandbyW + heater) * K;
     // what may go to the rover: by day everything it takes; by night the bus load always (night park), charging only
     // while the bank is above its night reserve
-    const limit = this.linkLimit(offset);
+    const limit = this.linkLimit(offset, dt);
     const soc = this.bankSoc();
     let want = 0;
     if (this.coupled) {
@@ -104,7 +107,7 @@ export class PowerDock {
   snapshot(): number[] {
     const L = this.led;
     return [this.bank, this.vaultT, this.solarW, this.hotelW, this.linkInW, this.deliveredW, this.bankW, this.curtailW, +this.coupled, this.eff,
-      +this.couplerOk, +this.night, +this.bankLow, +this.dark, L.solar, L.hotel, L.link, L.curtail, L.loss, L.bank0];
+      +this.couplerOk, +this.night, +this.bankLow, +this.dark, L.solar, L.hotel, L.link, L.curtail, L.loss, L.bank0, this.align];
   }
 
   restore(a: readonly number[]): void {
@@ -113,6 +116,6 @@ export class PowerDock {
     this.bank = n(); this.vaultT = n(); this.solarW = n(); this.hotelW = n(); this.linkInW = n(); this.deliveredW = n(); this.bankW = n();
     this.curtailW = n(); this.coupled = !!n(); this.eff = n(); this.couplerOk = !!n(); this.night = !!n(); this.bankLow = !!n(); this.dark = !!n();
     const L = this.led;
-    L.solar = n(); L.hotel = n(); L.link = n(); L.curtail = n(); L.loss = n(); L.bank0 = n();
+    L.solar = n(); L.hotel = n(); L.link = n(); L.curtail = n(); L.loss = n(); L.bank0 = n(); this.align = n();
   }
 }

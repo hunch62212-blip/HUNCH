@@ -328,3 +328,13 @@ The list of NASA design features and where each one lives is in `docs/NASA_DESIG
   - wording fixes (1 swap, 1 cycle).
 - Dev server: `v2/vite.config.ts` now drops watcher "change" events whose file content did not change. iCloud rewrites file metadata when other processes (tsc, git, tests) read files. Vite took that as edits, so the page reloaded at random (restarting the sim) and a double restart lost port 5174.
 - Generated docs refreshed (`npm run docs`). Goldens re-recorded (snapshot layout changed); every mission time is unchanged (M1-M10, CY 3118 s, M6 12904 s, NP, NP-real).
+
+## 2026-12-07 AEGIS-V2: carried cargo drawn, 80 % charge limit, new dock coupler, dust shed
+- Fix: a carried / arm / deck module was drawn at its old pickup spot (render frame used the stored pose); it now uses `cargoPose`.
+- External charging stops at 80 % (`chargeTargetSoc`, [ASSUMED]); scenarios start at 80 %. The dock charges only after the pack has dropped to 25 % (`chargeStartSoc`), then runs to 80 %; it still carries the parked rover's bus load.
+- Dock coupler: self-aligning wireless head in the floor (lids, XY stage, telescopic column to the deck underside); 8 s engage before power flows; link efficiency 0.92 and 2 % offset loss (both [ASSUMED]). The old plug stopped ~2.6 m short of the deck.
+- Dust shed over the dock pad: side walls (physics colliders and planner obstacles), arched roof, strip curtains, open ends. The sim only builds dust while driving, so the shed changes no dust or thermal numbers.
+- Leaving the charging bay: the rover turned inside the shed and wedged on a wall. It now backs straight out 20 m (`go.depart`, `shedExitS`) before planning, and routes planned from outside treat the shed as solid.
+- HUD: power in/out chart (dock, solar, regen above the line, total draw below, brake dump in the legend); the old "Pack power" gauge was drive power only and is now labelled so.
+- Scout robot removed (system, params, HUD buttons, model, copilot command, mission M9).
+- The FULL ROUND button is now HAUL CARGO: it keeps carrying modules and returns to the dock only when the pack is at 25 % or below, or nothing is left to carry (it used to dock after every module).

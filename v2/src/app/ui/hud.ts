@@ -9,6 +9,8 @@ import type { Scene3D, CameraMode } from '../render/scene.ts';
 import type { EventRec, StartOptions, UiState } from '../worker/protocol.ts';
 import { clock, el, fmt, hours } from './dom.ts';
 import { Minimap } from './minimap.ts';
+import { PowerChart } from './powerchart.ts';
+import { BAT } from '../../params/power.ts';
 
 export type LinkSource = 'operator' | 'local';
 
@@ -35,6 +37,7 @@ export class Hud {
   private readonly root: HTMLElement;
   private readonly $: Record<string, HTMLElement> = {};
   private minimap: Minimap | null = null;
+  private readonly chart = new PowerChart();
   private readonly missionBtns = new Map<string, HTMLButtonElement>();
   private readonly warpBtns: HTMLButtonElement[] = [];
   private fpsT = 0;
@@ -84,7 +87,7 @@ export class Hud {
     }
     // one-press full delivery round: next module -> free port -> back to the dock
     const cy = MISSIONS.find((m) => m.id === 'CY')!;
-    const round = el('button', { class: 'round', text: '⟳  FULL ROUND', title: `${cy.title} (F): ${cy.text}`, onclick: () => void ctx.send({ kind: 'mission', id: 'CY' }) });
+    const round = el('button', { class: 'round', text: '⟳  HAUL CARGO', title: `${cy.title} (F): ${cy.text}`, onclick: () => void ctx.send({ kind: 'mission', id: 'CY' }) });
     this.missionBtns.set('CY', round);
     const rbox = el('div', { class: 'rbox' }, round, el('div', { class: 'rprog' }, ($.rprogBar = el('i'))), span('rstep', 'mono dim'));
     const c = (label: string, cmd: Command, title: string, cls = ''): HTMLButtonElement =>
@@ -98,12 +101,11 @@ export class Hud {
         c('Hold', { kind: 'hold' }, 'Pause the mission (H)'), c('Resume', { kind: 'resume' }, 'Resume a held mission'), c('Abort', { kind: 'abort' }, 'Abort the mission'),
         c('Stop', { kind: 'stop' }, 'Stop driving (Space)'), c('Reset', { kind: 'reset' }, 'Clear a latched E-stop or safe stop (R)'),
         el('button', { class: 'danger', text: 'E-STOP', title: 'Emergency stop on the dedicated radio (Esc)', onclick: () => void ctx.send({ kind: 'estop' }, 'local') })),
-      el('div', { class: 'h', text: 'Lift · arm · scout' }),
+      el('div', { class: 'h', text: 'Lift · arm · survival' }),
       el('div', { class: 'cgrid' },
         c('Lift ▲', { kind: 'lift', s: 1 }, 'Raise the belly carriage'), c('Lift ▼', { kind: 'lift', s: 0 }, 'Lower the belly carriage'), c('Lift ½', { kind: 'lift', s: 0.5 }, 'Carriage to mid travel'),
         c('Arm pick', { kind: 'arm', op: 'pick' }, 'Arm kit: pick the nearest ACM'), c('Arm place', { kind: 'arm', op: 'place' }, 'Arm kit: place the held ACM'),
-        c('Scout lead', { kind: 'scout', mode: 'lead' }, 'Send the scout ahead'), c('Scout hold', { kind: 'scout', mode: 'hold' }, 'Scout stops'),
-        c('Scout recall', { kind: 'scout', mode: 'recall' }, 'Scout returns to the rover'), c('Survival', { kind: 'survival', mode: 'on' }, 'Force survival mode (use Auto to release)')),
+        c('Survival', { kind: 'survival', mode: 'on' }, 'Force survival mode (use Auto to release)')),
       el('div', { class: 'cgrid', style: 'margin-top:4px' }, c('Surv. auto', { kind: 'survival', mode: 'auto' }, 'Survival mode by pack charge')),
       el('div', { class: 'h', text: 'Radiators and dust covers' }),
       span('rad', 'mono dyn'),
@@ -134,7 +136,8 @@ export class Hud {
     for (let i = 0; i < 6; i++) wheels.append(($[`w${i}`] = el('div', { class: 'mono' })));
     const right = el('div', { id: 'right', class: 'panel' },
       el('div', { class: 'h', text: 'Vehicle' }),
-      g('Pack SoC', 'soc'), g('Pack power', 'pw'), g('Speed', 'spd'), g('Tip margin', 'tip'), g('Lift', 'lift'), g('Dock bank', 'bank'),
+      g('Pack SoC', 'soc'), g('Drive power', 'pw'), g('Speed', 'spd'), g('Tip margin', 'tip'), g('Lift', 'lift'), g('Dock bank', 'bank'),
+      el('div', { class: 'h', text: 'Power in / out' }), this.chart.root,
       el('div', { class: 'h', text: 'Wheel slip (FL FR ML MR RL RR)' }), wheels,
       el('div', { class: 'h', text: 'Traction control (torque share)' }), tcsRow,
       el('div', { class: 'h', text: 'Drive and stability' }), span('dyn', 'mono dyn'),
@@ -223,7 +226,7 @@ export class Hud {
     for (const [id, b] of this.missionBtns) b.classList.toggle('on', w.mission === id);
     const nv = u.nav, frac = nv.steps ? (nv.step - (w.mission ? 0.5 : 0)) / nv.steps : 0;
     $.rprogBar!.style.width = `${Math.max(0, Math.min(1, frac)) * 100}%`;
-    $.rstep!.textContent = w.mission ? `${w.mission} step ${nv.step}/${nv.steps}: ${nv.task}` : 'one press: next module → free port → dock';
+    $.rstep!.textContent = w.mission ? `${w.mission} step ${nv.step}/${nv.steps}: ${nv.task}` : 'one press: module after module → dock when charge is due';
     const crab = (nv.crab * 180) / Math.PI;
     $.nav!.innerHTML = [
       `rocks mapped ${nv.nHaz}, replans ${nv.replans}`,
@@ -231,8 +234,9 @@ export class Hud {
       `crab ${Math.abs(crab) > 2 ? `<span class="warn">${fmt(crab, 1)}°</span>` : `${fmt(crab, 1)}°`} (VO slide compensation)`,
     ].join('<br>');
     const P = u.power;
-    this.gauge('soc', P.soc, `${fmt(P.soc * 100, 1)} %`, P.soc < 0.2 ? 'var(--bad)' : P.soc < 0.35 ? 'var(--warn)' : 'var(--ok)');
+    this.gauge('soc', P.soc, `${fmt(P.soc * 100, 1)} % (charges ${BAT.chargeStartSoc * 100}→${BAT.chargeTargetSoc * 100} %)`, P.soc < 0.2 ? 'var(--bad)' : P.soc < 0.35 ? 'var(--warn)' : 'var(--ok)');
     this.gauge('pw', Math.min(1, Math.abs(P.packW) / 60000), `${fmt(P.packW / 1000, 1)} kW`);
+    this.chart.push(u);
     const d = u.drive;
     this.gauge('spd', Math.abs(u.speed) / d.cap, `${fmt(u.speed, 2)} m/s`, Math.abs(u.speed) > d.cap * 1.02 ? 'var(--bad)' : undefined);
     const e = d.effort;
@@ -272,7 +276,6 @@ export class Hud {
       `${u.dock.coupled ? '<span class="ok">coupled to dock</span>' : 'not docked'}${w.survival ? ', <span class="warn">survival</span>' : ''}`,
       `faults ${act.length ? `<span class="bad">${act.map((f) => `${f.id}${f.inst ? `/${f.inst}` : ''}`).join(' ')}</span>` : '<span class="ok">none</span>'}`,
       `carrying ${w.carrying >= 0 ? `#${w.carrying}` : '—'}, berthed ${w.berthed}`,
-      `scout ${u.scout.mode} ${fmt(u.scout.batt * 100, 0)} %`,
     ].join('<br>');
     if (w.estop) { $.mode!.textContent = 'E-STOP'; $.mode!.className = 'badge estop'; }
     this.service(u);

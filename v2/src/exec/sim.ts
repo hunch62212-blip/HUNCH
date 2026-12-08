@@ -58,6 +58,11 @@ export function siteStructures(site: Site, g: Ground): StructureSpec[] {
   const h = g.heightAt(site.hab.x, site.hab.z);
   const s: StructureSpec[] = [{ id: 'hab', x: site.hab.x, y: h + W.habHeight / 2, z: site.hab.z, yaw: site.heading, hx: W.habDepth / 2, hy: W.habHeight / 2, hz: W.habWidth / 2 }];
   site.dockMasts.forEach((m, i) => s.push({ id: `mast${i}`, x: m.x, y: g.heightAt(m.x, m.z) + 3, z: m.z, yaw: 0, hx: 0.3, hy: 3, hz: 0.3 }));
+  // dust shed side walls over the dock pad (ends open on the approach axis)
+  for (const side of [-1, 1]) {
+    const x = site.dock.x + site.l.x * side * W.shedHalfW, z = site.dock.z + site.l.z * side * W.shedHalfW;
+    s.push({ id: `shed${side}`, x, y: g.heightAt(x, z) + W.shedWallH / 2, z, yaw: site.heading, hx: W.shedHalfL, hy: W.shedWallH / 2, hz: W.shedWallT / 2 });
+  }
   return s;
 }
 
@@ -82,8 +87,6 @@ export class Sim {
     if (o.phase0 !== undefined) this.sys.sun.phase0 = o.phase0;
     this.exec = new Executive(phys, this.sys, site, streams.get('exec'), bus);
     this.exec.autoNight = real;
-    const p = phys.pose;
-    this.sys.scout.place(ground, p.x + site.l.x * 8 - site.t.x * 4, p.z + site.l.z * 8 - site.t.z * 4, p.yaw);
     this.sys.sun.update(0);
     this.exec.fill();
   }

@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { MI } from '../../src/params/mission.ts';
 import { P as PT } from '../../src/params/vehicle.ts';
 import { Sim } from '../../src/exec/sim.ts';
+import { W } from '../../src/params/world.ts';
 import { runMissions, why } from '../lib/missions.ts';
 
 test('M1 drives to staging', async () => {
@@ -45,4 +46,23 @@ test('night park on the demo sun with the dock out of reach: stops and survives 
   assert.equal(r!.report.result, 'done', why(r!));
   assert.equal(r!.report.survived, true, why(r!));
   assert.ok(Number(r!.report.minSoc) > MI.reserveSoc, why(r!));
+});
+
+test('leaving the charging bay: backs straight out of the dust shed without touching its walls', async () => {
+  const { sim } = await runMissions(['RTD'], 4000);
+  assert.ok(sim.sys.dock.coupled, 'docked');
+  const s = sim.site;
+  assert.ok(sim.submit({ kind: 'mission', id: 'M1' }, 'local').accepted);
+  let worst = Infinity;
+  sim.runUntil((m) => {
+    const p = m.phys.pose, dx = p.x - s.dock.x, dz = p.z - s.dock.z;
+    const c = Math.abs(Math.cos(p.yaw - s.heading)), n = Math.abs(Math.sin(p.yaw - s.heading));
+    // footprint half extents 2.55 m long x 2.5 m wide, projected on the shed axes
+    const along = Math.abs(dx * s.t.x + dz * s.t.z) - (2.55 * c + 2.5 * n);
+    const gap = W.shedHalfW - W.shedWallT / 2 - Math.abs(dx * s.l.x + dz * s.l.z) - (2.5 * c + 2.55 * n);
+    if (along < W.shedHalfL && Math.abs(dx * s.l.x + dz * s.l.z) < W.shedHalfW) worst = Math.min(worst, gap);
+    return m.exec.mission === '';
+  }, 4000);
+  assert.equal(sim.exec.report.result, 'done');
+  assert.ok(worst > 0.5, `closest wall gap ${worst.toFixed(2)} m`);
 });

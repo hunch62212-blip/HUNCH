@@ -32,7 +32,7 @@ Open decisions from the rebuild brief, each with the choice made and one line on
 - **The rover spawns on the plane through the ground under its four corner wheels.** No wheel starts buried on a slope.
 - **Ground rays carry a 1e-6 tilt.** Exactly vertical rays miss about 1 in 9 heightfield hits in Rapier 0.14.
 
-## Systems (power, thermal, comms, FDIR, dock, arm, scout)
+## Systems (power, thermal, comms, FDIR, dock, arm)
 - **Faults act at once; detection comes after the mode's detection time, counted only while its symptom can show.** A seized wheel drags before anyone knows; a dead hub controller is found only when torque is commanded. Faults reach the physics and the subsystems only through one Effects record, so the injected fault and its detection read the same everywhere.
 - **Energy ledger: stored0 + in − out − loss − clamp = stored, closed in tests for the rover pack and the dock bank.** A negative clamp is demand the empty pack could not serve; shedding loads at depletion is the executive's job.
 - **Survival below 6 % SOC holds until 30 %; the night plan chooses continue, return to dock, or stranded survival** from the energy left against the 354 h night.
@@ -40,7 +40,7 @@ Open decisions from the rebuild brief, each with the choice made and one line on
 - **Heartbeat watchdog counts from the last heartbeat slot, not a next-due timer.** It stays exact when parked periods run as 60 s macro-steps with the physics frozen.
 - **Arm links 2.2 m each `[ASSUMED]`.** V1's 200 mm × K = 1.63 m cannot reach an ACM at the grasp standoff from the deck.
 - **A held ACM has no collider while on the arm or deck; it is a point mass with its box inertia on the chassis.** The rover still feels its mass and centre of gravity, and the contact solver never fights the arm.
-- **Scout is kinematic (24 kg, no Rapier body).** Its job is mapping hazards ahead of the rover; rigid-body fidelity would cost CPU on low-end laptops for no requirement.
+- **No scout (removed 2026-12-07, user request).** The scout and mission M9 are gone from V2.
 - **Hub cooling failure is a radiator stuck at low emittance.** The hub runs hotter and the thermal derate cuts its torque, rather than a scripted torque cut.
 
 ## Executive and modes

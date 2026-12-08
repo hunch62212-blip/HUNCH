@@ -57,6 +57,7 @@ button.round.on { background: linear-gradient(180deg, #fde68a, #f59e0b); box-sha
 .bar > i { display: block; height: 100%; width: 0; background: var(--acc); }
 .wheels { display: grid; grid-template-columns: repeat(6, 1fr); gap: 3px; font-size: 11px; text-align: center; }
 .wheels div { padding: 2px 0; border-radius: 4px; background: rgba(255, 255, 255, 0.05); }
+#pchart { width: 100%; display: block; border-radius: 6px; background: rgba(255, 255, 255, 0.04); }
 #minimap { width: 100%; aspect-ratio: 1; border-radius: 8px; display: block; background: #111; cursor: crosshair; }
 
 /* toasts */

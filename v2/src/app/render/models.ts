@@ -1324,6 +1324,36 @@ function dockPadMap(): THREE.CanvasTexture | null {
 
 const PORT_COLORS = [0x555555, 0xffc400, 0xff7a00, 0x2f7dff, 0x2fd4ff, 0x3ddc84];
 
+/** Dust shed at the power dock, local axes: x along the approach, z across. Arched fabric roof on ribs, regolith-berm
+ *  side walls, strip curtains at the open ends, hung high enough for the rover to drive under the top part. */
+function dustShed(): THREE.Group {
+  const g = new THREE.Group();
+  const hw = WP.shedHalfW, hl = WP.shedHalfL, H = WP.shedWallH, R = WP.shedRise, T = WP.shedWallT;
+  const fabric = std(0xcfc8b8, 0.85, 0.05, { side: THREE.DoubleSide });
+  const curtain = std(0x9a968c, 0.8, 0.05, { side: THREE.DoubleSide });
+  for (const sz of [-1, 1]) {
+    g.add(box(fabric, hl * 2, H, T, 0, H / 2, sz * hw));
+    const berm = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 1.0, hl * 2, 3, 1), SITE.regolith); // low bank against the outer foot
+    berm.rotation.z = Math.PI / 2; berm.scale.set(1, 1, 0.8); berm.position.set(0, 0.35, sz * (hw + 0.55)); berm.castShadow = true; g.add(berm);
+  }
+  const n = 8, arch = (i: number): [number, number] => { const a = (i / n) * Math.PI; return [-hw * Math.cos(a), H + R * Math.sin(a)]; };
+  for (let i = 0; i < n; i++) {
+    const [z0, y0] = arch(i), [z1, y1] = arch(i + 1);
+    const skin = box(fabric, hl * 2, 0.06, Math.hypot(z1 - z0, y1 - y0) + 0.02, 0, (y0 + y1) / 2, (z0 + z1) / 2);
+    skin.rotation.x = -Math.atan2(y1 - y0, z1 - z0); g.add(skin);
+    for (let k = 0; k <= 3; k++) { const x = -hl + (k * hl * 2) / 3; const rib = box(MAT.frame, 1, 0.14, 0.14); beam(rib, x, y0 + 0.07, z0, x, y1 + 0.07, z1); g.add(rib); }
+  }
+  for (let k = 0; k <= 3; k++) for (const sz of [-1, 1]) g.add(box(MAT.frame, 0.16, H, 0.16, -hl + (k * hl * 2) / 3, H / 2, sz * (hw + T / 2)));
+  // strip curtains: hung from the eave line at both ends, down to just above the antenna
+  const strips = 16, w = (hw * 2) / strips;
+  for (const sx of [-1, 1]) {
+    g.add(box(MAT.frame, 0.14, 0.14, hw * 2, sx * hl, H, 0));
+    for (let i = 0; i < strips; i++) g.add(box(curtain, 0.03, H - 5.4, w * 0.9, sx * hl, (H + 5.4) / 2, -hw + w * (i + 0.5)));
+  }
+  g.traverse((o) => { o.castShadow = true; o.receiveShadow = true; });
+  return g;
+}
+
 /** Habitat with its berthing ports and vestibules, the power dock with its sun-tracking arrays, relay mast, lander. */
 export class SiteModels {
   readonly root = new THREE.Group();
@@ -1331,8 +1361,24 @@ export class SiteModels {
   private readonly portMats: THREE.MeshStandardMaterial[] = [];
   private readonly arrays: THREE.Group[] = [];
   private readonly lastState: number[] = [];
-  private plug: THREE.Group | null = null; private couplerLed: THREE.MeshBasicMaterial | null = null;
-  private dockedWas = 0; private dockT = -10;
+  private couplerLed: THREE.MeshBasicMaterial | null = null;
+  private stage: THREE.Group | null = null; private head: THREE.Group | null = null;
+  private readonly column: THREE.Mesh[] = []; private readonly lids: THREE.Mesh[] = [];
+  private heading = 0; private dockX = 0; private dockZ = 0;
+
+  /** Coupler at engage progress u: lids slide apart, the stage moves (dx, dz in shed axes) under the receiver, the column rises. */
+  private poseCoupler(u: number, dx: number, dz: number): void {
+    if (!this.stage || !this.head) return;
+    const ease = (a: number, b: number): number => { const v = Math.min(1, Math.max(0, (u - a) / (b - a))); return v * v * (3 - 2 * v); };
+    const open = ease(0, 0.3), move = ease(0.2, 0.55), up = ease(0.45, 1);
+    this.lids.forEach((l, i) => { l.position.z = (i ? 1 : -1) * (0.4 + 0.9 * open); });
+    this.stage.position.set(dx * move, 0, dz * move);
+    // head top stops ~2 cm under the deck (deckUnderY above the ground; the shed group sits 0.08 m up)
+    const top = 0.16 + (G.deckUnderY - 0.08 - 0.02 - 0.08 - 0.16) * up;
+    this.head.position.y = top;
+    const seg = Math.max(0.04, (top - 0.1) / this.column.length);
+    this.column.forEach((c, i) => { c.scale.y = seg; c.position.y = 0.1 + seg * (i + 0.5); c.visible = top > 0.2; });
+  }
 
   constructor(sc: StaticScene, heightAt: (x: number, z: number) => number) {
     const s = sc.site;
@@ -1405,17 +1451,29 @@ export class SiteModels {
     const slabTop = std(0xffffff, 0.9, 0.0, { map: dockPadMap(), roughnessMap: rough ?? null });
     const slab = new THREE.Mesh(new THREE.CylinderGeometry(slabR, slabR + 0.3, 0.12, 64), [slabSide, slabTop, slabSide]);
     slab.position.set(s.dock.x, dy + 0.02, s.dock.z); slab.rotation.y = s.heading; slab.receiveShadow = true; this.root.add(slab);
-    // charge coupler: a housing on the pad centre whose plug rises to meet the rover's belly when it docks
+    // dust shed over the pad and the self-aligning wireless coupler in its floor
     {
       const g = new THREE.Group(); g.position.set(s.dock.x, dy + 0.08, s.dock.z); g.rotation.y = s.heading;
-      g.add(box(MAT.frame, 1.4, 0.5, 1.0, 0, 0.25, 0), box(MAT.dark, 1.0, 0.04, 0.6, 0, 0.51, 0));
-      for (const z of [-1, 1]) { const hz = decal(1.3, 0.22, 1); hz.position.set(0, 0.36, z * 0.505); if (z < 0) hz.rotation.y = Math.PI; g.add(hz); }
-      g.add(box(MAT.frame, 0.08, 0.6, 0.08, 0.62, 0.3, 0.44)); // LED post
-      const plug = new THREE.Group();
-      plug.add(cylY(MAT.frame, 0.16, 1.2, 0, 0.6, 0), cylY(MAT.gold, 0.22, 0.12, 0, 1.24, 0));
-      g.add(plug); this.plug = plug;
+      g.add(bakeInPlace(dustShed()));
+      // coupler: floor housing, two lid halves, an XY stage carrying a telescopic column with the transmitter head
+      const base = new THREE.Group();
+      for (const z of [-1, 1]) base.add(box(MAT.frame, 2.6, 0.14, 0.12, 0, 0.07, z * 0.86), box(MAT.frame, 0.12, 0.14, 1.84, z * 1.36, 0.07, 0));
+      for (const z of [-1, 1]) { const hz = decal(2.5, 0.12, 1); hz.position.set(0, 0.08, z * 0.925); if (z < 0) hz.rotation.y = Math.PI; base.add(hz); }
+      base.add(box(MAT.dark, 2.6, 0.02, 1.6, 0, 0.01, 0));
+      g.add(bakeInPlace(base));
+      for (const z of [-1, 1]) { const lid = box(MAT.white, 2.5, 0.04, 0.78, 0, 0.17, z * 0.4); g.add(lid); this.lids.push(lid); }
+      const stage = new THREE.Group();
+      stage.add(box(MAT.frame, 0.7, 0.1, 0.7, 0, 0.07, 0));
+      const radii = [0.17, 0.13, 0.09];
+      radii.forEach((r, i) => { const seg = cylY(i === 1 ? MAT.dark : MAT.frame, r, 1, 0, 0, 0); stage.add(seg); this.column.push(seg); });
+      const head = new THREE.Group();
+      head.add(cylY(MAT.dark, 0.42, 0.1, 0, 0, 0), cylY(MAT.gold, 0.34, 0.04, 0, 0.06, 0));
       this.couplerLed = new THREE.MeshBasicMaterial({ color: new THREE.Color(5, 1.2, 0.1) });
-      const led = new THREE.Mesh(new THREE.SphereGeometry(0.07, 10, 8), this.couplerLed); led.position.set(0.6, 0.45, 0.52); g.add(led);
+      const led = new THREE.Mesh(new THREE.TorusGeometry(0.43, 0.025, 8, 32), this.couplerLed); led.rotation.x = Math.PI / 2; head.add(led);
+      stage.add(head); this.head = head;
+      g.add(stage); this.stage = stage;
+      this.heading = s.heading; this.dockX = s.dock.x; this.dockZ = s.dock.z;
+      this.poseCoupler(0, 0, 0);
       this.root.add(g);
     }
     for (const m of s.dockMasts) {
@@ -1532,13 +1590,13 @@ export class SiteModels {
     this.root.add(bakeInPlace(lander));
   }
 
-  update(f: Float64Array, now = 0): void {
-    // coupler plug eases up over 2 s after docking, down again on release; LED amber -> green when mated
-    const docked = f[F.docked] ? 1 : 0;
-    if (docked !== this.dockedWas) { this.dockedWas = docked; this.dockT = now; }
-    const u = Math.min(1, Math.max(0, (now - this.dockT) / 2)), e = u * u * (3 - 2 * u);
-    if (this.plug) this.plug.position.y = -0.7 + 0.7 * (docked ? e : 1 - e);
-    if (this.couplerLed) this.couplerLed.color.setRGB(docked && e >= 1 ? 0.3 : 5, docked && e >= 1 ? 5 : 1.2, docked && e >= 1 ? 0.8 : 0.1);
+  update(f: Float64Array): void {
+    // coupler follows the sim's engage progress; LED ring amber while seeking, green when power flows
+    const u = f[F.align]!, mated = f[F.docked]! > 0;
+    const rx = f[F.x]! - this.dockX, rz = f[F.z]! - this.dockZ, c = Math.cos(this.heading), sn = Math.sin(this.heading);
+    const lim = (v: number): number => Math.min(1, Math.max(-1, v));
+    this.poseCoupler(u, u > 0 ? lim(rx * c - rz * sn) : 0, u > 0 ? lim(rx * sn + rz * c) : 0);
+    if (this.couplerLed) this.couplerLed.color.setRGB(mated ? 0.3 : 5, mated ? 5 : 1.2, mated ? 0.8 : 0.1);
     for (let k = 0; k < this.portRings.length; k++) {
       const st = f[F.port + k]! | 0;
       if (st === this.lastState[k]) continue;
@@ -1549,23 +1607,6 @@ export class SiteModels {
     // arrays track the sun in azimuth: panel normal (+x local) toward the sun
     const az = f[F.mast]!;
     for (const a of this.arrays) a.rotation.y = Math.atan2(Math.cos(az), Math.sin(az));
-  }
-}
-
-export class ScoutModel {
-  readonly root = new THREE.Group();
-  constructor() {
-    const r = this.root;
-    r.add(box(MAT.white, 1.2, 0.35, 0.8, 0, 0.55, 0));
-    r.add(box(MAT.panel, 1.0, 0.04, 0.7, 0, 0.75, 0));
-    r.add(box(MAT.frame, 0.06, 0.5, 0.06, 0.45, 0.95, 0));
-    r.add(box(MAT.dark, 0.14, 0.1, 0.2, 0.47, 1.2, 0));
-    const wg = new THREE.CylinderGeometry(0.2, 0.2, 0.14, 14); wg.rotateX(Math.PI / 2);
-    for (const x of [-0.45, 0, 0.45]) for (const z of [-0.47, 0.47]) { const w = new THREE.Mesh(wg, MAT.dark); w.position.set(x, 0.2, z); w.castShadow = true; r.add(w); }
-  }
-  update(f: Float64Array): void {
-    this.root.position.set(f[F.scout]!, f[F.scout + 1]!, f[F.scout + 2]!);
-    this.root.rotation.set(0, f[F.scout + 3]!, 0);
   }
 }
 

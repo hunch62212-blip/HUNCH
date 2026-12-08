@@ -21,23 +21,23 @@ export const F = {
   lift: 37,
   load: 38, // 6 wheel loads (N)
   slip: 44, // 6 slip ratios
-  scout: 50, // x y z yaw
-  sun: 54, // dx dy dz frac
-  arm: 58, // phase index, cargo, busy, -
-  nCargo: 62,
-  cargo: 63, // MAX_CARGO x CARGO_STRIDE
-  port: 63 + MAX_CARGO * CARGO_STRIDE, // MAX_PORTS port states
-  estop: 63 + MAX_CARGO * CARGO_STRIDE + MAX_PORTS,
-  night: 64 + MAX_CARGO * CARGO_STRIDE + MAX_PORTS,
-  docked: 65 + MAX_CARGO * CARGO_STRIDE + MAX_PORTS,
-  mast: 66 + MAX_CARGO * CARGO_STRIDE + MAX_PORTS, // dock array tracking yaw
+  sun: 50, // dx dy dz frac
+  arm: 54, // phase index, cargo, busy, -
+  nCargo: 58,
+  cargo: 59, // MAX_CARGO x CARGO_STRIDE
+  port: 59 + MAX_CARGO * CARGO_STRIDE, // MAX_PORTS port states
+  estop: 59 + MAX_CARGO * CARGO_STRIDE + MAX_PORTS,
+  night: 60 + MAX_CARGO * CARGO_STRIDE + MAX_PORTS,
+  docked: 61 + MAX_CARGO * CARGO_STRIDE + MAX_PORTS,
+  mast: 62 + MAX_CARGO * CARGO_STRIDE + MAX_PORTS, // dock array tracking yaw
+  align: 63 + MAX_CARGO * CARGO_STRIDE + MAX_PORTS, // dock coupler engage progress 0..1
 } as const;
-export const FRAME_LEN = F.mast + 2;
+export const FRAME_LEN = F.align + 1;
 
 /** Fields that are angles (interpolated the short way round). */
 const ANGLES: number[] = [];
 for (let i = 0; i < 6; i++) ANGLES.push(F.spin + i);
-ANGLES.push(F.scout + 3, F.mast);
+ANGLES.push(F.mast);
 for (let k = 0; k < MAX_CARGO; k++) ANGLES.push(F.cargo + k * CARGO_STRIDE + 3);
 const IS_ANGLE = new Uint8Array(FRAME_LEN);
 for (const i of ANGLES) IS_ANGLE[i] = 1;
@@ -50,6 +50,8 @@ for (let i = F.x; i <= F.z; i++) DISCRETE[i] = 0;
 
 const PHASE_CODE: Record<string, number> = Object.fromEntries(CARGO_PHASES.map((p, i) => [p, i]));
 
+const CP = { x: 0, y: 0, z: 0, yaw: 0 };
+
 /** Writes the sim's render state into `out` (allocation free). */
 export function packFrame(sim: Sim, out: Float64Array, armPhases: readonly string[]): void {
   const p = sim.phys.pose, rv = sim.phys.rover, lk = rv.link, sys = sim.sys;
@@ -61,8 +63,6 @@ export function packFrame(sim: Sim, out: Float64Array, armPhases: readonly strin
   for (let i = 0; i < 4; i++) out[F.piv + i] = lk.piv[i]!;
   out[F.rho] = lk.rho; out[F.bL] = lk.bL; out[F.bR] = lk.bR;
   out[F.lift] = sim.phys.lift.s;
-  const sc = sys.scout;
-  out[F.scout] = sc.x; out[F.scout + 1] = sc.y; out[F.scout + 2] = sc.z; out[F.scout + 3] = sc.yaw;
   const sun = sys.sun.s;
   out[F.sun] = sun.dx; out[F.sun + 1] = sun.dy; out[F.sun + 2] = sun.dz; out[F.sun + 3] = sun.frac;
   out[F.arm] = armPhases.indexOf(sys.arm.phase); out[F.arm + 1] = sys.arm.cargo; out[F.arm + 2] = sys.arm.busy() ? 1 : 0;
@@ -70,7 +70,8 @@ export function packFrame(sim: Sim, out: Float64Array, armPhases: readonly strin
   out[F.nCargo] = n;
   for (let k = 0; k < n; k++) {
     const c = cg[k]!, o = F.cargo + k * CARGO_STRIDE;
-    out[o] = c.x; out[o + 1] = c.y; out[o + 2] = c.z; out[o + 3] = c.yaw; out[o + 4] = PHASE_CODE[c.phase] ?? 0;
+    sim.phys.cargoPose(k, CP); // a carried module moves with the rover; its stored pose is only the pickup spot
+    out[o] = CP.x; out[o + 1] = CP.y; out[o + 2] = CP.z; out[o + 3] = CP.yaw; out[o + 4] = PHASE_CODE[c.phase] ?? 0;
   }
   const ps = sys.ports;
   for (let k = 0; k < MAX_PORTS; k++) out[F.port + k] = k < ps.n ? ps.state[k]! : 0;
@@ -78,6 +79,7 @@ export function packFrame(sim: Sim, out: Float64Array, armPhases: readonly strin
   out[F.night] = sun.day ? 0 : 1;
   out[F.docked] = sys.dock.coupled ? 1 : 0;
   out[F.mast] = sun.az;
+  out[F.align] = sys.dock.align;
 }
 
 const wrap = (a: number): number => a - 2 * Math.PI * Math.floor((a + Math.PI) / (2 * Math.PI));

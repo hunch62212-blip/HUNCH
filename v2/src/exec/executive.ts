@@ -17,7 +17,7 @@ import type { Systems } from '../systems/index.ts';
 import { nightPlan } from '../systems/power.ts';
 import { type Command, type MissionId, type Source, check, describe, missionDef, preOf } from './commands.ts';
 import { Hsm, type StateDef } from './hsm.ts';
-import { program, type Task } from './missions.ts';
+import { haul, nextCargo, program, toDock, type Task } from './missions.ts';
 import { type ModeId, resolveMode } from './modes.ts';
 import {
   type Box, Frame, type Follow, followLine, followPath, governSpeed, guardAhead, HazardMap, type Line, type LineErr, Mixer, pathBlocked, planPath, siteBoxes, TargetFilter,
@@ -37,13 +37,13 @@ interface Run {
   retries: number; stuck: number; backS: number;
   target: Target; lx: number; lz: number; ux: number; uz: number; sGoal: number;
   timer: number; nightSeen: boolean; minSoc: number;
-  markX: number; markZ: number; odo: number; minSep: number;
+  markX: number; markZ: number; odo: number;
 }
 
 const newRun = (): Run => ({
   prog: [], pc: -1, k: -1, j: -1, path: [], pathI: 0, gx: 0, gz: 0, legDist: 0, legTurn: 0, leadLen: 0, legV: 1, legOdo: 0, injected: false, replans: 0,
   retries: 0, stuck: 0, backS: 0, target: 'cargo', lx: 0, lz: 0, ux: 1, uz: 0, sGoal: 0, timer: 0, nightSeen: false, minSoc: 1,
-  markX: 0, markZ: 0, odo: 0, minSep: Infinity,
+  markX: 0, markZ: 0, odo: 0,
 });
 
 export class Executive {
@@ -71,7 +71,7 @@ export class Executive {
   /** obstacle guard: free distance (m) ahead of the front wheels on the arc being driven (Infinity = clear) */
   guardFree = Infinity;
   t = 0;
-  private nextScan = 0; private nextMatch = 0; private nextCheck = 0; private nextScout = 0;
+  private nextScan = 0; private nextMatch = 0; private nextCheck = 0;
   private readonly fol: Follow = { kappa: 0, remain: 0, i: 0, cte: 0 };
   private readonly le: LineErr = { s: 0, lat: 0, dyaw: 0, kappa: 0 };
   private readonly tmp = { a: 0, b: 0 };
@@ -150,14 +150,6 @@ export class Executive {
         const r = c.op === 'pick' ? sys.arm.pick(phys, this.nearestArmCargo()) : sys.arm.place(phys);
         return this.answer(c, source, r.accepted, r.reason);
       }
-      case 'scout': {
-        const r = sys.scout.command(c.mode);
-        if (r.accepted && c.mode === 'lead') {
-          const p = phys.pose;
-          sys.input.scoutGoal = { x: p.x + Math.cos(p.yaw) * 200, z: p.z - Math.sin(p.yaw) * 200 };
-        }
-        return this.answer(c, source, r.accepted, r.reason);
-      }
       case 'survival': sys.power.survivalCmd = c.mode; return this.answer(c, source, true, `survival ${c.mode}`);
       case 'maint': {
         if (c.op === 'cancel') { const r = sys.health.cancelSwap(); return this.answer(c, source, r.accepted, r.reason); }
@@ -189,7 +181,7 @@ export class Executive {
 
   // ---------------------------------------------------------------- missions
 
-  private groundCargo(): string[] {
+  groundCargo(): string[] {
     return this.phys.cargo.filter((c) => c.phase === 'ground' && CARGO_TYPES[c.type]!.handling === 'belly').map((c) => c.id);
   }
 
@@ -245,7 +237,7 @@ export class Executive {
     w.soc = s.power.bat.soc(); w.survival = s.power.survival;
     w.day = s.sun.s.day; w.toSunset = s.sun.timeToSunset(this.t); w.toSunrise = s.sun.timeToSunrise(this.t);
     w.linked = s.comms.linked(); w.commsLost = s.comms.lost; w.docked = s.dock.coupled; w.dockOffset = s.dockOffset;
-    w.armBusy = s.arm.busy(); w.armCargo = s.arm.cargo; w.scoutMode = s.scout.mode;
+    w.armBusy = s.arm.busy(); w.armCargo = s.arm.cargo;
     const ground = this.phys.cargo.findIndex((c) => c.phase === 'ground' && CARGO_TYPES[c.type]!.handling === 'belly');
     w.nextCargo = ground; w.freePort = s.ports.free(); w.berthed = s.ports.berthed();
     return w;
@@ -296,12 +288,6 @@ export class Executive {
     if (t >= this.nextScan && s.input.lidarOn && fx.lidarOk && !s.input.sleep) {
       this.nextScan = t + 0.1;
       this.hazards.scan(g, f, fx.lidarRange);
-    }
-    if (t >= this.nextScout && (s.scout.mode === 'lead' || s.scout.mode === 'hold')) {
-      this.nextScout = t + 1;
-      const h = s.scout.haz, q = { x: 0, z: 0 };
-      for (let i = 0; i < s.scout.nHaz; i++) { f.toEst(h[3 * i]!, h[3 * i + 1]!, q); this.hazards.add(q.x, q.z, h[3 * i + 2]!); }
-      this.run.minSep = Math.min(this.run.minSep, Math.hypot(s.scout.x - this.phys.pose.x, s.scout.z - this.phys.pose.z));
     }
     // camera landmark match against surveyed structures (habitat, dock masts, pad cargo)
     // (not while a fiducial target is tracked: the target lives in the estimate frame, a jump there would move the line)
@@ -397,10 +383,25 @@ export class Executive {
     return [s.dock.x - s.t.x * MI.preLineUp, s.dock.z - s.t.z * MI.preLineUp];
   }
 
+  /** Rover position in the dock frame (m): along the approach axis, across it. */
+  shedPos(): [number, number] {
+    const s = this.site, se = this.sys.sensors, dx = se.x - s.dock.x, dz = se.z - s.dock.z;
+    return [dx * s.t.x + dz * s.t.z, dx * s.l.x + dz * s.l.z];
+  }
+
+  /** Standing in the bay, roughly square to it: it must back out before any turn. */
+  inShed(): boolean {
+    const [al, lat] = this.shedPos(), dy = this.sys.sensors.yaw - this.site.heading;
+    return Math.abs(al) < W.shedHalfL + 5 && Math.abs(lat) < W.shedHalfW && Math.cos(dy) > 0.9;
+  }
+
   plan(): string {
     const r = this.run, se = this.sys.sensors, loaded = this.phys.lift.carried >= 0;
     const terr = this.phys.ground as { slopeAt?: (x: number, z: number) => number };
     siteBoxes(this.site, this.phys.cargo, this.boxes);
+    // from outside, the shed is solid: no route cuts through the charging bay
+    const [al, lat] = this.shedPos(), s = this.site;
+    if (Math.abs(al) > W.shedHalfL + 5 || Math.abs(lat) > W.shedHalfW) this.boxes.push({ x: s.dock.x, z: s.dock.z, yaw: s.heading, hl: W.shedHalfL, hw: W.shedHalfW });
     const res = planPath({
       sx: se.x, sz: se.z, gx: r.gx, gz: r.gz, loaded, hazards: this.hazards, boxes: this.boxes,
       slope: terr.slopeAt ? (x, z) => terr.slopeAt!(x, z) : null,
@@ -504,7 +505,7 @@ export class Executive {
     return {
       hsm: this.hsm.snapshot(), run: JSON.parse(JSON.stringify(this.run)) as Run, report: { ...this.report },
       s: [+this.estop, +this.held, this.manualV, this.manualW, this.manualUntil, +this.scanMatch, +this.autoNight, this.v, this.w, this.t,
-        this.nextScan, this.nextMatch, this.nextCheck, this.nextScout, this.mixer.integ, this.tipF],
+        this.nextScan, this.nextMatch, this.nextCheck, this.mixer.integ, this.tipF],
       str: [this.mission, this.note, this.safeReason, this.mode, this.modeReason],
       hz: this.hazards.snapshot(), seen: this.hazards.seen.slice(), tf: this.tf.snapshot(), rng: this.rng.state(),
     };
@@ -515,7 +516,7 @@ export class Executive {
     const a = s.s;
     this.estop = !!a[0]; this.held = !!a[1]; this.manualV = a[2]!; this.manualW = a[3]!; this.manualUntil = a[4]!; this.scanMatch = !!a[5];
     this.autoNight = !!a[6]; this.v = a[7]!; this.w = a[8]!; this.t = a[9]!; this.nextScan = a[10]!; this.nextMatch = a[11]!; this.nextCheck = a[12]!;
-    this.nextScout = a[13]!; this.mixer.integ = a[14]!; this.tipF = a[15]!;
+    this.mixer.integ = a[13]!; this.tipF = a[14]!;
     [this.mission, this.note, this.safeReason] = [s.str[0]!, s.str[1]!, s.str[2]!];
     this.mode = s.str[3] as ModeId; this.modeReason = s.str[4]!;
     this.hazards.restore(s.hz, s.seen); this.tf.restore(s.tf); this.rng.setState(s.rng);
@@ -606,10 +607,18 @@ export function missionStates(): S[] {
     {
       id: 'go.plan', parent: 'go', text: 'Plan an A* path over slope, hazards and structures to the goal.',
       run: (c) => {
+        if (c.inShed()) { c.aim('dock'); c.hsm.why = 'in the charging bay: backing out first'; return 'go.depart'; }
         const why = c.plan();
         if (why) { c.hsm.why = why; return 'failed'; }
         c.run.stuck = 0;
         return 'go.follow';
+      },
+    },
+    {
+      id: 'go.depart', parent: 'go', text: 'Back straight out of the dust shed on the dock axis, then plan.', timeout: () => 120,
+      run: (c) => {
+        const e = c.trackLine(-1, 0.5, -W.shedExitS);
+        return e.s + W.shedExitS <= 0.1 && c.sys.stopped() ? 'go.plan' : '';
       },
     },
     {
@@ -922,18 +931,18 @@ export function missionStates(): S[] {
       },
     },
     {
-      id: 'act', parent: 'mission', text: 'One-shot scenario action (scout, scan-match switch, mark, report).',
+      id: 'act', parent: 'mission', text: 'One-shot scenario action (scan-match switch, mark, report, next haul).',
       run: (c) => {
         const t = c.task() as Extract<Task, { k: 'act' }>, r = c.run, s = c.sys, p = c.phys.pose;
         switch (t.op) {
-          case 'scout-lead': {
-            const nx = r.prog.slice(r.pc).find((q) => q.k === 'goto') as Extract<Task, { k: 'goto' }> | undefined;
-            const g = nx ? c.goalOf(nx) : [p.x, p.z];
-            s.input.scoutGoal = { x: g[0]!, z: g[1]! };
-            if (s.scout.mode !== 'lead') s.scout.command('lead');
+          case 'next-haul': {
+            // another module unless the pack is down to the dock's charging level or nothing can be carried
+            const cid = nextCargo(c.groundCargo());
+            const more = cid !== undefined && s.power.bat.soc() > BAT.chargeStartSoc && s.ports.free() >= 0;
+            c.hsm.why = more ? `carrying on with ${cid}` : cid === undefined ? 'no cargo left: to the dock' : s.ports.free() < 0 ? 'no free port: to the dock' : 'charge due: to the dock';
+            r.prog.push(...(more ? haul(cid) : toDock()));
             break;
           }
-          case 'scout-recall': if (s.scout.mode !== 'recall' && s.scout.mode !== 'dead') s.scout.command('recall'); break;
           case 'scan-off': c.scanMatch = false; break;
           case 'scan-on': c.scanMatch = true; break;
           case 'mark': r.markX = p.x; r.markZ = p.z; r.odo = 0; break;
@@ -942,7 +951,6 @@ export function missionStates(): S[] {
             const err = Math.hypot(s.sensors.x - p.x, s.sensors.z - p.z);
             c.report.distance = r.odo; c.report.estError = err;
             if (id === 'M7') { c.report.drPct = (100 * err) / Math.max(1, r.odo); c.report.drOk = (c.report.drPct as number) <= 5; }
-            if (id === 'M9') { c.report.scoutHazards = s.scout.nHaz; c.report.minSeparation = r.minSep; c.report.replans = r.replans; }
             if (id === 'M10') { const f = s.health.find('mc', 'FL'); c.report.faultDetected = !!f?.detected; c.report.arrived = true; }
             break;
           }

@@ -17,7 +17,7 @@ export type Task =
   | { k: 'place' } | { k: 'clear' } // set the carried module down on the ground; reverse off it
   | { k: 'park' }
   | { k: 'sleep' } | { k: 'strand' }
-  | { k: 'act'; op: 'scout-lead' | 'scout-recall' | 'scan-off' | 'scan-on' | 'mark' | 'report' }
+  | { k: 'act'; op: 'scan-off' | 'scan-on' | 'mark' | 'report' | 'next-haul' }
   | { k: 'wait'; s: number };
 export type TaskKind = Task['k'];
 
@@ -26,11 +26,16 @@ const along = (o: XZ, site: Site, dt: number, dl: number): Goal =>
 
 const pickup = (cargo: string): Task[] => [{ k: 'select', cargo }, { k: 'goto', goal: { at: 'cargo' } }, { k: 'line' }, { k: 'straddle' }, { k: 'pick' }];
 const deliver = (): Task[] => [{ k: 'exit' }, { k: 'goto', goal: { at: 'port' } }, { k: 'berth' }];
-const toDock = (): Task[] => [{ k: 'goto', goal: { at: 'dock' } }, { k: 'park' }];
+export const toDock = (): Task[] => [{ k: 'goto', goal: { at: 'dock' } }, { k: 'park' }];
+
+/** First module still on the pad row, in manifest order. */
+export const nextCargo = (ground: readonly string[]): string | undefined => CARGO_MANIFEST.map((m) => m.id).find((id) => ground.includes(id));
+/** One delivery, then decide whether to carry another or go home. */
+export const haul = (cargo: string): Task[] => [...pickup(cargo), ...deliver(), { k: 'act', op: 'next-haul' }];
 
 export interface ProgramContext {
   site: Site;
-  /** current pose estimate (legs of M7, M9, M10 start here) */
+  /** current pose estimate (legs of M7 and M10 start here) */
   x: number; z: number;
   /** cargo ids still on the ground, in manifest order */
   ground: readonly string[];
@@ -61,17 +66,14 @@ export function program(id: MissionId, c: ProgramContext): Task[] {
       { k: 'act', op: 'report' }, { k: 'act', op: 'scan-on' },
     ];
     case 'M8': return [...pickup('CC-20B'), ...deliver()];
-    case 'M9': return [{ k: 'act', op: 'mark' }, { k: 'act', op: 'scout-lead' }, { k: 'goto', goal: along(here, s, 400, 0), speed: 2 },
-      { k: 'act', op: 'scout-recall' }, { k: 'act', op: 'report' }];
     case 'M10': return [{ k: 'act', op: 'mark' }, { k: 'goto', goal: along(here, s, 300, 0), inject: { atM: 100, id: 'mc', inst: 'FL' } }, { k: 'act', op: 'report' }];
     case 'M11': return [...pickup('CC-20B'), { k: 'exit' }, { k: 'goto', goal: { at: 'drop' } },
       { k: 'place' }, { k: 'clear' }, { k: 'goto', goal: { at: 'start' }, speed: MI.returnSpeed }];
     case 'NP': return c.docked ? [{ k: 'sleep' }] : c.stranded ? [{ k: 'strand' }] : [...toDock(), { k: 'sleep' }];
     case 'RTD': return toDock();
     case 'CY': {
-      // one full round: the first module still on the pad row (manifest order), its port, home to the dock
-      const cid = CARGO_MANIFEST.map((m) => m.id).find((id) => c.ground.includes(id));
-      return cid ? [...pickup(cid), ...deliver(), ...toDock()] : toDock();
+      const cid = nextCargo(c.ground);
+      return cid ? haul(cid) : toDock();
     }
   }
 }

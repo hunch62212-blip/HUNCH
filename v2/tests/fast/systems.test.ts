@@ -17,7 +17,6 @@ import { Comms } from '../../src/systems/comms.ts';
 import { PowerDock } from '../../src/systems/dock.ts';
 import { Systems } from '../../src/systems/index.ts';
 import { LD, nightPlan, PowerSystem } from '../../src/systems/power.ts';
-import { Scout } from '../../src/systems/scout.ts';
 import { Sun, type SunState } from '../../src/systems/sun.ts';
 import { NB, NV, Thermal } from '../../src/systems/thermal.ts';
 
@@ -208,7 +207,7 @@ test('power dock by day: the arrays charge the bank, surplus is curtailed', () =
   assert.ok(Math.abs(dock.balance()) < 1e-6 * dock.bankCap);
 });
 
-test('arm IK/FK round trip; scout leads around a rock and maps it', () => {
+test('arm IK/FK round trip', () => {
   for (const [x, y] of [[3.4, 1.7], [-1, 6], [2.5, 3]] as const) {
     const q = armIK(x, y);
     assert.ok(q, `reach ${x},${y}`);
@@ -216,16 +215,6 @@ test('arm IK/FK round trip; scout leads around a rock and maps it', () => {
     assert.ok(Math.abs(h.x - x) < 1e-9 && Math.abs(h.y - y) < 1e-9);
   }
   assert.equal(armIK(AR.shoulderX + 10, AR.shoulderY), null);
-  const g = new TestGround();
-  g.rocks.push({ x: 30, z: 0, y: 0, r: 1.2 });
-  const s = new Scout();
-  s.place(g, 0, 0, 0);
-  s.command('lead');
-  const rover = { x: -40, y: 0, z: 0, yaw: 0 } as unknown as Parameters<Scout['step']>[3];
-  for (let i = 0; i < 60 * 30; i++) s.step(i / 30, 1 / 30, g, rover, { x: 70, z: 0 });
-  assert.ok(Math.hypot(s.x - 70, s.z) < 3, `scout at ${s.x.toFixed(1)}, ${s.z.toFixed(1)}`);
-  assert.ok(s.nHaz >= 1 && Math.abs(s.haz[0]! - 30) < 0.01, 'rock mapped');
-  assert.ok(s.E < s.soc() * 1e12 && s.soc() < 1);
 });
 
 test('systems: fixed tick order runs with the physics; ledgers close; snapshot/restore replays the hash', async () => {

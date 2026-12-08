@@ -37,7 +37,9 @@ export interface UiState {
   report: Record<string, number | string | boolean>;
   warp: number; achieved: number; paused: boolean; macro: number;
   sun: { elev: number; az: number; phase: number; day: boolean; frac: number };
-  power: { loads: LedgerRow[]; sources: LedgerRow[]; lossKwh: number; clampKwh: number; storedKwh: number; stored0Kwh: number; balanceJ: number; soc: number; survival: boolean; packW: number };
+  power: { loads: LedgerRow[]; sources: LedgerRow[]; lossKwh: number; clampKwh: number; storedKwh: number; stored0Kwh: number; balanceJ: number; soc: number; survival: boolean; packW: number;
+    /** this tick (W): sources into the bus, total load, and regeneration burned in the hub brakes */
+    dockW: number; solarW: number; regenW: number; outW: number; dumpW: number };
   dock: { bankKwh: number; bankCapKwh: number; solarW: number; deliveredW: number; coupled: boolean; night: boolean };
   faults: { key: string; id: string; inst: string; title: string; severity: string; active: boolean; detected: boolean }[];
   comms: { pending: number; linked: boolean };
@@ -67,7 +69,6 @@ export interface UiState {
     spares: { id: string; name: string; kit: number; depot: number }[];
     kitKg: number; kitFullKg: number; swaps: number;
   };
-  scout: { mode: string; x: number; z: number; batt: number };
   hazards: Float32Array; nHaz: number;
   path: Float32Array | null; pathVersion: number;
 }
