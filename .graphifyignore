@@ -1,6 +1,4 @@
-.claude/skills-disabled/
 .claude/skills/
-_archive/
 dist/
 node_modules/
 .serena/

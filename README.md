@@ -325,5 +325,4 @@ tests/*.mjs              headless pass/fail tests; tests/run-all.mjs runner
 tests/lib/check.mjs      shared test helpers
 tests/scratch/           debug scripts (not run by npm test)
 docs/                    design docs, requirements, agent prompts
-_archive/                retired files (see _archive/README.md)
 ```
