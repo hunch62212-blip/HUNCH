@@ -2,9 +2,10 @@
 
 Update this at the end of each session. Keep it short (under ~40 lines). Decisions and history go in `CHANGES.md` / `docs/changes/`, not here.
 
-Last updated: 2026-12-07
+Last updated: 2026-12-10
 
 ## Current state
+- 2026-12-10 (`feat/v2-rebuild`): V2 HUD now opens in a compact essential layer; `U` / `☰ HUD` cycles to full engineering and clean view. Essential telemetry/map remain on narrow screens, and Judge/Overlays are exclusive. V2 build passes; `v2` quick tests have one pre-existing generated-docs freshness failure (`docs/MODES.md`, `docs/TEST_MAP.md`) from unrelated mission edits. Root `npm run test:quick` passes 32/32.
 - 2026-12-07 newest (`feat/v2-rebuild`): HUD power in/out chart; scout and M9 removed; CY button is now HAUL CARGO (hauls modules until the pack is at 25 %, then docks and charges). Goldens re-recorded; test:quick and test:long (17/17) pass, run from a copy of v2 off iCloud (iCloud makes tsc/git slow and evicts files).
 - 2026-12-07 latest (`feat/v2-rebuild`): carried cargo now drawn; charge limit 80 %; self-aligning wireless dock coupler (8 s engage); dust shed over the dock (walls are obstacles; rover backs out 20 m before turning); dock charges only from 25 % up to 80 %. See CHANGES.md.
 - 2026-12-07 later (`feat/v2-rebuild`): NASA design features in V2 (`docs/NASA_DESIGN_FEATURES.md`): radiator dust covers, wheel dust, dust shield, wax heat sink, cover drive fault with spring release, timed LRU swaps with field kit and dock depot, HUD radiator and maintenance blocks, render service kit (radiators, covers, LRU drawers). Every HUD button and key tested live; small fixes. Vite now ignores iCloud metadata-only file events (random page reloads). Goldens re-recorded (times unchanged).

@@ -338,3 +338,5 @@ The list of NASA design features and where each one lives is in `docs/NASA_DESIG
 - HUD: power in/out chart (dock, solar, regen above the line, total draw below, brake dump in the legend); the old "Pack power" gauge was drive power only and is now labelled so.
 - Scout robot removed (system, params, HUD buttons, model, copilot command, mission M9).
 - The FULL ROUND button is now HAUL CARGO: it keeps carrying modules and returns to the dock only when the pack is at 25 % or below, or nothing is left to carry (it used to dock after every module).
+- 2026-12-10 V2 three-layer HUD (`hud-l0` clean, `hud-l1` essential default, `hud-l2` full engineering), persisted under `aegis.hudLayer`; `U` and `☰ HUD 1/2` cycle `1 → 2 → 0 → 1`. Essential mode compacts sidebars to 200 px, keeps safety/mission controls, SoC/Speed/Tip margin, Status, and a compact minimap (max 180 px), and surfaces maintenance fault/swap rows via `.alert`.
+- On narrow screens the essential readout and map remain available; Judge and Overlays close each other to prevent overlap.

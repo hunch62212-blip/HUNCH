@@ -31,8 +31,15 @@ export interface AppCtx {
 }
 
 const WARPS = [1, 10, 100, 1000];
+const HUD_LAYER_KEY = 'aegis.hudLayer';
+const LAYER_NAMES: Record<0 | 1 | 2, string> = {
+  0: 'clean view (press U to restore)',
+  1: 'essential',
+  2: 'full engineering',
+};
 
 export class Hud {
+  layer: 0 | 1 | 2 = 1;
   private readonly ctx: AppCtx;
   private readonly root: HTMLElement;
   private readonly $: Record<string, HTMLElement> = {};
@@ -49,15 +56,19 @@ export class Hud {
     this.root = root; this.ctx = ctx;
     const $ = this.$;
     const span = (id: string, cls = ''): HTMLElement => ($[id] = el('span', { class: cls }));
+    const sec = (title: string, ...kids: (Node | string | null | undefined)[]): HTMLElement =>
+      el('section', { class: 'x' }, el('div', { class: 'h', text: title }), ...kids);
 
     // ---- top bar
     const tierSel = el('select', { title: 'Graphics quality: Auto lets the governor hold the frame rate', onchange: (e) => this.setTier((e.target as HTMLSelectElement).value) },
       el('option', { value: 'auto', text: 'Quality: auto' }), ...TIERS.map((t) => el('option', { value: t.name, text: `Quality: ${t.name}` })));
     $.tier = tierSel;
-    const link = el('button', { title: 'Where commands come from: Earth (2.6 s light-time and relay) or the local site radio', onclick: () => this.toggleLink() });
+    const link = el('button', { class: 'x', title: 'Where commands come from: Earth (2.6 s light-time and relay) or the local site radio', onclick: () => this.toggleLink() });
     $.link = link;
     const cam = el('button', { title: 'Camera: chase / hero / free / top (C)', onclick: () => this.cycleCam() });
     $.cam = cam;
+    const hudBtn = el('button', { title: 'Cycle HUD layer: essential / full / clean (U)', onclick: () => this.cycleLayer() });
+    $.hud = hudBtn;
     for (const w of WARPS) {
       const b = el('button', { class: 'mono', text: `${w}×`, title: `Time warp ${w}×`, onclick: () => { ctx.bridge.warp(w); ctx.bridge.pause(false); } });
       this.warpBtns.push(b);
@@ -72,10 +83,11 @@ export class Hud {
       el('div', { class: 'sep' }),
       el('div', { class: 'grp' }, pause, ...this.warpBtns, span('ach', 'mono dim')),
       el('div', { class: 'sep' }),
-      el('div', { class: 'grp' }, tierSel, span('fps', 'mono dim')),
+      el('div', { class: 'grp x' }, tierSel, span('fps', 'mono dim')),
       el('div', { class: 'grp' }, link, cam,
-        el('button', { text: 'Overlays', title: 'Engineering overlays (O)', onclick: () => this.toggleOverlays() }),
-        el('button', { text: 'Judge', title: 'Judge view: timeline, energy ledger, faults, assumptions, scenarios, report (J)', onclick: () => ctx.toggleJudge() })),
+        el('button', { class: 'x', text: 'Overlays', title: 'Engineering overlays (O)', onclick: () => this.toggleOverlays() }),
+        el('button', { text: 'Judge', title: 'Judge view: timeline, energy ledger, faults, assumptions, scenarios, report (J)', onclick: () => ctx.toggleJudge() }),
+        hudBtn),
     );
 
     // ---- left: missions and controls
@@ -101,34 +113,35 @@ export class Hud {
         c('Hold', { kind: 'hold' }, 'Pause the mission (H)'), c('Resume', { kind: 'resume' }, 'Resume a held mission'), c('Abort', { kind: 'abort' }, 'Abort the mission'),
         c('Stop', { kind: 'stop' }, 'Stop driving (Space)'), c('Reset', { kind: 'reset' }, 'Clear a latched E-stop or safe stop (R)'),
         el('button', { class: 'danger', text: 'E-STOP', title: 'Emergency stop on the dedicated radio (Esc)', onclick: () => void ctx.send({ kind: 'estop' }, 'local') })),
-      el('div', { class: 'h', text: 'Lift · arm · survival' }),
-      el('div', { class: 'cgrid' },
-        c('Lift ▲', { kind: 'lift', s: 1 }, 'Raise the belly carriage'), c('Lift ▼', { kind: 'lift', s: 0 }, 'Lower the belly carriage'), c('Lift ½', { kind: 'lift', s: 0.5 }, 'Carriage to mid travel'),
-        c('Arm pick', { kind: 'arm', op: 'pick' }, 'Arm kit: pick the nearest ACM'), c('Arm place', { kind: 'arm', op: 'place' }, 'Arm kit: place the held ACM'),
-        c('Survival', { kind: 'survival', mode: 'on' }, 'Force survival mode (use Auto to release)')),
-      el('div', { class: 'cgrid', style: 'margin-top:4px' }, c('Surv. auto', { kind: 'survival', mode: 'auto' }, 'Survival mode by pack charge')),
-      el('div', { class: 'h', text: 'Radiators and dust covers' }),
-      span('rad', 'mono dyn'),
-      el('div', { class: 'cgrid' }, ...(['auto', 'open', 'closed'] as const).map((m) => {
-        const b = c(m === 'auto' ? 'Covers auto' : m === 'open' ? 'Covers open' : 'Covers shut', { kind: 'covers', mode: m },
-          m === 'auto' ? 'Dust covers shut while driving (wax heat sink soaks the heat), open at stops or when a node runs hot' : m === 'open' ? 'Force the radiator dust covers open (dust builds up while driving)' : 'Force the radiator dust covers shut (the vault heats up)');
-        this.coverBtns.set(m, b); return b;
-      })),
-      el('div', { class: 'cgrid', style: 'margin-top:4px' }, c('Dust clean', { kind: 'eds' }, 'One electrodynamic dust shield cycle on the radiators (60 s, covers open)')),
-      el('div', { class: 'h', text: 'Maintenance: swap a failed unit' }),
-      span('maint', 'mono dyn'),
-      ($.mlist = el('div', { class: 'mlist' })),
-      el('div', { class: 'h', text: 'Drive' }),
-      el('div', { class: 'dim', text: 'W/S forward/back, A/D turn, Space stop, Esc E-stop, F full round, U hide UI. Gamepad: left stick.' }),
+      sec('Lift · arm · survival',
+        el('div', { class: 'cgrid' },
+          c('Lift ▲', { kind: 'lift', s: 1 }, 'Raise the belly carriage'), c('Lift ▼', { kind: 'lift', s: 0 }, 'Lower the belly carriage'), c('Lift ½', { kind: 'lift', s: 0.5 }, 'Carriage to mid travel'),
+          c('Arm pick', { kind: 'arm', op: 'pick' }, 'Arm kit: pick the nearest ACM'), c('Arm place', { kind: 'arm', op: 'place' }, 'Arm kit: place the held ACM'),
+          c('Survival', { kind: 'survival', mode: 'on' }, 'Force survival mode (use Auto to release)')),
+        el('div', { class: 'cgrid', style: 'margin-top:4px' }, c('Surv. auto', { kind: 'survival', mode: 'auto' }, 'Survival mode by pack charge'))),
+      sec('Radiators and dust covers',
+        span('rad', 'mono dyn'),
+        el('div', { class: 'cgrid' }, ...(['auto', 'open', 'closed'] as const).map((m) => {
+          const b = c(m === 'auto' ? 'Covers auto' : m === 'open' ? 'Covers open' : 'Covers shut', { kind: 'covers', mode: m },
+            m === 'auto' ? 'Dust covers shut while driving (wax heat sink soaks the heat), open at stops or when a node runs hot' : m === 'open' ? 'Force the radiator dust covers open (dust builds up while driving)' : 'Force the radiator dust covers shut (the vault heats up)');
+          this.coverBtns.set(m, b); return b;
+        })),
+        el('div', { class: 'cgrid', style: 'margin-top:4px' }, c('Dust clean', { kind: 'eds' }, 'One electrodynamic dust shield cycle on the radiators (60 s, covers open)'))),
+      ($.maintSec = sec('Maintenance: swap a failed unit',
+        span('maint', 'mono dyn'),
+        ($.mlist = el('div', { class: 'mlist' })))),
+      sec('Drive',
+        el('div', { class: 'dim', text: 'W/S forward/back, A/D turn, Space stop, Esc E-stop, F full round, U cycle HUD. Gamepad: left stick.' })),
     );
 
     // ---- right: gauges, wheels, map
-    const g = (label: string, id: string): HTMLElement => el('div', { class: 'g' }, el('span', { class: 'dim', text: label }), el('div', { class: 'bar' }, ($[`${id}Bar`] = el('i'))), span(id, 'mono'));
+    const g = (label: string, id: string, eng = false): HTMLElement =>
+      el('div', { class: eng ? 'g x' : 'g' }, el('span', { class: 'dim', text: label }), el('div', { class: 'bar' }, ($[`${id}Bar`] = el('i'))), span(id, 'mono'));
     const wheels = el('div', { class: 'wheels' });
     const tcsRow = el('div', { class: 'wheels' });
     for (let i = 0; i < 6; i++) tcsRow.append(($[`t${i}`] = el('div', { class: 'mono' })));
     // accelerator / brake bar: fills up (green) with drive effort, down (red) with braking; zero at the middle
-    const pedal = el('div', { id: 'pedal', class: 'panel', title: 'Drive effort (up) and braking (down): hub torque share, regen and friction brake' },
+    const pedal = el('div', { id: 'pedal', class: 'panel x', title: 'Drive effort (up) and braking (down): hub torque share, regen and friction brake' },
       el('div', { class: 'dim', text: 'DRIVE' }),
       el('div', { class: 'vbar' }, ($.pedUp = el('i', { class: 'up' })), ($.pedDn = el('i', { class: 'dn' })), el('b')),
       el('div', { class: 'dim', text: 'BRAKE' }), span('ped', 'mono'), span('pedAcc', 'mono dim'));
@@ -136,12 +149,12 @@ export class Hud {
     for (let i = 0; i < 6; i++) wheels.append(($[`w${i}`] = el('div', { class: 'mono' })));
     const right = el('div', { id: 'right', class: 'panel' },
       el('div', { class: 'h', text: 'Vehicle' }),
-      g('Pack SoC', 'soc'), g('Drive power', 'pw'), g('Speed', 'spd'), g('Tip margin', 'tip'), g('Lift', 'lift'), g('Dock bank', 'bank'),
-      el('div', { class: 'h', text: 'Power in / out' }), this.chart.root,
-      el('div', { class: 'h', text: 'Wheel slip (FL FR ML MR RL RR)' }), wheels,
-      el('div', { class: 'h', text: 'Traction control (torque share)' }), tcsRow,
-      el('div', { class: 'h', text: 'Drive and stability' }), span('dyn', 'mono dyn'),
-      el('div', { class: 'h', text: 'Navigation' }), span('nav', 'mono dyn'),
+      g('Pack SoC', 'soc'), g('Drive power', 'pw', true), g('Speed', 'spd'), g('Tip margin', 'tip'), g('Lift', 'lift', true), g('Dock bank', 'bank', true),
+      sec('Power in / out', this.chart.root),
+      sec('Wheel slip (FL FR ML MR RL RR)', wheels),
+      sec('Traction control (torque share)', tcsRow),
+      sec('Drive and stability', span('dyn', 'mono dyn')),
+      sec('Navigation', span('nav', 'mono dyn')),
       el('div', { class: 'h', text: 'Status' }), span('status', 'mono'),
       el('div', { class: 'h', text: 'Site map' }), span('mapslot'),
     );
@@ -160,6 +173,30 @@ export class Hud {
     new ResizeObserver(() => root.style.setProperty('--top-h', `${top.offsetHeight}px`)).observe(top);
     this.renderLink();
     this.renderCam();
+    let saved: 0 | 1 | 2 = 1;
+    try {
+      const raw = localStorage.getItem(HUD_LAYER_KEY);
+      if (raw === '0' || raw === '1' || raw === '2') saved = Number(raw) as 0 | 1 | 2;
+    } catch { /* localStorage unavailable */ }
+    this.setLayer(saved, true);
+  }
+
+  /** Apply HUD layer (0 clean, 1 essential, 2 full engineering) and persist to localStorage. */
+  setLayer(l: 0 | 1 | 2, quiet = false): void {
+    this.layer = l;
+    const cl = document.body.classList;
+    cl.remove('hud-l0', 'hud-l1', 'hud-l2');
+    cl.add(`hud-l${l}`);
+    cl.toggle('hide-ui', l === 0);
+    this.$.hud!.textContent = l === 1 ? '☰ HUD 1/2' : l === 2 ? '☰ HUD 2/2' : '☰ HUD';
+    try { localStorage.setItem(HUD_LAYER_KEY, String(l)); } catch { /* localStorage unavailable */ }
+    if (!quiet) this.toast(`HUD: ${LAYER_NAMES[l]}`);
+  }
+
+  /** Cycle HUD layers: essential (1) → full (2) → hidden (0) → essential (1). */
+  cycleLayer(): void {
+    const next: Record<0 | 1 | 2, 0 | 1 | 2> = { 1: 2, 2: 0, 0: 1 };
+    this.setLayer(next[this.layer]);
   }
 
   attach(r: Ready): void {
@@ -193,7 +230,11 @@ export class Hud {
     this.renderCam();
   }
   private renderCam(): void { this.$.cam!.textContent = `Cam: ${this.ctx.scene?.camMode ?? 'chase'}`; }
-  toggleOverlays(): void { this.$.ovl!.classList.toggle('open'); }
+  toggleOverlays(): void {
+    const opening = !this.$.ovl!.classList.contains('open');
+    if (opening && document.getElementById('judge')?.classList.contains('open')) this.ctx.toggleJudge();
+    this.$.ovl!.classList.toggle('open', opening);
+  }
 
   /** Per frame: only the cheap frame-rate readout (twice a second) and the map. */
   frame(now: number, f: Float64Array | null): void {
@@ -298,6 +339,7 @@ export class Hud {
     $.maint!.innerHTML = sw
       ? `<span class="warn">${sw.src === 'none' ? 'cleaning' : 'swapping'} ${sw.lru}${sw.inst !== '-' ? ' ' + sw.inst : ''}</span> ${fmt(sw.left / 60, 1)} min left<div class="rprog"><i style="width:${fmt((1 - sw.left / Math.max(1, sw.total)) * 100, 0)}%"></i></div>`
       : `field kit ${fmt(M.kitKg, 0)} of ${fmt(M.kitFullKg, 0)} kg, ${M.swaps} swap${M.swaps === 1 ? '' : 's'} done`;
+    $.maintSec!.classList.toggle('alert', Boolean(sw || M.faults.length));
     const sig = JSON.stringify([sw?.key ?? '', M.faults.map((f) => [f.key, f.why, f.kit, f.depot])]);
     if (sig === this.maintSig) return;
     this.maintSig = sig;

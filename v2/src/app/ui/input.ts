@@ -1,6 +1,6 @@
 // Keyboard and gamepad. Drive commands stream at 10 Hz while a key or stick is held (the rover drops manual drive
 // after manualTimeout without one), and one stop is sent on release. Shortcuts: Space stop, Esc E-stop, R reset,
-// H hold, P pause, J judge, O overlays, C camera, L link source, U hide the UI, K save a 2x still.
+// H hold, P pause, J judge, O overlays, C camera, L link source, U cycle HUD layer, K save a 2x still.
 import { D } from '../../params/vehicle.ts';
 import type { AppCtx, Hud } from './hud.ts';
 
@@ -37,7 +37,7 @@ export class Input {
       case 'KeyO': this.hud.toggleOverlays(); return;
       case 'KeyC': this.hud.cycleCam(); return;
       case 'KeyL': this.hud.toggleLink(); return;
-      case 'KeyU': document.body.classList.toggle('hide-ui'); return;
+      case 'KeyU': this.hud.cycleLayer(); return;
       case 'KeyK': void c.scene?.capture(2); return;
     }
     if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) { e.preventDefault(); this.keys.add(e.code); }

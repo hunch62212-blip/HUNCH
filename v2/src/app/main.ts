@@ -67,7 +67,10 @@ const ctx: AppCtx = {
     bridge.restart(ctx.opts);
   },
   runScenario(o: StartOptions, missions: MissionId[]) { ctx.restart(o); missionQueue.push(...missions); },
-  toggleJudge() { judge.toggle(); },
+  toggleJudge() {
+    document.getElementById('ovl')?.classList.remove('open');
+    judge.toggle();
+  },
 };
 const hud = new Hud(ui, ctx);
 const judge = new Judge(ctx);
