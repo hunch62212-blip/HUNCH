@@ -22,6 +22,8 @@ export type SunMode = 'real' | 'demo';
 
 export interface SimOptions {
   seed?: number;
+  singlePod?: boolean;
+  dirtySeal?: boolean;
   /** real lunar day (708 h, starts at local noon) or the 900 s demo cycle */
   sun?: SunMode;
   /** day phase at t = 0 (0.25 = highest sun) */
@@ -84,6 +86,7 @@ export class Sim {
     this.bus = bus;
     const real = (o.sun ?? 'real') === 'real';
     this.sys = new Systems<Command>(phys, site, streams, bus, real ? REAL_DAY_S : SUNV.demoDayS);
+    if (o.dirtySeal) this.sys.ports.dust.fill(1);
     if (o.phase0 !== undefined) this.sys.sun.phase0 = o.phase0;
     this.exec = new Executive(phys, this.sys, site, streams.get('exec'), bus);
     this.exec.autoNight = real;
@@ -106,7 +109,8 @@ export class Sim {
     const bus = new Bus<SimEvents>();
     const streams = new RngStreams(seed);
     const start = o.start ?? { x: site.start.x, z: site.start.z, yaw: site.heading };
-    const cargo = o.cargo === 'none' ? [] : o.cargo === undefined || o.cargo === 'manifest' ? manifestCargo(site) : o.cargo;
+    const cargo = o.singlePod ? [{ ...manifestCargo(site)[0]!, id: 'CP-01', type: 'single' }]
+      : o.cargo === 'none' ? [] : o.cargo === undefined || o.cargo === 'manifest' ? manifestCargo(site) : o.cargo;
     const phys = await PhysicsWorld.create(ground, { start, cargo, structures: siteStructures(site, ground), collide: o.collide }, bus);
     return new Sim(o, ground, site, terrain, phys, streams, bus);
   }

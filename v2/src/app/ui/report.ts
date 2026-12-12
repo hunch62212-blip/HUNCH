@@ -18,6 +18,7 @@ export function reportMarkdown(r: ReportInput): string {
   const L: string[] = [];
   L.push(`# AEGIS-V2 run report`, '');
   L.push(`| field | value |`, `|---|---|`);
+  L.push(`| cargo setup | ${r.opts.singlePod ? 'one pod on carrier' : 'standard manifest'} |`, `| collar | ${r.opts.dirtySeal ? 'contaminated' : 'nominal'} |`);
   L.push(`| build | ${r.build} |`, `| seed | ${r.opts.seed} |`, `| sun model | ${r.opts.sun}${r.opts.phase0 !== undefined ? ` (phase0 ${r.opts.phase0})` : ''} |`);
   L.push(`| params hash | \`${r.paramsHash}\` |`, `| sim hash | \`${r.simHash}\` at tick ${r.tick} (t = ${r.t.toFixed(2)} s) |`);
   const ts = r.tests;
@@ -52,6 +53,7 @@ const csvq = (s: unknown): string => { const v = String(s); return /[",\n]/.test
 
 export function reportCsv(r: ReportInput): string {
   const rows: unknown[][] = [['section', 'key', 'value']];
+  rows.push(['run', 'single_pod', Number(!!r.opts.singlePod)], ['run', 'dirty_seal', Number(!!r.opts.dirtySeal)]);
   rows.push(['run', 'seed', r.opts.seed], ['run', 'sun', r.opts.sun], ['run', 'params_hash', r.paramsHash], ['run', 'sim_hash', r.simHash], ['run', 'tick', r.tick], ['run', 't_s', r.t]);
   rows.push(['run', 'tests_quick', r.tests ? (r.tests.quick.ok ? 'pass' : 'fail') : 'unknown'], ['run', 'tests_long', r.tests?.long ? (r.tests.long.ok ? 'pass' : 'fail') : 'unknown']);
   const p = r.ui.power;

@@ -2,7 +2,7 @@
 
 # Assumptions register
 
-359 values have no source yet. Each is an engineering estimate or a tuning value; replace it with a measured or cited value when one exists (then change its confidence in src/params).
+365 values have no source yet. Each is an engineering estimate or a tuning value; replace it with a measured or cited value when one exists (then change its confidence in src/params).
 
 ## Moon
 
@@ -174,6 +174,11 @@
 | `captureLat` | 0.05 m | guide-collar capture window, lateral and vertical, at the module tip |
 | `captureYaw` | 0.03491 rad (2 deg) | guide-collar capture window, yaw |
 | `latchS` | 2 s | hard-capture latch drive time |
+| `sealDust` | 0.1 - | fraction of seal track contaminated before the outer wiper passes |
+| `wipeEfficiency` | 0.9 - | fraction of contamination removed by sacrificial outer wiper |
+| `cleanDecay` | 1.000e-5 1/s | clean inner seal pressure decay constant |
+| `dustDecay` | 0.01 1/s | added decay constant per unit residual contamination |
+| `maxLoss` | 0.005 - | maximum fractional pressure loss during isolated hold, demo criterion |
 | `leakCheckS` | 30 s | vestibule leak check |
 | `hatchS` | 12 s | hatch open time |
 
@@ -454,6 +459,7 @@
 | name | value | why / note |
 |---|---|---|
 | `box20Mass` | 8500 kg | loaded 20-ft container + sled (V1) |
+| `singleMass` | 2050 kg | one 110 kg pod on the 1940 kg empty rack (5900 minus 36 × 110) |
 | `pod4Mass` | 5900 kg | 36 pods x 110 kg + rack and sled (V1) |
 | `acmMass` | 2400 kg | default ACM (rated 3,000 kg) (V1) |
 | `sledLength` | 8.4 m | ring-adapter sled length (V1 adapterLen) |

@@ -9,7 +9,7 @@ Every number the simulator uses, with its unit, confidence and source. Values ar
 | measured | 0 |
 | cited | 112 |
 | derived | 42 |
-| assumed | 359 |
+| assumed | 365 |
 
 ## Scale and profiles (`scale`)
 
@@ -265,6 +265,11 @@ Every number the simulator uses, with its unit, confidence and source. Values ar
 | `captureLat` | 0.05 m | assumed | engineering estimate | guide-collar capture window, lateral and vertical, at the module tip |
 | `captureYaw` | 0.03491 rad (2 deg) | assumed | engineering estimate | guide-collar capture window, yaw |
 | `latchS` | 2 s | assumed | engineering estimate | hard-capture latch drive time |
+| `sealDust` | 0.1 - | assumed | engineering estimate | fraction of seal track contaminated before the outer wiper passes |
+| `wipeEfficiency` | 0.9 - | assumed | engineering estimate | fraction of contamination removed by sacrificial outer wiper |
+| `cleanDecay` | 1.000e-5 1/s | assumed | engineering estimate | clean inner seal pressure decay constant |
+| `dustDecay` | 0.01 1/s | assumed | engineering estimate | added decay constant per unit residual contamination |
+| `maxLoss` | 0.005 - | assumed | engineering estimate | maximum fractional pressure loss during isolated hold, demo criterion |
 | `leakCheckS` | 30 s | assumed | engineering estimate | vestibule leak check |
 | `hatchS` | 12 s | assumed | engineering estimate | hatch open time |
 
@@ -595,6 +600,7 @@ Every number the simulator uses, with its unit, confidence and source. Values ar
 | `cyl40Radius` | 1.5 m | cited | user decision (Nov 2026) |  |
 | `cyl40Mass` | 14940 kg | cited | AEGIS-V2 rebuild brief (docs/agent-prompts/REBUILD_PROMPT.md) | up to 14,940 kg |
 | `box20Mass` | 8500 kg | assumed | engineering estimate | loaded 20-ft container + sled (V1) |
+| `singleMass` | 2050 kg | assumed | engineering estimate | one 110 kg pod on the 1940 kg empty rack (5900 minus 36 × 110) |
 | `pod4Mass` | 5900 kg | assumed | engineering estimate | 36 pods x 110 kg + rack and sled (V1) |
 | `acmMass` | 2400 kg | assumed | engineering estimate | default ACM (rated 3,000 kg) (V1) |
 | `sledLength` | 8.4 m | assumed | engineering estimate | ring-adapter sled length (V1 adapterLen) |

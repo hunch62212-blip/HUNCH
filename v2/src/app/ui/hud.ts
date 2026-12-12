@@ -96,7 +96,7 @@ export class Hud {
     const mgrid = el('div', { class: 'mgrid' });
     for (const m of MISSIONS) {
       if (m.id === 'CY') continue;
-      const b = el('button', { text: m.id, title: `${m.title}: ${m.text}`, onclick: () => void ctx.send({ kind: 'mission', id: m.id as MissionId }) });
+      const b = el('button', { text: m.id === 'M11' ? 'Drop' : m.id === 'M7' ? 'DR' : m.id, title: `${m.title}: ${m.text}`, onclick: () => void ctx.send({ kind: 'mission', id: m.id as MissionId }) });
       this.missionBtns.set(m.id, b); mgrid.append(b);
     }
     // one-press full delivery round: next module -> free port -> back to the dock

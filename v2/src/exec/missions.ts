@@ -1,7 +1,6 @@
 // Mission programs as plain data: each mission is a list of tasks the executive's state machine runs in order.
 // Targets are named, not precomputed, so a program reads the world when its task starts (which cargo is next, which
 // port is free) and a program snapshot is just JSON.
-import { CARGO_MANIFEST } from '../params/cargo.ts';
 import { MI } from '../params/mission.ts';
 import type { Site, XZ } from '../physics/terrain.ts';
 import type { MissionId } from './commands.ts';
@@ -29,7 +28,7 @@ const deliver = (): Task[] => [{ k: 'exit' }, { k: 'goto', goal: { at: 'port' } 
 export const toDock = (): Task[] => [{ k: 'goto', goal: { at: 'dock' } }, { k: 'park' }];
 
 /** First module still on the pad row, in manifest order. */
-export const nextCargo = (ground: readonly string[]): string | undefined => CARGO_MANIFEST.map((m) => m.id).find((id) => ground.includes(id));
+export const nextCargo = (ground: readonly string[]): string | undefined => ground[0];
 /** One delivery, then decide whether to carry another or go home. */
 export const haul = (cargo: string): Task[] => [...pickup(cargo), ...deliver(), { k: 'act', op: 'next-haul' }];
 
@@ -56,7 +55,7 @@ export function program(id: MissionId, c: ProgramContext): Task[] {
     case 'M5': return [{ k: 'goto', goal: { at: 'port' } }, { k: 'berth' }];
     case 'M6': {
       const t: Task[] = [];
-      for (const cid of CARGO_MANIFEST.map((m) => m.id)) if (c.ground.includes(cid)) t.push(...pickup(cid), ...deliver());
+      for (const cid of c.ground) t.push(...pickup(cid), ...deliver());
       return [...t, ...toDock()];
     }
     case 'M7': return [

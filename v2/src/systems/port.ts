@@ -12,12 +12,23 @@ import { P as PT } from '../params/vehicle.ts';
 import { PhysicsWorld } from '../physics/physworld.ts';
 import type { Site } from '../physics/terrain.ts';
 
-export const BERTH = ['free', 'contact', 'captured', 'latched', 'hatch', 'berthed'] as const;
+export const BERTH = ['free', 'contact', 'captured', 'latched', 'hatch', 'berthed', 'seal-failed'] as const;
 export type BerthState = (typeof BERTH)[number];
-const FREE = 0, CONTACT = 1, CAPTURED = 2, LATCHED = 3, HATCH = 4, BERTHED = 5;
+const FREE = 0, CONTACT = 1, CAPTURED = 2, LATCHED = 3, HATCH = 4, BERTHED = 5, FAILED = 6;
+
+// Isolated, constant-volume vestibule. Normalized differential pressure decays
+// exponentially to vacuum. This is a sensitivity model, not seal qualification.
+export function pressureLoss(dust: number, elapsed: number): number {
+  if (!(dust >= 0 && dust <= 1 && elapsed >= 0 && Number.isFinite(elapsed))) return 1;
+  const residual = dust * (1 - PT.wipeEfficiency);
+  return -Math.expm1(-(PT.cleanDecay + PT.dustDecay * residual) * elapsed);
+}
 
 export class Ports {
   readonly n: number;
+  /** Initial contamination per collar. Set before capture for a fault trial. */
+  readonly dust: Float64Array;
+  get sealFailed(): boolean { return this.state.includes(FAILED); }
   /** port centres on the habitat face (world) and their common height */
   readonly x: Float64Array; readonly z: Float64Array; readonly y: number;
   /** port axis into the habitat (unit, world xz), its left normal, and its yaw */
@@ -35,6 +46,7 @@ export class Ports {
   constructor(site: Site, bus: Bus<SimEvents> | null = null) {
     this.bus = bus;
     this.n = site.ports.length;
+    this.dust = new Float64Array(this.n).fill(PT.sealDust);
     this.x = Float64Array.from(site.ports, (p) => p.x);
     this.z = Float64Array.from(site.ports, (p) => p.z);
     const hab = site.flat.find((f) => f.id === 'hab');
@@ -58,13 +70,21 @@ export class Ports {
     // hard-capture sequence
     for (let j = 0; j < this.n; j++) {
       const s = this.state[j]!;
-      if (s < CAPTURED || s === BERTHED) continue;
+      if (s < CAPTURED || s >= BERTHED) continue;
       this.timer[j] = this.timer[j]! + dt;
       const k = phys.lift.carried;
       if (s === CAPTURED && this.timer[j]! >= PT.latchS) {
         this.state[j] = LATCHED; this.timer[j] = 0; this.emit(j, k, 'latched', 'hard-capture latches closed', phys);
-      } else if (s === LATCHED && this.timer[j]! >= PT.leakCheckS) {
-        this.state[j] = HATCH; this.timer[j] = 0; this.emit(j, k, 'leak-ok', `vestibule held pressure for ${PT.leakCheckS} s`, phys);
+      } else if (s === LATCHED) {
+        const loss = pressureLoss(this.dust[j]!, Math.min(this.timer[j]!, PT.leakCheckS));
+        const detail = `modeled pressure loss ${(100 * loss).toFixed(3)}% (limit ${100 * PT.maxLoss}%)`;
+        if (!(loss <= PT.maxLoss) || k < 0) {
+          this.state[j] = FAILED;
+          this.emit(j, k, 'seal-failed', `hatch inhibited: ${k < 0 ? 'cargo missing' : detail}`, phys);
+        } else if (this.timer[j]! >= PT.leakCheckS) {
+          this.state[j] = HATCH; this.timer[j] = 0;
+          this.emit(j, k, 'leak-ok', `${PT.leakCheckS} s hold: ${detail}`, phys);
+        }
       } else if (s === HATCH && this.timer[j]! >= PT.hatchS) {
         this.emit(j, k, 'hatch-open', 'hatch open', phys);
         const got = phys.unmerge('berthed');
@@ -130,7 +150,9 @@ export class Ports {
 
   snapshot(): number[] {
     return [...this.state, ...this.cargo, ...this.timer, this.active, this.comp, this.force, this.peak, this.lat, this.vert, this.dyaw, this.along,
-      this.capLat, this.capVert, this.capYaw, +this.missed, +this.overForce];
+      this.capLat, this.capVert, this.capYaw, +this.missed, +this.overForce,
+      // Preserve the legacy snapshot for a nominal set of collars.
+      ...(this.dust.every(d => d === PT.sealDust) ? [] : this.dust)];
   }
 
   restore(a: readonly number[]): void {
@@ -141,5 +163,6 @@ export class Ports {
     for (let j = 0; j < this.n; j++) this.timer[j] = n();
     this.active = n(); this.comp = n(); this.force = n(); this.peak = n(); this.lat = n(); this.vert = n(); this.dyaw = n(); this.along = n();
     this.capLat = n(); this.capVert = n(); this.capYaw = n(); this.missed = !!n(); this.overForce = !!n();
+    for (let j = 0; j < this.n; j++) this.dust[j] = a[k++] ?? PT.sealDust;
   }
 }

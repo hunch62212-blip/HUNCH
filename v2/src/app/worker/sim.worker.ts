@@ -35,7 +35,7 @@ const KWH = 1 / 3.6e6;
 async function start(opts: StartOptions): Promise<void> {
   const my = ++gen;
   post({ type: 'progress', text: 'generating terrain and physics' });
-  const s = await Sim.create({ seed: opts.seed, sun: opts.sun, phase0: opts.phase0, rocks: opts.rocks });
+  const s = await Sim.create(opts);
   if (my !== gen) return;
   sim = s; events = []; pathVersion++; lastPathRef = null; simDebt = 0;
   s.bus.onAny((type: SimEventType, data, t) => {

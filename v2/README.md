@@ -2,6 +2,8 @@
 
 AEGIS-V2 is a clean-room rebuild of the AEGIS-V1 browser simulator in the repository root. The goal has not changed: a 5,000 kg six-wheel rocker-bogie rover lifts a 12.192 x 3.0 m habitat module from below, carries it under its belly across regolith, berths it at a habitat port, and spends the 354 h lunar night parked on a solar power dock. A 1:8.16 VEX V5 prototype mirrors it on the bench. V1 is untouched; V2 changes the approach (see DECISIONS.md).
 
+[HUNCH mission guide, trial results and validation gaps](docs/HUNCH_REVIEW.md)
+
 ## Run
 
 ```bash
@@ -49,7 +51,7 @@ These are simulated observations from scene geometry. The renderer does not run 
 | Speed empty / loaded | 1 / 0.8 m/s | cited (V1 operator decision) |
 | Lift stroke / carried axis height | 0.88 m / 2.282 m | derived |
 | Prototype scale | 1:8.16 | cited |
-| Assumed values | 359 of 513 | see docs/ASSUMPTIONS.md |
+| Assumed values | 365 of 519 | see docs/ASSUMPTIONS.md |
 <!-- /GEN:key-numbers -->
 
 ## Documents

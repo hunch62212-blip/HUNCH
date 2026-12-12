@@ -5,7 +5,7 @@ import type { World } from '../../exec/world.ts';
 import type { Site } from '../../physics/terrain.ts';
 import type { SimEventType } from '../../core/events.ts';
 
-export interface StartOptions { seed: number; sun: 'real' | 'demo'; phase0?: number; rocks?: boolean }
+export interface StartOptions { singlePod?: boolean; dirtySeal?: boolean; seed: number; sun: 'real' | 'demo'; phase0?: number; rocks?: boolean }
 
 export type ToWorker =
   | { type: 'init'; opts: StartOptions; sab: SharedArrayBuffer | null }

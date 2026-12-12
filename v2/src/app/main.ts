@@ -60,7 +60,7 @@ const ctx: AppCtx = {
   },
   restart(o: StartOptions) {
     missionQueue.length = 0; firstSent = false;
-    Object.assign(ctx.opts, o);
+    Object.assign(ctx.opts, { singlePod: false, dirtySeal: false }, o);
     if (o.phase0 === undefined) delete ctx.opts.phase0;
     bootText.textContent = 'restarting';
     document.getElementById('boot')!.classList.remove('gone');

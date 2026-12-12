@@ -131,6 +131,11 @@ Which checks cover each requirement of the rebuild, then every test by file. Fas
 - pendulum period of a wheel scales with the time factor (dynamic similarity)
 - prototype design geometry is the full-scale geometry over K
 
+## fast/seal.test.ts (2)
+
+- outer wipe and inner seal: pressure loss grows with time and contamination
+- contaminated port retains cargo and inhibits hatch across restore and reset
+
 ## fast/systems.test.ts (13)
 
 - sun: night length and the sunset/sunrise clocks agree with a scan of isDay
@@ -146,6 +151,11 @@ Which checks cover each requirement of the rebuild, then every test by file. Fas
 - arm IK/FK round trip
 - systems: fixed tick order runs with the physics; ledgers close; snapshot/restore replays the hash
 - arm kit: picks an ACM onto the deck and sets it down; misses outside tolerance; trips on overload
+
+## slow/coupling.test.ts (2)
+
+- M8 contaminated collar aborts the autonomous delivery before opening
+- one pod: secure the carrier, retain it through transit and hand it to the port
 
 ## slow/golden.test.ts (1)
 

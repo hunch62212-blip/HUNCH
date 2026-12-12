@@ -32,7 +32,7 @@ V1 scaled speeds by sqrt(K) with the same gravity on both sides (speed ratio 0.3
 | lift stroke | 0.88 m | 0.1078 m | - | - |
 | carried module axis height | 2.282 m | 0.2797 m | - | - |
 
-The loaded limit 0.8 m/s maps to 0.689 m/s on the bench: 130 rpm on the as-built 4 in wheels (V5 green cartridge tops out at 200 rpm, so loaded-speed runs need the 600 rpm blue cartridge).
+The loaded limit 0.8 m/s maps to 0.689 m/s on the bench: 130 rpm on the as-built 4 in wheels (green cartridge nominal maximum 200 rpm). Verify the gear ratio and loaded speed on the bench before selecting a cartridge.
 
 ## Invariants (checked by tests/fast/scale.test.ts)
 

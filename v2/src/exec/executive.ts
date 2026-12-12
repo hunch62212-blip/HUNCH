@@ -32,6 +32,7 @@ type Target = 'cargo' | 'port' | 'dock';
 
 /** Mission run data: plain values only, so the whole thing snapshots as JSON. */
 interface Run {
+  startTime: number; initialLoadJ: number; pathM: number; lastX: number; lastZ: number;
   prog: Task[]; pc: number;
   k: number; j: number;
   path: number[]; pathI: number; gx: number; gz: number; legDist: number; legTurn: number; leadLen: number; legV: number; legOdo: number; injected: boolean; replans: number;
@@ -42,6 +43,7 @@ interface Run {
 }
 
 const newRun = (): Run => ({
+  startTime: 0, initialLoadJ: 0, pathM: 0, lastX: 0, lastZ: 0,
   prog: [], pc: -1, k: -1, j: -1, path: [], pathI: 0, gx: 0, gz: 0, legDist: 0, legTurn: 0, leadLen: 0, legV: 1, legOdo: 0, injected: false, replans: 0,
   retries: 0, stuck: 0, backS: 0, target: 'cargo', lx: 0, lz: 0, ux: 1, uz: 0, sGoal: 0, timer: 0, nightSeen: false, minSoc: 1,
   markX: 0, markZ: 0, odo: 0,
@@ -197,6 +199,10 @@ export class Executive {
     this.run = newRun();
     this.run.prog = program(id, { site: this.site, x: s.sensors.x, z: s.sensors.z, ground: this.groundCargo(), stranded, docked: s.dock.coupled });
     this.run.minSoc = w.soc;
+    this.run.startTime = this.t;
+    this.run.initialLoadJ = s.power.outJ.reduce((a, b) => a + b, 0);
+    this.run.lastX = this.phys.pose.x;
+    this.run.lastZ = this.phys.pose.z;
     this.mission = id; this.held = false; this.note = def.title; this.report = { mission: id };
     this.bus?.emit('mission', { id, kind: 'start', reason: `${def.title} (${source})` });
     this.hsm.go(this, 'next', `start ${id}`, this.t);
@@ -210,6 +216,9 @@ export class Executive {
     this.sys.input.sleep = false;
     if (this.sys.power.survivalCmd === 'on' && this.hsm.state === 'strand') this.sys.power.survivalCmd = 'auto';
     this.v = 0; this.w = 0;
+    this.report.elapsedS = this.t - this.run.startTime;
+    this.report.pathM = this.run.pathM;
+    this.report.loadKWh = (this.sys.power.outJ.reduce((a, b) => a + b, 0) - this.run.initialLoadJ) / 3.6e6;
     this.report.result = kind; this.report.reason = reason;
     this.bus?.emit('mission', { id, kind, reason });
     if (this.hsm.state !== 'idle') this.hsm.go(this, 'idle', reason, this.t);
@@ -248,6 +257,11 @@ export class Executive {
   step(t: number, dt: number): void {
     this.t = t;
     const s = this.sys, phys = this.phys, p = phys.pose;
+    // Ground-truth XY path for review only. Include drift while stopped or held.
+    if (this.mission) {
+      this.run.pathM += Math.hypot(p.x - this.run.lastX, p.z - this.run.lastZ);
+      this.run.lastX = p.x; this.run.lastZ = p.z;
+    }
     if (s.estops > 0) this.latchEstop(s.comms.watchdog ? 'heartbeat watchdog' : 'E-stop radio');
     for (const c of s.delivered) this.arrive(c);
     this.frame.set(p.x, p.z, p.yaw, s.sensors.x, s.sensors.z, s.sensors.yaw);
@@ -256,6 +270,7 @@ export class Executive {
     const w = this.fill();
     const fx = w.fx;
     // safe-stop causes outside the mission machine
+    if (s.ports.sealFailed) this.safeReason = 'port seal failed: hatch locked, inspect coupling before restart';
     if (!this.safeReason && fx.driveStop) this.safeReason = 'drive stopped by a fault response';
     if (!this.safeReason && Math.max(Math.abs(p.pitch), Math.abs(p.roll)) > MI.upsetTilt) this.safeReason = 'upset: tilt beyond the limit';
     // mode
@@ -846,7 +861,17 @@ export function missionStates(): S[] {
     {
       id: 'berth.hold', parent: 'berth', text: 'Brakes on while the latches close, the vestibule is leak-checked and the hatch opens.',
       timeout: () => PT.latchS + PT.leakCheckS + PT.hatchS + 30,
-      run: (c) => (c.sys.ports.stateOf(c.run.j) === 'berthed' ? 'berth.retract' : ''),
+      run: (c) => {
+        const port = c.sys.ports, j = c.run.j;
+        if (port.stateOf(j) !== 'berthed') return '';
+        const key = c.phys.cargo[port.cargo[j]!]!.id;
+        c.report[key + '.port'] = j + 1;
+        c.report[key + '.lateralMm'] = port.capLat * 1000;
+        c.report[key + '.verticalMm'] = port.capVert * 1000;
+        c.report[key + '.yawDeg'] = port.capYaw * 180 / Math.PI;
+        c.report[key + '.peakN'] = port.peak;
+        return 'berth.retract';
+      },
     },
     {
       id: 'berth.retract', parent: 'berth', text: 'Module handed to the port: raise the carriage clear.', timeout: () => LIFT.stroke / LIFT.speed + 15,

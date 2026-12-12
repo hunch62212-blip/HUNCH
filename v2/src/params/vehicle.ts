@@ -113,6 +113,11 @@ export const PORT = {
   captureLat: assumed(0.05, 'm', 'guide-collar capture window, lateral and vertical, at the module tip'),
   captureYaw: assumed(2 * DEG, 'rad', 'guide-collar capture window, yaw'),
   latchS: assumed(2.0, 's', 'hard-capture latch drive time'),
+  sealDust: assumed(0.1, '-', 'fraction of seal track contaminated before the outer wiper passes'),
+  wipeEfficiency: assumed(0.9, '-', 'fraction of contamination removed by sacrificial outer wiper'),
+  cleanDecay: assumed(0.00001, '1/s', 'clean inner seal pressure decay constant'),
+  dustDecay: assumed(0.01, '1/s', 'added decay constant per unit residual contamination'),
+  maxLoss: assumed(0.005, '-', 'maximum fractional pressure loss during isolated hold, demo criterion'),
   leakCheckS: assumed(30, 's', 'vestibule leak check'),
   hatchS: assumed(12, 's', 'hatch open time'),
 } as const;

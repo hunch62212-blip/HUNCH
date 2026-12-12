@@ -76,7 +76,7 @@ function scaleDoc(): string {
     row('carried module axis height', LIFT_DERIVED.axisCarried.value, 'm', FROUDE.length),
   ]);
   const vP = D.speedLoaded * FROUDE.speed, wheelRpmP = vP / PR.wheelRAsBuilt * 60 / (2 * Math.PI);
-  s += `\nThe loaded limit ${D.speedLoaded} m/s maps to ${n(vP, 3)} m/s on the bench: ${n(wheelRpmP, 0)} rpm on the as-built 4 in wheels (V5 green cartridge tops out at ${PR.motorRpm} rpm, so loaded-speed runs need the 600 rpm blue cartridge).\n\n`;
+  s += `\nThe loaded limit ${D.speedLoaded} m/s maps to ${n(vP, 3)} m/s on the bench: ${n(wheelRpmP, 0)} rpm on the as-built 4 in wheels (green cartridge nominal maximum ${PR.motorRpm} rpm). Verify the gear ratio and loaded speed on the bench before selecting a cartridge.\n\n`;
   s += '## Invariants (checked by tests/fast/scale.test.ts)\n\n';
   const fr = froudeNumber(D.speedLoaded, G.wheelR, S.gMoon);
   s += table(['invariant', 'full scale', 'prototype (design)'], [

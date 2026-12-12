@@ -5,6 +5,7 @@ Update this at the end of each session. Keep it short (under ~40 lines). Decisio
 Last updated: 2026-12-12
 
 ## Current state
+- 2026-12-12 V2 HUNCH review. Judge → Scenarios adds POD and SEAL. M6 results and limitations in v2/docs/HUNCH_REVIEW.md.
 - 2026-12-12 V2 Nose view and directional perception. See v2/README.md for assumed coverage, night operation, proximity returns and limitations.
 - 2026-12-12 V2 rear Chase, camera transitions, route guidance and motion updates verified with a HAUL CARGO drive, mode cycling, orbit return and pause in Chrome.
 - 2026-12-12 V2 distant terrain revised and checked in matching wide views on High and Low. Large rocks use a size cutoff beyond the normal draw radius.
@@ -52,6 +53,7 @@ Last updated: 2026-12-12
 - V2 review leftovers: terrain shader light units/contrast curve, earthshine-only fill, denser craters (golden change), M11 line-up to the drop, cargo row outside the ejecta ring (moving it tipped M6), persistent tracks, CAD lift screws as their own part.
 - V2 nav: validate assumed lens and low sensor mounts on the prototype. The forward blind zone and cliff detection remain open. The lead-in is for ports only (cargo and dock line-ups rely on their 30 m axis runs). Slip limiter needs a free idler wheel: if both middle wheels lift or stall it is off.
 - V2 maintenance: swaps need a detected fault, and most hub faults are only detected while driving. No crew/EVA time model or tool list; the render drawers are not checked by eye.
+- Independent seal, carrier retention and sensor coverage measurements remain open. See v2/docs/trials/bench.csv.
 - (add items here)
 
 ## Housekeeping

@@ -17,6 +17,8 @@ const TABS: { id: Tab; label: string }[] = [
 const SCENARIOS: { id: string; title: string; opts: Partial<StartOptions>; missions?: MissionId[] }[] = [
   { id: 'M1', title: 'Drive to staging', opts: {}, missions: ['M1'] },
   { id: 'M2', title: 'Line up on cargo', opts: {}, missions: ['M2'] },
+  { id: 'POD', title: 'One 4 ft × 2 ft pod · pickup through berth', opts: { singlePod: true }, missions: ['M3', 'M4', 'M5'] },
+  { id: 'SEAL', title: 'Contaminated collar · expect safe stop', opts: { dirtySeal: true }, missions: ['M8'] },
   { id: 'M3', title: 'Pick up cargo', opts: {}, missions: ['M3'] },
   { id: 'M4', title: 'Transport (M3, then M4)', opts: {}, missions: ['M3', 'M4'] },
   { id: 'M5', title: 'Berth (M3, M4, then M5)', opts: {}, missions: ['M3', 'M4', 'M5'] },
@@ -175,12 +177,13 @@ export class Judge {
     sun.value = o.sun;
     const opts = (extra: Partial<StartOptions>): StartOptions => ({ seed: Number(seed.value) || o.seed, sun: (sun.value as 'real' | 'demo'), ...extra });
     const list = el('div', { class: 'mgrid', style: 'grid-template-columns:repeat(2,1fr)' });
-    for (const s of SCENARIOS) list.append(el('button', { style: 'text-align:left', text: `${s.id} · ${s.title}`,
+    for (const s of SCENARIOS) list.append(el('button', { style: 'text-align:left', text: `${s.id === 'M11' ? 'DROP' : s.id === 'M7' ? 'DR' : s.id} · ${s.title}`,
       onclick: () => { this.ctx.runScenario(opts(s.opts), s.missions ?? []); this.toggle(); } }));
     return el('div', {},
       el('div', { style: 'display:flex;gap:8px;align-items:center;margin-bottom:8px;flex-wrap:wrap' }, 'Seed', seed, 'Sun', sun,
         el('button', { text: 'Restart with these', onclick: () => this.ctx.restart(opts({})) })),
       el('div', { class: 'dim', text: 'Each scenario restarts the sim from the seed and starts its mission. Refusals show their reason as a toast and in the timeline.' }),
+      el('p', { text: 'HUNCH P2 · Choose POD for one small load, M6 for the 2 km route and all three cargo formats, or SEAL to test a failed pressure hold. DR measures dead reckoning. DROP places a container beside the dock.' }),
       el('div', { style: 'margin-top:6px' }, list));
   }
 

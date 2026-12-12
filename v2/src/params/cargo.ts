@@ -17,6 +17,9 @@ export const CARGO_TYPES: Readonly<Record<string, CargoType>> = {
     width: 3.0, height: 3.0, mass: 14940, color: 0xd8dde3 }),
   box20: ct({ id: 'box20', label: '20-ft ISO container in ring-adapter sled', shape: 'box', handling: 'belly', length: 6.06, radius: 1.5,
     width: 2.44, height: 2.59, mass: 8500, color: 0xc9a227 }),
+  // Same rack, with one centered pod. The simulated rigid body includes the adapter.
+  single: ct({ id: 'single', label: 'One 4 ft × 2 ft pod restrained in a carrier', shape: 'podrack', handling: 'belly',
+    length: 6.06, radius: 1.5, width: 2.44, height: 2.59, mass: 2050, color: 0xe8e8e2 }),
   pod4: ct({ id: 'pod4', label: '36 x 4-ft cargo pods on a 20-ft rack, sled', shape: 'podrack', handling: 'belly', length: 6.06, radius: 1.5,
     width: 2.44, height: 2.59, mass: 5900, color: 0xe8e8e2 }),
   acm: ct({ id: 'acm', label: 'ACM arm-handled cargo module', shape: 'acm', handling: 'arm', length: 1.469, radius: 0.6, width: 1.958,
@@ -30,6 +33,7 @@ export const CARGO_PARAMS = {
   cyl40Radius: cited(1.5, 'm', SRC.USER),
   cyl40Mass: cited(14940, 'kg', SRC.SPEC, 'up to 14,940 kg'),
   box20Mass: assumed(8500, 'kg', 'loaded 20-ft container + sled (V1)'),
+  singleMass: assumed(CARGO_TYPES.single!.mass, 'kg', 'one 110 kg pod on the 1940 kg empty rack (5900 minus 36 × 110)'),
   pod4Mass: assumed(5900, 'kg', '36 pods x 110 kg + rack and sled (V1)'),
   acmMass: assumed(2400, 'kg', 'default ACM (rated 3,000 kg) (V1)'),
   sledLength: assumed(8.4, 'm', 'ring-adapter sled length (V1 adapterLen)'),

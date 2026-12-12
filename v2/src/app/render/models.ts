@@ -1321,7 +1321,11 @@ function cargoMesh(type: string): THREE.Object3D {
     } else {
       g.add(box(MAT.frame, L, 0.15, Wd, 0, -H / 2 + 0.1, 0));
       for (const x of [-L / 2 + 0.05, L / 2 - 0.05]) for (const z of [-Wd / 2 + 0.05, Wd / 2 - 0.05]) g.add(box(MAT.frame, 0.1, H, 0.1, x, 0, z)); // rack posts
-      for (let i = 0; i < 6; i++) for (let j = 0; j < 2; j++) for (let k = 0; k < 2; k++) {
+      if (type === 'single') {
+        const y = -H / 2 + 0.48;
+        g.add(wbox(body, 1.2192, 0.6096, 0.6096, 0, y, 0, 3));
+        for (const x of [-0.4, 0.4]) g.add(box(SITE.rail, 0.065, 0.63, 0.63, x, y, 0));
+      } else for (let i = 0; i < 6; i++) for (let j = 0; j < 2; j++) for (let k = 0; k < 2; k++) {
         g.add(wbox(body, 0.85, 1.1, 1.0, -L / 2 + 0.55 + i * 1.0, -H / 2 + 0.75 + k * 1.15, (j - 0.5) * 1.15, 3));
         g.add(box(SITE.rail, 0.87, 0.05, 1.02, -L / 2 + 0.55 + i * 1.0, -H / 2 + 0.75 + k * 1.15 + 0.3, (j - 0.5) * 1.15)); // tie-down strap
       }
