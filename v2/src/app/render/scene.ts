@@ -5,6 +5,8 @@
 // Per-frame work writes into preallocated objects only.
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { SN } from '../../params/sensors.ts';
+import { NOSE, VFOV } from '../../systems/optics.ts';
 import { G } from '../../params/vehicle.ts';
 import { CARGO_STRIDE, F } from '../worker/frame.ts';
 import type { StaticScene, TerrainData } from '../worker/protocol.ts';
@@ -20,7 +22,7 @@ import { Sky } from './sky.ts';
 import { TerrainRenderer } from './terrain.ts';
 import { Tracks } from './tracks.ts';
 
-export type CameraMode = 'chase' | 'hero' | 'free' | 'top';
+export type CameraMode = 'nose' | 'chase' | 'hero' | 'free' | 'top';
 
 // Every built-in material writes a clamped radiance: a grazing GGX highlight can overflow the half-float target to
 // Inf, which bloom then smears into a black box.
@@ -213,9 +215,13 @@ export class Scene3D {
     this.fromFov = this.camera.fov;
     this.fromTarget.copy(this.controls.target);
     this.fromOrbit.setFromVector3(this.tmp.subVectors(this.camera.position, this.fromTarget));
-    this.blend = this.reducedMotion.matches ? 1 : 0;
+    // A fixed onboard lens cuts directly in and out. A travelling camera
+    // would pass through the rover and expose scenery outside its view.
+    this.blend = this.reducedMotion.matches || m === 'nose' || this.camMode === 'nose' ? 1 : 0;
+    this.renderer.domElement.style.clipPath = '';
+    this.renderer.domElement.style.visibility = '';
     this.camMode = m;
-    this.controls.enabled = m !== 'hero';
+    this.controls.enabled = m !== 'hero' && m !== 'nose';
     this.controls.minDistance = m === 'chase' ? 7 : 4;
     this.controls.enablePan = m === 'free';
     this.controls.enableDamping = m === 'free';
@@ -275,6 +281,21 @@ export class Scene3D {
       this.focus.z + radius * Math.sin(angle));
   }
 
+  private noseCam(f: Float64Array): void {
+    const cam = this.camera, canvas = this.renderer.domElement;
+    this.q.set(f[F.qx]!, f[F.qy]!, f[F.qz]!, f[F.qw]!);
+    cam.position.set(NOSE, SN.camHeight, 0).applyQuaternion(this.q).add(this.tmp.set(f[F.x]!, f[F.y]!, f[F.z]!));
+    cam.quaternion.copy(this.q);
+    cam.rotateY(-Math.PI / 2); cam.rotateX(SN.camTilt);
+    // Display the entire sensor at its native aspect ratio on any screen.
+    const fov = THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(VFOV / 2) * Math.max(1, SN.camAspect / cam.aspect)));
+    if (cam.fov !== fov) { cam.fov = fov; cam.updateProjectionMatrix(); }
+    const v = 50 * Math.max(0, 1 - cam.aspect / SN.camAspect), h = 50 * Math.max(0, 1 - SN.camAspect / cam.aspect);
+    canvas.style.clipPath = `inset(${v}% ${h}%)`;
+    canvas.style.visibility = f[F.cameraOn] ? '' : 'hidden';
+    this.controls.target.copy(this.focus);
+  }
+
   /** Hero chase: low behind the rover, long lens, lagging softly so turns swing the view. */
   private heroCam(f: Float64Array, dtMs: number): void {
     this.q.set(f[F.qx]!, f[F.qy]!, f[F.qz]!, f[F.qw]!);
@@ -331,7 +352,9 @@ export class Scene3D {
     const sx = f[F.sun]!, sy = f[F.sun + 1]!, sz = f[F.sun + 2]!, frac = f[F.sun + 3]!;
 
     this.focus.set(f[F.x]!, f[F.y]! + G.deckUnderY * 0.9, f[F.z]!);
-    if (this.camMode === 'hero') {
+    if (this.camMode === 'nose') {
+      this.noseCam(f);
+    } else if (this.camMode === 'hero') {
       this.heroCam(f, dtMs);
     } else {
       if (this.camMode === 'chase') this.chaseCam(f, dtMs);
@@ -477,6 +500,8 @@ export class Scene3D {
   }
 
   dispose(): void {
+    this.renderer.domElement.style.clipPath = '';
+    this.renderer.domElement.style.visibility = '';
     this.horizon?.terminate();
     this.controls.dispose();
     this.post?.dispose(); this.tracks?.dispose(); this.env.dispose();

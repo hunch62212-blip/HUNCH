@@ -140,7 +140,7 @@ export class Systems<C> {
     th.motion(Math.abs(pose.speed) * dt, !stopped);
     th.step(dt, sun, this.sun.dayS);
     // navigation sensors, arm
-    this.sensors.step(t, dt, pose, rover, sun.day);
+    this.sensors.step(t, dt, pose, rover, sun.day, inp.cameraOn && fx.camOk && !inp.sleep && !surv && !fx.busDown);
     this.arm.step(dt, phys, stopped);
     this.ports.step(dt, phys);
   }

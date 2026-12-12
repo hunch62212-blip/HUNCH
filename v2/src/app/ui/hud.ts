@@ -10,6 +10,8 @@ import type { EventRec, StartOptions, UiState } from '../worker/protocol.ts';
 import { clock, el, fmt, hours } from './dom.ts';
 import { Minimap } from './minimap.ts';
 import { PowerChart } from './powerchart.ts';
+import { F } from '../worker/frame.ts';
+import { SN } from '../../params/sensors.ts';
 import { BAT } from '../../params/power.ts';
 
 export type LinkSource = 'operator' | 'local';
@@ -65,7 +67,7 @@ export class Hud {
     $.tier = tierSel;
     const link = el('button', { class: 'x', title: 'Where commands come from: Earth (2.6 s light-time and relay) or the local site radio', onclick: () => this.toggleLink() });
     $.link = link;
-    const cam = el('button', { title: 'Camera: chase / hero / free / top (C)', onclick: () => this.cycleCam() });
+    const cam = el('button', { title: 'Camera: chase / nose / hero / free / top (C)', onclick: () => this.cycleCam() });
     $.cam = cam;
     const hudBtn = el('button', { title: 'Cycle HUD layer: essential / full / clean (U)', onclick: () => this.cycleLayer() });
     $.hud = hudBtn;
@@ -154,7 +156,7 @@ export class Hud {
       sec('Wheel slip (FL FR ML MR RL RR)', wheels),
       sec('Traction control (torque share)', tcsRow),
       sec('Drive and stability', span('dyn', 'mono dyn')),
-      sec('Navigation', span('nav', 'mono dyn')),
+      sec('Navigation', span('sensing', 'mono dyn'), el('br', {}), span('nav', 'mono dyn')),
       el('div', { class: 'h', text: 'Status' }), span('status', 'mono'),
       el('div', { class: 'h', text: 'Site map' }), span('mapslot'),
     );
@@ -225,7 +227,7 @@ export class Hud {
   }
   cycleCam(): void {
     const s = this.ctx.scene; if (!s) return;
-    const order: CameraMode[] = ['chase', 'hero', 'free', 'top'];
+    const order: CameraMode[] = ['chase', 'nose', 'hero', 'free', 'top'];
     s.setCamMode(order[(order.indexOf(s.camMode) + 1) % order.length]!);
     this.renderCam();
   }
@@ -247,6 +249,13 @@ export class Hud {
       (this.$.tier as HTMLSelectElement).value = gv.enabled ? 'auto' : s.tier.name;
     }
     this.renderCam();
+    if (f) {
+      const distance = (d: number): string => d < 0 ? 'off' : d > SN.tofRange ? '—' : fmt(d, 2);
+      const range = f[F.depthRange]!;
+      const mode = !f[F.cameraOn] ? 'camera offline' : !range ? 'depth offline' : `${f[F.night] ? 'headlamp' : 'depth'} ${fmt(range, 0)} m`;
+      this.$.sensing!.textContent = `${mode} · L/R/rear (m) ${distance(f[F.proximity]!)}/${distance(f[F.proximity + 1]!)}/${distance(f[F.proximity + 2]!)}`;
+      if (s?.camMode === 'nose') this.$.cam!.textContent = `Cam: nose · ${mode}`;
+    }
     this.minimap?.draw(f, this.ctx.ui ? { ...this.ctx.ui, path: this.ctx.path } : null);
   }
 
@@ -271,7 +280,7 @@ export class Hud {
     const crab = (nv.crab * 180) / Math.PI;
     $.nav!.innerHTML = [
       `rocks mapped ${nv.nHaz}, replans ${nv.replans}`,
-      `guard ${nv.guard < 0 ? '<span class="ok">clear</span>' : nv.guard < 3 ? `<span class="bad">rock ${fmt(nv.guard, 1)} m</span>` : `<span class="warn">rock ${fmt(nv.guard, 1)} m</span>`}`,
+      `guard ${nv.guard < 0 ? '<span>no mapped hit</span>' : nv.guard < 3 ? `<span class="bad">rock ${fmt(nv.guard, 1)} m</span>` : `<span class="warn">rock ${fmt(nv.guard, 1)} m</span>`}`,
       `crab ${Math.abs(crab) > 2 ? `<span class="warn">${fmt(crab, 1)}°</span>` : `${fmt(crab, 1)}°`} (VO slide compensation)`,
     ].join('<br>');
     const P = u.power;

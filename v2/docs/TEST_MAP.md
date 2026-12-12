@@ -91,6 +91,14 @@ Which checks cover each requirement of the rebuild, then every test by file. Fas
 - generated docs are current (run npm run docs)
 - params hash input is stable
 
+## fast/perception.test.ts (5)
+
+- perception: lens rejects rear, peripheral, near and distant rocks and marks only visible cells
+- perception: attitude, terrain and intervening boulders affect visibility
+- perception: night restricts depth to the headlamp, dust shortens range, offline clears current returns
+- perception: first returns on left, right and rear survive a camera outage without revealing the surroundings
+- perception: switching the camera off disables depth and visual odometry, then reacquires
+
 ## fast/physics.test.ts (11)
 
 - terrain generation is deterministic per seed

@@ -6,6 +6,7 @@ import { clamp, wrapPi } from '../core/vec.ts';
 import type { Rng } from '../core/rng.ts';
 import { CARGO_TYPES } from '../params/cargo.ts';
 import { MI } from '../params/mission.ts';
+import { BEAMS, inLens, NOSE } from '../systems/optics.ts';
 import { SN } from '../params/sensors.ts';
 import { D, G } from '../params/vehicle.ts';
 import { W } from '../params/world.ts';
@@ -34,7 +35,6 @@ export class Frame {
 /** Obstacle footprints the planner and line approaches keep clear of, in the estimate frame. */
 export interface Box { x: number; z: number; yaw: number; hl: number; hw: number }
 
-/** Camera hazard ring and the seen grid. */
 /** 'nothing there' distance (finite so snapshots stay JSON-safe) */
 const NONE = 1e9;
 
@@ -64,12 +64,45 @@ export class HazardMap {
     this.next = (this.next + 1) % HAZ_CAP; this.n = Math.min(HAZ_CAP, this.n + 1); this.fresh++;
   }
 
-  private markSeen(x: number, z: number, range: number): void {
-    const c = this.cell, r = Math.ceil(range / c), cx = Math.floor((x + this.half) / c), cz = Math.floor((z + this.half) / c);
-    for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) {
-      if (i * i + j * j > r * r) continue;
-      const a = cx + i, b = cz + j;
-      if (a >= 0 && b >= 0 && a < this.cells && b < this.cells) this.seen[b * this.cells + a] = 1;
+  /** Last first-return distances from the three active proximity sensors. */
+  readonly proximity = new Float64Array(BEAMS.length).fill(NONE);
+  range = 0;
+  private cp = 1; private sp = 0; private cr = 1; private sr = 0;
+
+  private visible(a: number, y: number, l: number, night: boolean): boolean {
+    const up = this.cp * y - this.sp * a;
+    return inLens(this.cp * a + this.sp * y, this.cr * up + this.sr * l,
+      this.cr * l - this.sr * up, this.range, night);
+  }
+
+  /** A terrain crest or a nearer boulder can hide the observed point. */
+  private clearRay(g: Ground, x: number, y: number, z: number, dx: number, dy: number, dz: number): boolean {
+    const steps = Math.ceil(Math.hypot(dx, dz)); // sample at most 1 m apart
+    for (let i = 1; i < steps; i++) {
+      const t = i / steps, px = x + dx * t, pz = z + dz * t, py = y + dy * t;
+      if (g.heightAt(px, pz) > py || g.rockTop(px, pz) > py) return false;
+    }
+    return true;
+  }
+
+  /** Only mark cells whose centres project into the lens. Never turn a
+   * proximity return into a claim that the surrounding ground was surveyed. */
+  private markSeen(g: Ground, f: Frame, y: number, night: boolean): void {
+    const cell = this.cell, r = Math.ceil((this.range + NOSE) / cell);
+    const cx = Math.floor((f.ex + this.half) / cell), cz = Math.floor((f.ez + this.half) / cell);
+    const ce = Math.cos(f.eyaw), se = Math.sin(f.eyaw), c = Math.cos(f.tyaw), s = Math.sin(f.tyaw);
+    for (let j = Math.max(0, cz - r); j <= Math.min(this.cells - 1, cz + r); j++) {
+      for (let i = Math.max(0, cx - r); i <= Math.min(this.cells - 1, cx + r); i++) {
+        const index = j * this.cells + i;
+        if (this.seen[index]) continue;
+        const dx = (i + 0.5) * cell - this.half - f.ex, dz = (j + 0.5) * cell - this.half - f.ez;
+        const a = dx * ce - dz * se, l = dx * se + dz * ce;
+        if (a <= NOSE || (a - NOSE) ** 2 + l * l > this.range ** 2) continue;
+        const x = f.tx + a * c + l * s, z = f.tz - a * s + l * c;
+        const h = g.heightAt(x, z);
+        if (this.visible(a, h - y, l, night) && this.clearRay(g, f.tx + NOSE * c, y + SN.camHeight,
+          f.tz - NOSE * s, x - f.tx - NOSE * c, h - y - SN.camHeight, z - f.tz + NOSE * s)) this.seen[index] = 1;
+      }
     }
   }
 
@@ -78,34 +111,63 @@ export class HazardMap {
     return a >= 0 && b >= 0 && a < this.cells && b < this.cells && this.seen[b * this.cells + a] === 1;
   }
 
-  /** One camera depth frame from the true pose: rocks proud of the ground by more than climbMax become hazards. */
-  scan(g: Ground, f: Frame, rangeScale: number): void {
-    const range = MI.hazardRange * rangeScale;
-    if (range <= 0) return;
-    const k = g.rocksNear(f.tx, f.tz, range, this.buf), b = this.buf;
-    const c = Math.cos(f.tyaw), sn = Math.sin(f.tyaw), corridor = G.halfTrack + 1;
-    this.rough = NONE;
-    for (let i = 0; i < k; i++) {
-      const o = 4 * i, x = b[o]!, y = b[o + 1]!, z = b[o + 2]!, r = b[o + 3]!;
-      const proud = y + r - g.heightAt(x, z);
-      if (proud > MI.roughProud) {
-        const dx = x - f.tx, dz = z - f.tz, a = dx * c - dz * sn, l = -(dx * sn + dz * c);
-        if (a > -2 && Math.abs(l) < corridor + r) this.rough = Math.min(this.rough, Math.max(0, a - r));
+  scan(g: Ground, f: Frame, rangeScale: number, night = false, powered = true,
+    y = g.heightAt(f.tx, f.tz), pitch = 0, roll = 0): void {
+    this.rough = NONE; this.proximity.fill(NONE);
+    this.range = powered ? Math.min(SN.hazCamRange * Math.max(0, rangeScale), night ? SN.nightRange : MI.hazardRange) : 0;
+    if (!powered) return;
+    this.cp = Math.cos(pitch); this.sp = Math.sin(pitch); this.cr = Math.cos(roll); this.sr = Math.sin(roll);
+    const c = Math.cos(f.tyaw), s = Math.sin(f.tyaw), b = this.buf;
+    const count = g.rocksNear(f.tx, f.tz, Math.max(this.range + NOSE, SN.tofRange + G.bodyLength), b);
+    for (let i = 0; i < count; i++) {
+      const o = 4 * i, x = b[o]!, h = b[o + 1]!, z = b[o + 2]!, r = b[o + 3]!;
+      const dx = x - f.tx, dz = z - f.tz, a = dx * c - dz * s, l = dx * s + dz * c;
+      // Rotate the sphere into chassis coordinates. The closest point in
+      // the beam is on the centre ray to the sphere or on the cone edge.
+      const up = this.cp * (h - y) - this.sp * a;
+      const forward = this.cp * a + this.sp * (h - y), right = this.cr * l - this.sr * up;
+      const vertical = this.cr * up + this.sr * l - SN.tofHeight;
+      for (let j = 0; j < BEAMS.length; j++) {
+        const m = BEAMS[j]!, ax = forward - m.x, az = right - m.z, d = ax * m.dx + az * m.dz;
+        if (d <= 0 || d > SN.tofRange + r) continue;
+        const off = Math.hypot(ax * m.dz - az * m.dx, vertical);
+        const angle = Math.min(SN.tofHalfAngle, Math.atan2(off, d));
+        const ca = Math.cos(angle), sa = Math.sin(angle), miss = Math.max(0, off * ca - d * sa);
+        if (miss > r) continue;
+        const distance = Math.max(0, d * ca + off * sa - Math.sqrt(r * r - miss * miss));
+        if (distance <= SN.tofRange && distance < this.proximity[j]!) this.proximity[j] = distance;
       }
-      if (proud <= D.climbMax) continue;
-      f.toEst(x, z, this.p);
-      this.add(this.p.x, this.p.z, r);
+      if (!this.visible(a, h + r - y, l, night)) continue;
+      const proud = h + r - g.heightAt(x, z);
+      if (proud <= MI.roughProud || !this.clearRay(g, f.tx + NOSE * c, y + SN.camHeight, f.tz - NOSE * s,
+        dx - NOSE * c, h + r - y - SN.camHeight, dz + NOSE * s)) continue;
+      if (Math.abs(l) < G.halfTrack + 1 + r) this.rough = Math.min(this.rough, Math.max(0, a - r));
+      if (proud > D.climbMax) {
+        f.toEst(x, z, this.p);
+        this.add(this.p.x, this.p.z, r);
+      }
     }
-    f.toEst(f.tx, f.tz, this.p);
-    this.markSeen(this.p.x, this.p.z, range);
+    // A rangefinder returns distance only. Mark the surface in the
+    // estimated frame with the uncertainty of the beam, never the true
+    // centre, size or climbability of an object outside the camera view.
+    const ce = Math.cos(f.eyaw), se = Math.sin(f.eyaw);
+    for (let j = 0; j < BEAMS.length; j++) {
+      const m = BEAMS[j]!, d = this.proximity[j]!;
+      if (d > SN.tofRange) continue;
+      const a = m.x + d * m.dx, l = m.z + d * m.dz;
+      this.add(f.ex + ce * a + se * l, f.ez - se * a + ce * l, Math.max(MI.roughProud, d * Math.tan(SN.tofHalfAngle)));
+    }
+    if (this.range > 0) this.markSeen(g, f, y, night);
   }
 
-  clear(): void { this.n = 0; this.next = 0; this.fresh = 0; this.rough = NONE; this.seen.fill(0); }
+  clear(): void { this.n = 0; this.next = 0; this.fresh = 0; this.rough = NONE; this.range = 0; this.proximity.fill(NONE); this.seen.fill(0); }
 
-  snapshot(): number[] { return [this.n, this.next, this.fresh, this.rough, ...this.h.subarray(0, 3 * this.n)]; }
+  snapshot(): number[] { return [this.n, this.next, this.fresh, this.rough, ...this.h.subarray(0, 3 * this.n), this.range, ...this.proximity]; }
   restore(a: readonly number[], seen?: Uint8Array): void {
     this.n = a[0]!; this.next = a[1]!; this.fresh = a[2]!; this.rough = a[3]!;
     for (let i = 0; i < 3 * this.n; i++) this.h[i] = a[4 + i]!;
+    this.range = a[4 + 3 * this.n] ?? 0;
+    for (let i = 0; i < this.proximity.length; i++) this.proximity[i] = a[5 + 3 * this.n + i] ?? NONE;
     if (seen) this.seen.set(seen);
   }
 }

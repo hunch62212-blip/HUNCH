@@ -64,7 +64,7 @@ Open decisions from the rebuild brief, each with the choice made and one line on
 ## Executive and missions (phase 4)
 - **Arcs, never pivots.** Pivoting a 5-20 t skid-steer in regolith stalls (lateral scrub beats the drive moment at wheelbase/track 1.02); the planner fillets corners at 6 m empty / 18 m loaded and the yaw loop never asks for a tighter arc.
 - **Three habitat ports, collar at the end of the vestibule.** Each module has its own port; the collar stands 2.4 m proud of the face so a module corner cannot touch the wall before the bellows.
-- **Fiducials for the last metres, map and dead reckoning elsewhere.** Cargo, port and dock carry fiducials; LiDAR scan-match corrects drift between targets but is paused while a fiducial track is fresh (two corrections fought each other).
+- **Fiducials for the last metres, map and dead reckoning elsewhere.** Cargo, port and dock carry fiducials; Daylight landmark matching uses the nose camera and pauses while a fiducial track is fresh. Legacy lidar flags refer to the depth processor. The three short-range sensors continue working during a camera outage.
 - **Missions are data.** A mission is a task list; targets are named (next cargo, free port, dock) and resolved when the task starts, so a program snapshot is plain JSON and replays are exact.
 - **Operator commands go through the link.** 2.6 s delay and a re-check of the preconditions on arrival; the E-stop has its own radio and latches within its latency.
 - **Macro-steps only when nothing can happen.** 60 s steps with the physics frozen, only asleep on the dock (or stranded), standing, with no command in flight; the choice depends on sim state only, so replay and warp agree. A test compares macro and fine steps.

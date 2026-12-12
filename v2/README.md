@@ -10,6 +10,16 @@ cd v2 && npm install && npm run dev
 
 Open http://127.0.0.1:5174. Quality starts at the tier that fits the machine and the governor adjusts it; the FPS counter is always on.
 
+## Camera and sensing
+
+Press **C** to cycle Chase → Nose → Hero → Free → Top. Nose uses the body attitude and a 100° horizontal lens pitched 12° down. The black borders preserve the lens framing. Use **U** for the full HUD and **O** to toggle the hazard overlay. Navigation shows depth reach and the left, right and rear ranges in metres. A dash means no return in range.
+
+The cyan outline shows nominal coverage on level ground. Actual rock detections use a 10 Hz geometric scan, pitch, roll, terrain and rock visibility. The nose cannot see the ground immediately below it. A dark scene limits depth to an assumed 12 m headlamp cone. Daylight reach is at most 40 m. The map retains earlier observations through an outage. A camera fault also removes visual odometry, so position updates fall back to encoders and heading sensors.
+
+The three 4 m proximity sensors use proposed low mounts at 0.55 m and a 6° half-angle. The rear mount sits on the right to clear cargo. Each sensor reports the first rock surface in its beam. It cannot establish clearance across the whole rover. No dedicated forward rangefinder or cliff detector is assumed.
+
+These are simulated observations from scene geometry. The renderer does not run a vision algorithm on pixels. Rock depth after detection is idealised. The range beams do not model terrain interception, equipment or cargo. The close alignment filter approximates visibility under the belly. Sensor placement, effective range and field of view still need prototype measurements.
+
 ## Scripts
 
 | script | what it does |
@@ -39,7 +49,7 @@ Open http://127.0.0.1:5174. Quality starts at the tier that fits the machine and
 | Speed empty / loaded | 1 / 0.8 m/s | cited (V1 operator decision) |
 | Lift stroke / carried axis height | 0.88 m / 2.282 m | derived |
 | Prototype scale | 1:8.16 | cited |
-| Assumed values | 353 of 507 | see docs/ASSUMPTIONS.md |
+| Assumed values | 359 of 513 | see docs/ASSUMPTIONS.md |
 <!-- /GEN:key-numbers -->
 
 ## Documents

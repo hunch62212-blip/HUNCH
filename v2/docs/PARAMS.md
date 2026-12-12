@@ -9,7 +9,7 @@ Every number the simulator uses, with its unit, confidence and source. Values ar
 | measured | 0 |
 | cited | 112 |
 | derived | 42 |
-| assumed | 353 |
+| assumed | 359 |
 
 ## Scale and profiles (`scale`)
 
@@ -466,8 +466,14 @@ Every number the simulator uses, with its unit, confidence and source. Values ar
 | `voRate` | 4 Hz | assumed | engineering estimate | visual odometry rate (monocular, wheel-odometry scaled) |
 | `voBetaSigma` | 0.005236 rad (0.3 deg) | assumed | engineering estimate | visual odometry ground-track (crab) angle noise per fix |
 | `camHfov` | 1.745 rad (100 deg) | assumed | engineering estimate | single wide-angle nose camera HFOV |
+| `camHeight` | 5 m | assumed | engineering estimate | lens above nominal ground, at deck top + 0.5 m |
+| `camAspect` | 1.778 - | assumed | engineering estimate | rectilinear sensor aspect ratio |
+| `nightRange` | 12 m | assumed | engineering estimate | usable depth in the headlamp beam only |
+| `lampHalfAngle` | 0.55 rad (31.51 deg) | assumed | engineering estimate | headlamp cone in the rover model |
+| `tofHeight` | 0.55 m | assumed | engineering estimate | lower proximity mounts at wheel hub height |
+| `tofHalfAngle` | 0.1047 rad (6 deg) | assumed | engineering estimate | half width of each short-range beam |
 | `camTilt` | -0.2094 rad (-12 deg) | assumed | engineering estimate | camera pitched nose-down (CAD 45_sensors: -12 deg) |
-| `hazCamRange` | 40 m | assumed | engineering estimate | depth-from-motion range at which a rock above climbMax is resolved by one 4K camera 4.8 m up (about 5 px per 10 cm at 40 m); 25 m was tried and the late swerves at 5 m/s tipped the rover in M6 |
+| `hazCamRange` | 40 m | assumed | engineering estimate | depth-from-motion range at which a rock above climbMax is resolved by one 4K camera 5 m up (about 5 px per 10 cm at 40 m); 25 m was tried and the late swerves at 5 m/s tipped the rover in M6 |
 | `tofRange` | 4 m | assumed | engineering estimate | left / right / rear time-of-flight range sensors, full-scale equivalent of the V5 Distance Sensor (2 m on the 1:8 prototype) |
 | `fiducialSigma0` | 0.004 m | assumed | engineering estimate | fiducial lateral sigma at 0 m |
 | `fiducialSigmaPerM` | 0.0015 m/m | assumed | engineering estimate | fiducial lateral sigma growth with range |

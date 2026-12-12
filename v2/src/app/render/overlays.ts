@@ -1,11 +1,12 @@
 // Engineering overlays, each toggled from the HUD: planned path, wheel loads (bar height) and slip (colour), the
-// support polygon coloured by tip margin, LiDAR hazards, the comms line of sight, the sun vector, and LOD tiles.
+// support polygon coloured by tip margin, camera and proximity hazards, the comms line of sight, the sun vector, and LOD tiles.
 // Fixed-size buffers written in place, so toggling or updating allocates nothing per frame.
 import * as THREE from 'three';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
 import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
-import { MI } from '../../params/mission.ts';
+import { SN } from '../../params/sensors.ts';
+import { BEAMS, NEAR_GROUND, NOSE, inLens } from '../../systems/optics.ts';
 import { F } from '../worker/frame.ts';
 
 export const OVERLAYS = [
@@ -41,9 +42,9 @@ export class Overlays {
   private readonly support = lines(6, 0xffffff);
   private readonly comms = lines(1, 0xffffff);
   private readonly sun = lines(1, 0xffe08a);
-  /** each mapped rock as a red ring of its radius; the camera's hazard range as a ring around the rover */
+  /** each mapped rock as a red ring of its radius; nominal ground coverage and proximity beams */
   private readonly haz = lines(MAX_HAZ * RING, 0xffffff);
-  private readonly range = lines(RANGE_SEG, 0xffffff);
+  private readonly range = lines(RANGE_SEG + 3, 0xffffff, true);
   private readonly heightAt: (x: number, z: number) => number;
   private readonly relay: THREE.Vector3;
   private readonly m = new THREE.Matrix4(); private readonly q = new THREE.Quaternion();
@@ -150,13 +151,43 @@ export class Overlays {
     if (!this.on.loads && !this.on.support && !this.on.comms && !this.on.sun && !this.on.hazards) return;
     this.pos.set(f[F.x]!, f[F.y]!, f[F.z]!);
     if (this.on.hazards) {
-      // camera hazard range (dashed): rocks inside it are resolved and mapped
-      const a = this.range.geometry.getAttribute('position') as THREE.BufferAttribute, R = MI.hazardRange;
-      for (let k = 0; k < RANGE_SEG; k++) {
-        const a0 = (k / RANGE_SEG) * Math.PI * 2, a1 = ((k + 1) / RANGE_SEG) * Math.PI * 2;
-        const x0 = this.pos.x + R * Math.cos(a0), z0 = this.pos.z + R * Math.sin(a0), x1 = this.pos.x + R * Math.cos(a1), z1 = this.pos.z + R * Math.sin(a1);
-        a.setXYZ(2 * k, x0, this.heightAt(x0, z0) + 0.3, z0); a.setXYZ(2 * k + 1, x1, this.heightAt(x1, z1) + 0.3, z1);
+      const a = this.range.geometry.getAttribute('position') as THREE.BufferAttribute;
+      const r = f[F.depthRange]!, night = !!f[F.night];
+      this.q.set(f[F.qx]!, f[F.qy]!, f[F.qz]!, f[F.qw]!);
+      this.v.set(1, 0, 0).applyQuaternion(this.q);
+      const yaw = Math.atan2(-this.v.z, this.v.x), c = Math.cos(yaw), s = Math.sin(yaw);
+      let n = 0;
+      const vertex = (forward: number, right: number): void => {
+        const x = this.pos.x + c * forward + s * right, z = this.pos.z - s * forward + c * right;
+        a.setXYZ(n++, x, this.heightAt(x, z) + 0.14, z);
+      };
+      // Nominal level-ground footprint. Actual detection also tests terrain
+      // occlusion and body attitude. The short edge is the near blind zone.
+      if (r > NEAR_GROUND) {
+        const steps = RANGE_SEG / 2 - 1;
+        let lastX = 0, lastW = 0;
+        for (let i = 0; i <= steps; i++) {
+          const x = NOSE + NEAR_GROUND + (r - NEAR_GROUND) * i / steps;
+          let lo = 0, hi = r;
+          for (let j = 0; j < 11; j++) {
+            const mid = (lo + hi) / 2;
+            if (inLens(x, 0, mid, r, night)) lo = mid; else hi = mid;
+          }
+          if (!i) { vertex(x, -lo); vertex(x, lo); }
+          else {
+            vertex(lastX, -lastW); vertex(x, -lo);
+            vertex(lastX, lastW); vertex(x, lo);
+          }
+          lastX = x; lastW = lo;
+        }
+        vertex(lastX, -lastW); vertex(lastX, lastW);
       }
+      for (let i = 0; i < BEAMS.length; i++) {
+        const beam = BEAMS[i]!, d = Math.min(SN.tofRange, f[F.proximity + i]!);
+        if (d < 0) continue;
+        vertex(beam.x, beam.z); vertex(beam.x + beam.dx * d, beam.z + beam.dz * d);
+      }
+      this.range.geometry.setDrawRange(0, n);
       a.needsUpdate = true;
       if (!this.on.loads && !this.on.support && !this.on.comms && !this.on.sun) return;
     }

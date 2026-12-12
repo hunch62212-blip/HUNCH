@@ -6,15 +6,15 @@ Each file holds the sim options, the command log, a state hash every 30 s of sim
 
 | id | scenario | missions | options | sim time | checkpoints | result | final hash |
 |---|---|---|---|---|---|---|---|
-| CY | haul every module, then dock | CY | {"seed":1} | 3.59 h | 430 | done | `4ec40295904eeab3` |
-| M1 | drive to staging | M1 | {"seed":1} | 0.08 h | 9 | done | `29a84048343724d6` |
-| M2 | line up and straddle the first module | M2 | {"seed":1} | 0.08 h | 9 | done | `95ca5d3791a70a45` |
-| M3 | pick up the first module | M3 | {"seed":1} | 0.08 h | 9 | done | `ff0eca7ca3a7e6c6` |
-| M4 | pick up, then carry to the port approach | M3 → M4 | {"seed":1} | 0.76 h | 91 | done | `8eec038334512b71` |
-| M5 | pick up, carry and berth inside the capture window | M3 → M4 → M5 | {"seed":1} | 0.81 h | 97 | done | `17d4ba74f4358aa6` |
-| M6 | full logistics cycle, then park on the dock | M6 | {"seed":1} | 3.59 h | 430 | done | `9c24f5ceaa3332cc` |
-| M7 | dead reckoning over a 2 km loop | M7 | {"seed":1} | 0.61 h | 73 | done | `f8a84eede6385a47` |
-| M8 | box cargo: pick CC-20B and berth it | M8 | {"seed":1} | 0.81 h | 96 | done | `22e1f6758bd971e7` |
-| M10 | hub controller lost on the move, rover still arrives | M10 | {"seed":1} | 0.15 h | 17 | done | `409c6a9b71b3c181` |
-| NP-real | return to dock, then park through the real 354 h lunar night | RTD → NP | {"seed":1} | 540 h | 539 | done | `bb254ffa60dcbb00` |
-| NP | night park in place on the demo sun, dock out of reach | NP | {"seed":1,"sun":"demo","phase0":0.45} | 0.17 h | 10 | done | `b5b23e3242bdc334` |
+| CY | haul every module, then dock | CY | {"seed":1} | 3.57 h | 428 | done | `7541db8e8d1b6400` |
+| M1 | drive to staging | M1 | {"seed":1} | 0.08 h | 9 | done | `2328f32ee0f2a35c` |
+| M2 | line up and straddle the first module | M2 | {"seed":1} | 0.08 h | 9 | done | `e67372f4965e4fc6` |
+| M3 | pick up the first module | M3 | {"seed":1} | 0.08 h | 9 | done | `5af816daf1cda178` |
+| M4 | pick up, then carry to the port approach | M3 → M4 | {"seed":1} | 0.76 h | 90 | done | `99960b2d7339fefb` |
+| M5 | pick up, carry and berth inside the capture window | M3 → M4 → M5 | {"seed":1} | 0.81 h | 96 | done | `8ceb23799d4cebfb` |
+| M6 | full logistics cycle, then park on the dock | M6 | {"seed":1} | 3.61 h | 432 | done | `b4f098fb5e3c76c5` |
+| M7 | dead reckoning over a 2 km loop | M7 | {"seed":1} | 0.62 h | 73 | done | `1bf18fd4580b5daa` |
+| M8 | box cargo: pick CC-20B and berth it | M8 | {"seed":1} | 0.81 h | 96 | done | `c220983b39d78d41` |
+| M10 | hub controller lost on the move, rover still arrives | M10 | {"seed":1} | 0.15 h | 17 | done | `ad25f865947de86f` |
+| NP-real | return to dock, then park through the real 354 h lunar night | RTD → NP | {"seed":1} | 540 h | 539 | done | `a34e5c286b8734be` |
+| NP | night park in place on the demo sun, dock out of reach | NP | {"seed":1,"sun":"demo","phase0":0.45} | 0.17 h | 10 | done | `f10f54e7b449e72d` |

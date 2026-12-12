@@ -2,7 +2,7 @@
 
 # Assumptions register
 
-353 values have no source yet. Each is an engineering estimate or a tuning value; replace it with a measured or cited value when one exists (then change its confidence in src/params).
+359 values have no source yet. Each is an engineering estimate or a tuning value; replace it with a measured or cited value when one exists (then change its confidence in src/params).
 
 ## Moon
 
@@ -346,8 +346,14 @@
 | `voRate` | 4 Hz | visual odometry rate (monocular, wheel-odometry scaled) |
 | `voBetaSigma` | 0.005236 rad (0.3 deg) | visual odometry ground-track (crab) angle noise per fix |
 | `camHfov` | 1.745 rad (100 deg) | single wide-angle nose camera HFOV |
+| `camHeight` | 5 m | lens above nominal ground, at deck top + 0.5 m |
+| `camAspect` | 1.778 - | rectilinear sensor aspect ratio |
+| `nightRange` | 12 m | usable depth in the headlamp beam only |
+| `lampHalfAngle` | 0.55 rad (31.51 deg) | headlamp cone in the rover model |
+| `tofHeight` | 0.55 m | lower proximity mounts at wheel hub height |
+| `tofHalfAngle` | 0.1047 rad (6 deg) | half width of each short-range beam |
 | `camTilt` | -0.2094 rad (-12 deg) | camera pitched nose-down (CAD 45_sensors: -12 deg) |
-| `hazCamRange` | 40 m | depth-from-motion range at which a rock above climbMax is resolved by one 4K camera 4.8 m up (about 5 px per 10 cm at 40 m); 25 m was tried and the late swerves at 5 m/s tipped the rover in M6 |
+| `hazCamRange` | 40 m | depth-from-motion range at which a rock above climbMax is resolved by one 4K camera 5 m up (about 5 px per 10 cm at 40 m); 25 m was tried and the late swerves at 5 m/s tipped the rover in M6 |
 | `tofRange` | 4 m | left / right / rear time-of-flight range sensors, full-scale equivalent of the V5 Distance Sensor (2 m on the 1:8 prototype) |
 | `fiducialSigma0` | 0.004 m | fiducial lateral sigma at 0 m |
 | `fiducialSigmaPerM` | 0.0015 m/m | fiducial lateral sigma growth with range |

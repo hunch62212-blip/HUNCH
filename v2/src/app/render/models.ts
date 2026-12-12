@@ -11,6 +11,8 @@ import { W as WP } from '../../params/world.ts';
 import { F, MAX_CARGO, CARGO_STRIDE } from '../worker/frame.ts';
 import type { StaticScene } from '../worker/protocol.ts';
 import { textures, whenReady } from './textures.ts';
+import { BEAMS } from '../../systems/optics.ts';
+import { SN } from '../../params/sensors.ts';
 import { CadRover } from './cadRover.ts';
 
 const std = (color: number, roughness = 0.6, metalness = 0.1, extra: THREE.MeshStandardMaterialParameters = {}): THREE.MeshStandardMaterial =>
@@ -851,19 +853,22 @@ export class RoverModel {
     // ---- the one camera: printed mast on the nose, pitched down, CSI ribbon back to the Pi
     const cx = L / 2 - 0.12;
     r.add(box(VMAT.plaBlue, 0.12, 0.45, 0.12, cx, top + 0.225, 0));
-    const cam = new THREE.Group(); cam.position.set(cx + 0.02, top + 0.5, 0); cam.rotation.z = -0.21;
+    const cam = new THREE.Group(); cam.position.set(cx + 0.02, top + 0.5, 0); cam.rotation.z = SN.camTilt;
     cam.add(box(VMAT.v5, 0.13, 0.26, 0.26, 0, 0, 0));
     const lens = cylZ(VMAT.lens, 0.04, 0.06, 0.08, 0, 0); lens.rotation.y = Math.PI / 2; cam.add(lens);
     r.add(cam);
     const rib = box(MAT.white, 1, 0.006, 0.13); beam(rib, cx - 0.06, top + 0.45, 0, px + 0.1, py + 0.03, 0); r.add(rib);
     // ---- three range sensors: left, right, rear (V5 Distance Sensor: black body, two lens windows)
     const ds = (x: number, z: number, yaw: number): void => {
-      const g = new THREE.Group(); g.position.set(x, yD + 0.28, z); g.rotation.y = yaw;
+      const g = new THREE.Group(); g.position.set(x, SN.tofHeight, z); g.rotation.y = yaw;
       g.add(box(VMAT.v5, 0.19, 0.18, 0.41, 0, 0, 0));
       for (const dz of [-0.09, 0.09]) { const l = cylZ(VMAT.lens, 0.04, 0.02, 0.1, 0, dz); l.rotation.y = Math.PI / 2; g.add(l); }
-      r.add(g);
+      // Proposed low mounts are render-only additions shared by both detail levels.
+      const support = box(MAT.frame, 1, 0.055, 0.055);
+      beam(support, x, SN.tofHeight, z, x * 0.9, 1.3, Math.sign(z) * G.linkZ);
+      this.root.add(g, support);
     };
-    ds(1.0, -Wd / 2 - 0.1, Math.PI / 2); ds(1.0, Wd / 2 + 0.1, -Math.PI / 2); ds(-L / 2 - 0.1, 0, Math.PI);
+    for (const m of BEAMS) ds(m.x, m.z, Math.atan2(-m.dz, m.dx));
     // ---- cables on the deck: trunk along each side rail, USB arch from the Pi over the differential to the Brain
     for (const s of [-1, 1]) { const t = mesh(CYLX, VMAT.cable); beam(t, 0.9, top + 0.06, s * (Wd / 2 - 0.3), -1.0, top + 0.06, s * (Wd / 2 - 0.3)); t.scale.y = t.scale.z = 0.05; r.add(t); }
     const usbPts = [new THREE.Vector3(px + 0.36, py + 0.07, 0.1), new THREE.Vector3(0.8, top + 0.7, 0.0), new THREE.Vector3(-0.1, top + 0.85, -0.3), new THREE.Vector3(-0.9, top + 0.5, -0.6), new THREE.Vector3(-0.93, top + 0.2, -0.6)];
@@ -878,7 +883,7 @@ export class RoverModel {
     const beacon = new THREE.Mesh(bg, MAT.beacon); beacon.position.set(cx, top + 0.72, 0); r.add(beacon);
     for (const z of [-1.9, 1.9]) { const t = new THREE.Mesh(bg, MAT.beacon); t.position.set(-L / 2 - 0.05, yD + 0.15, z); r.add(t); }
     for (const z of [-1.9, 1.9]) { const l = box(MAT.lamp, 0.06, 0.18, 0.36, L / 2 + 0.03, yD + 0.15, z); l.castShadow = false; this.lamps.push(l); r.add(l); }
-    this.headlight = new THREE.SpotLight(0xfff1d8, 0, 90, 0.55, 0.45, 1.2);
+    this.headlight = new THREE.SpotLight(0xfff1d8, 0, 90, SN.lampHalfAngle, 0.45, 1.2);
     this.headlight.position.set(L / 2 + 0.2, yD + 0.2, 0);
     this.headlight.target.position.set(L / 2 + 20, 0, 0);
     this.root.add(this.headlight, this.headlight.target);

@@ -32,7 +32,7 @@ export class Sensors {
   /** Start the estimate at a known pose (landing fix or dock fiducials). */
   fix(x: number, z: number, yaw: number): void { this.x = x; this.z = z; this.yaw = yaw; this.headingSigma = 0; this.voX = NaN; }
 
-  step(t: number, dt: number, p: RoverPose, dyn: RoverDyn, sunVisible: boolean): void {
+  step(t: number, dt: number, p: RoverPose, dyn: RoverDyn, sunVisible: boolean, vision = true): void {
     const r = this.rng;
     // IMU
     this.bias += SN.gyroBiasWalk * Math.sqrt(dt) * r.normal();
@@ -51,7 +51,11 @@ export class Sensors {
       this.encSpeed[i] = this.encSpeed[i]! + (v - this.encSpeed[i]!) * k;
     }
     // visual odometry
-    if (t >= this.nextVo) {
+    if (!vision) {
+      // Discard the old image baseline so recovery cannot turn the entire
+      // outage distance into a single, very large velocity measurement.
+      this.voX = this.voZ = NaN; this.beta = 0; this.vo = this.encMean();
+    } else if (t >= this.nextVo) {
       const per = 1 / SN.voRate;
       this.nextVo = t + per;
       if (!Number.isNaN(this.voX)) {
@@ -89,6 +93,7 @@ export class Sensors {
     // slip per side from the driven wheels with working encoders
     const sl = this.sideSpeed(0), sr = this.sideSpeed(1);
     const sv = (v: number): number => (Math.abs(v) > 0.05 ? Math.max(0, Math.min(1, (v - this.vo) / v)) : 0);
+    if (!vision) { this.slipL = this.slipR = this.slip = 0; return; }
     this.slipL += (sv(sl) - this.slipL) * k; this.slipR += (sv(sr) - this.slipR) * k;
     this.slip = 0.5 * (this.slipL + this.slipR);
   }

@@ -31,8 +31,11 @@ export const F = {
   docked: 61 + MAX_CARGO * CARGO_STRIDE + MAX_PORTS,
   mast: 62 + MAX_CARGO * CARGO_STRIDE + MAX_PORTS, // dock array tracking yaw
   align: 63 + MAX_CARGO * CARGO_STRIDE + MAX_PORTS, // dock coupler engage progress 0..1
+  depthRange: 64 + MAX_CARGO * CARGO_STRIDE + MAX_PORTS,
+  proximity: 65 + MAX_CARGO * CARGO_STRIDE + MAX_PORTS, // left, right, rear
+  cameraOn: 68 + MAX_CARGO * CARGO_STRIDE + MAX_PORTS,
 } as const;
-export const FRAME_LEN = F.align + 1;
+export const FRAME_LEN = F.cameraOn + 1;
 
 /** Fields that are angles (interpolated the short way round). */
 const ANGLES: number[] = [];
@@ -43,7 +46,7 @@ const IS_ANGLE = new Uint8Array(FRAME_LEN);
 for (const i of ANGLES) IS_ANGLE[i] = 1;
 /** Fields copied from the newer frame, never blended (codes, counts, flags). */
 const DISCRETE = new Uint8Array(FRAME_LEN);
-for (const i of [F.seq, F.tick, F.arm, F.arm + 1, F.arm + 2, F.nCargo, F.estop, F.night, F.docked]) DISCRETE[i] = 1;
+for (const i of [F.seq, F.tick, F.arm, F.arm + 1, F.arm + 2, F.nCargo, F.estop, F.night, F.docked, F.cameraOn, F.depthRange, F.proximity, F.proximity + 1, F.proximity + 2]) DISCRETE[i] = 1;
 for (let k = 0; k < MAX_CARGO; k++) DISCRETE[F.cargo + k * CARGO_STRIDE + 4] = 1;
 for (let k = 0; k < MAX_PORTS; k++) DISCRETE[F.port + k] = 1;
 for (let i = F.x; i <= F.z; i++) DISCRETE[i] = 0;
@@ -80,6 +83,10 @@ export function packFrame(sim: Sim, out: Float64Array, armPhases: readonly strin
   out[F.docked] = sys.dock.coupled ? 1 : 0;
   out[F.mast] = sun.az;
   out[F.align] = sys.dock.align;
+  const awake = !sys.input.sleep && !sys.power.survival && !sys.health.fx.busDown;
+  out[F.cameraOn] = awake && sys.input.cameraOn && sys.health.fx.camOk ? 1 : 0;
+  out[F.depthRange] = out[F.cameraOn] ? sim.exec.hazards.range : 0;
+  for (let i = 0; i < 3; i++) out[F.proximity + i] = awake ? sim.exec.hazards.proximity[i]! : -1;
 }
 
 const wrap = (a: number): number => a - 2 * Math.PI * Math.floor((a + Math.PI) / (2 * Math.PI));

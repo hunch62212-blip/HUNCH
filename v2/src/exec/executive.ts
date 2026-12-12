@@ -14,6 +14,7 @@ import type { PhysicsWorld } from '../physics/physworld.ts';
 import type { DriveCmd } from '../physics/rover.ts';
 import type { Site } from '../physics/terrain.ts';
 import type { Systems } from '../systems/index.ts';
+import { inLens } from '../systems/optics.ts';
 import { nightPlan } from '../systems/power.ts';
 import { type Command, type MissionId, type Source, check, describe, missionDef, preOf } from './commands.ts';
 import { Hsm, type StateDef } from './hsm.ts';
@@ -285,17 +286,25 @@ export class Executive {
 
   private sense(t: number, dt: number): void {
     const s = this.sys, fx = s.health.fx, f = this.frame, g = this.phys.ground;
-    if (t >= this.nextScan && s.input.lidarOn && fx.lidarOk && !s.input.sleep) {
+    const powered = !s.input.sleep && !s.power.survival && !fx.busDown;
+    const camera = powered && s.input.cameraOn && fx.camOk;
+    const depth = camera && s.input.lidarOn && fx.lidarOk;
+    if (t >= this.nextScan) {
       this.nextScan = t + 0.1;
-      this.hazards.scan(g, f, fx.lidarRange);
+      const p = this.phys.pose;
+      this.hazards.scan(g, f, depth ? fx.lidarRange / fx.fiducialScale : 0, !s.sun.s.day, powered, p.y, p.pitch, p.roll);
     }
     // camera landmark match against surveyed structures (habitat, dock masts, pad cargo)
     // (not while a fiducial target is tracked: the target lives in the estimate frame, a jump there would move the line)
     const tracking = this.mission !== '' && this.tf.valid && this.tf.age < 1;
-    if (this.scanMatch && t >= this.nextMatch && fx.lidarOk && !s.input.sleep && !tracking) {
+    if (this.scanMatch && t >= this.nextMatch && depth && s.sun.s.day && !tracking) {
       this.nextMatch = t + 1;
       const p = this.phys.pose, site = this.site;
-      const near = (q: { x: number; z: number }): boolean => Math.hypot(q.x - p.x, q.z - p.z) < MI.scanMatchRange;
+      const c = Math.cos(p.yaw), sn = Math.sin(p.yaw);
+      const near = (q: { x: number; z: number }): boolean => {
+        const dx = q.x - p.x, dz = q.z - p.z;
+        return inLens(dx * c - dz * sn, G.deckUnderY, dx * sn + dz * c, MI.scanMatchRange * fx.lidarRange, false);
+      };
       if (near(site.hab) || near(site.dock) || site.cargo.some(near)) {
         const r = this.rng, sg = MI.scanMatchSigma;
         const se = s.sensors;
@@ -306,7 +315,14 @@ export class Executive {
     }
     if (this.mission && this.tf.seen >= 0) {
       const tp = this.targetTruth();
-      if (tp) this.tf.step(t, dt, f, tp[0], tp[1], tp[2], fx.camOk && s.input.cameraOn, fx.fiducialScale, this.rng);
+      if (tp) {
+        const dx = tp[0] - f.tx, dz = tp[1] - f.tz, c = Math.cos(f.tyaw), sn = Math.sin(f.tyaw);
+        const a = dx * c - dz * sn, l = dx * sn + dz * c;
+        // The down-looking alignment imager takes over inside the belly.
+        const under = Math.abs(a) <= G.bodyLength / 2 && Math.abs(l) <= G.tunnelHalf;
+        const visible = under || inLens(a, G.deckUnderY, l, MI.scanMatchRange, !s.sun.s.day);
+        this.tf.step(t, dt, f, tp[0], tp[1], tp[2], camera && visible, fx.fiducialScale, this.rng);
+      }
     }
   }
 
