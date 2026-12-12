@@ -143,17 +143,17 @@ export class Post {
     this.gtao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, rings: 2, samples: 16 });
     this.gtao.setGBuffer(depth);
     this.gtao.output = GTAOPass.OUTPUT.Off;
-    this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.55, 0.65, 2.5);
+    this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.22, 0.36, 3.6);
     // NaN/Inf guard at bloom's input: one bad texel blurred over five mips becomes a ~1000 px black rectangle
     const hp = this.bloom.materialHighPassFilter;
     hp.fragmentShader = hp.fragmentShader.replace('vec4 texel = texture2D( tDiffuse, vUv );',
-      'vec4 texel = texture2D( tDiffuse, vUv ); if (any(isnan(texel.rgb)) || any(isinf(texel.rgb))) texel.rgb = vec3(0.0); texel.rgb = clamp(texel.rgb, 0.0, 1000.0);');
+      'vec4 texel = texture2D( tDiffuse, vUv ); if (any(isnan(texel.rgb)) || any(isinf(texel.rgb))) texel.rgb = vec3(0.0); texel.rgb = clamp(texel.rgb, 0.0, 64.0);');
     hp.needsUpdate = true;
     this.grade = new THREE.ShaderMaterial({
       uniforms: {
         tDiffuse: { value: this.target.texture }, tDepth: { value: depth }, tAO: { value: this.gtao.gtaoMap },
         uExposure: { value: 1 }, uTime: { value: 0 }, uAO: { value: 0 }, uAspect: { value: 1 }, uFlare: { value: 1 },
-        uGrain: { value: 0.035 }, uVignette: { value: 0.38 }, uCA: { value: 0.006 }, uSharpen: { value: 0 },
+        uGrain: { value: 0.016 }, uVignette: { value: 0.23 }, uCA: { value: 0.001 }, uSharpen: { value: 0 },
         uSun: { value: this.sun }, uTexel: { value: new THREE.Vector2() },
       },
       vertexShader: GRADE_VERT, fragmentShader: GRADE_FRAG, depthTest: false, depthWrite: false, toneMapped: false, // own AgX call below

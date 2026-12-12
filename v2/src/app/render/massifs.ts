@@ -49,7 +49,11 @@ float ringH(vec2 xz) {
   float r = length(xz);
   if (r < uR0 || r > uR1) return -1e5;
   float a = atan(xz.y, xz.x) / 6.2831853 + 0.5;
-  return texture2D(uH, vec2(a, (r - uR0) / (uR1 - uR0))).r;
+  // Angular samples wrap. Radial samples include both endpoints. Sample at texel
+  // centres so the shadow march starts on the same slope as the mesh.
+  vec2 size = vec2(textureSize(uH, 0));
+  float row = (r - uR0) / (uR1 - uR0) * (size.y - 1.0);
+  return texture2D(uH, (vec2(a * size.x, row) + 0.5) / size).r;
 }
 float lunarLambert(vec3 N, vec3 L, vec3 V) {
   float cosI = max(dot(N, L), 0.0), cosE = max(dot(N, V), 1e-3);
@@ -66,11 +70,11 @@ void main() {
   vec3 g = vec3(vnoise(vWorld.xz / 41.0 + 3.1), 0.0, vnoise(vWorld.xz / 41.0 - 7.7)) - 0.5;
   float k2 = 1.0 - smoothstep(0.18, 0.45, fw / 13.0);
   vec3 g2 = vec3(vnoise(vWorld.xz / 13.0 + 9.4), 0.0, vnoise(vWorld.xz / 13.0 - 2.2)) - 0.5;
-  N = normalize(N + g * 0.35 + g2 * 0.22 * k2);
+  N = normalize(N + vec3(1.0, 0.0, 1.0) * (g * 0.27 + g2 * 0.18 * k2));
   float alb = uAlbedo * (0.7 + 0.45 * n1 + 0.25 * (n2 - 0.5));
   // steep walls stay fresh (downslope creep exposes immature soil): brighter than the gardened domes, in streaks
   // that run down the fall line (noise stretched along the downslope direction), as on the Apollo 17 massifs
-  float steep = smoothstep(0.93, 0.62, N0.y);
+  float steep = 1.0 - smoothstep(0.62, 0.93, N0.y);
   vec2 dn = N0.xz / max(length(N0.xz), 1e-4);
   vec2 q = vec2(dot(vWorld.xz, vec2(-dn.y, dn.x)) / 26.0, dot(vWorld.xz, dn) / 260.0);
   float streak = vnoise(q) * 0.65 + vnoise(q * 2.7 + 4.1) * 0.35;
@@ -86,7 +90,7 @@ void main() {
       vec2 p = vWorld.xz + dir * t;
       float ry = vWorld.y + slope * t;
       float h = ringH(p);
-      sh = min(sh, clamp((ry - h) / (t * 0.045) + 0.5, 0.0, 1.0));
+      sh = min(sh, clamp((ry - h) / (t * 0.018) + 0.5, 0.0, 1.0));
       if (sh <= 0.0) break;
       t *= 1.1;
     }
@@ -125,7 +129,7 @@ export class Massifs {
         let f = 0, amp = 1, fr = 1 / 1400;
         for (let o = 0; o < 5; o++) { f += amp * nA(x * fr + 31.7, z * fr - 12.3); amp *= 0.5; fr *= 2.1; }
         const ridge = 1 - Math.abs(nB(x / 900, z / 900) * 2 - 1);
-        const bands = 0.55 + 0.45 * Math.sin(r / 1150 + nA(a * 3, 1.7) * 4);
+        const bands = 0.55 + 0.45 * Math.sin(r / 1150 + nA(3 * Math.cos(a), 3 * Math.sin(a)) * 4);
         const height = rise * (120 + 820 * smooth(2000, 7000, r)) * (0.35 * f + 0.38 * ridge * ridge + 0.27 * bands);
         H[j * NA + i] = edge - 25 * (1 - rise) + height;
       }

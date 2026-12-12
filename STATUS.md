@@ -2,9 +2,10 @@
 
 Update this at the end of each session. Keep it short (under ~40 lines). Decisions and history go in `CHANGES.md` / `docs/changes/`, not here.
 
-Last updated: 2026-12-10
+Last updated: 2026-12-12
 
 ## Current state
+- 2026-12-12 V2 rendering updated on `feat/v2-rebuild`. Reviewed Chrome captures of the new camera, radiator covers, lunar relief and Low wheel shading.
 - 2026-12-10 (`feat/v2-rebuild`): V2 HUD now opens in a compact essential layer; `U` / `☰ HUD` cycles to full engineering and clean view. Essential telemetry/map remain on narrow screens, and Judge/Overlays are exclusive. V2 build passes; `v2` quick tests have one pre-existing generated-docs freshness failure (`docs/MODES.md`, `docs/TEST_MAP.md`) from unrelated mission edits. Root `npm run test:quick` passes 32/32.
 - 2026-12-07 newest (`feat/v2-rebuild`): HUD power in/out chart; scout and M9 removed; CY button is now HAUL CARGO (hauls modules until the pack is at 25 %, then docks and charges). Goldens re-recorded; test:quick and test:long (17/17) pass, run from a copy of v2 off iCloud (iCloud makes tsc/git slow and evicts files).
 - 2026-12-07 latest (`feat/v2-rebuild`): carried cargo now drawn; charge limit 80 %; self-aligning wireless dock coupler (8 s engage); dust shed over the dock (walls are obstacles; rover backs out 20 m before turning); dock charges only from 25 % up to 80 %. See CHANGES.md.
@@ -35,6 +36,7 @@ Last updated: 2026-12-10
 - 2026-12-03 judge pass: drive/track/scale/pack numbers made consistent, PROS 4 motor API, Nav2 footprint, `docs/DESIGN_RATIONALE.md`.
 
 ## Open issues / next steps
+- Check the revised V2 chase view and Low terrain shading on target hardware. Headless screenshots do not measure sustained frame rate.
 - Dust shed has no thermal / dust effect in the sim (no ambient dust or shed radiative view modelled).
 - Night survival decided (night park on the dock); run the long `fdir` and `power_dock` tests to confirm. Write a V5-battery power budget for the VEX build (PROTOTYPE_POWER_BUDGET is the old 12 V build). Compile `v5_drive` on a Brain.
 - Not done: lift S-curve retune (kept the min-jerk curve), slip-nav (`NAV.slip`) stays off, belly-carry axial capture.

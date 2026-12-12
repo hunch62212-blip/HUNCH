@@ -64,6 +64,9 @@ const FRAG = /* glsl */ `
 uniform sampler2D uNormal, uHorizon, uMature;
 uniform float uHalf, uSpacing, uN;
 uniform vec3 uCam, uSunDir, uSunColor, uEarthDir, uEarthColor;
+#ifndef USE_SHADOWMAP
+uniform vec3 uFeet[6];
+#endif
 uniform float uAlbedo, uDetail, uShowLod, uHasHorizon;
 uniform vec3 uHeadPos, uHeadDir; uniform float uHeadI;
 uniform vec4 uPad; // x, z, radius, brightness
@@ -170,6 +173,12 @@ void main() {
   alb *= 1.0 + 0.24 * (m1.x - 0.5) * w1 + 0.16 * (m2.x - 0.5) * w2 + 0.1 * (m3.x - 0.5) * w3;
   float microSh = 1.0;
   float b1 = band(1.7, fw) * (1.0 - smoothstep(70.0, 110.0, dist)); // footprint, plus a hard cost cap
+  if (uDetail < 0.5 && b1 > 0.0) {
+    vec3 grit = noised(vWorld.xz * 4.7);
+    float weight = band(4.7, fw) * b1;
+    N = normalize(N - vec3(grit.y, 0.0, grit.z) * 0.085 * weight);
+    alb *= 1.0 + 0.35 * (grit.x - 0.5) * weight;
+  }
   if (uDetail > 0.5 && b1 > 0.0) {
     float b2 = band(6.3, fw), b3 = band(19.0, fw);
     vec3 n1 = noised(vWorld.xz * 1.7);
@@ -260,6 +269,23 @@ void main() {
     float cone = smoothstep(0.80, 0.93, dot(-Lh, uHeadDir));
     col += alb * uHeadI * cone * max(dot(N, Lh), 0.0) / (1.0 + d2 * 0.02);
   }
+  #ifndef USE_SHADOWMAP
+  // Low tier has no shadow maps. Approximate contact only near the wheels,
+  // using the actual wheel bottoms so unloaded wheels fade off the ground.
+  vec2 delta = vWorld.xz - uFeet[0].xz;
+  if (dot(delta, delta) < 144.0) {
+    float shade = 0.0;
+    for (int i = 0; i < 6; ++i) {
+      vec3 d = vWorld - uFeet[i];
+      vec2 trail = d.xz + lh * clamp(-dot(d.xz, lh), 0.0, 1.4);
+      float contact = 1.0 - smoothstep(0.02, 0.7, dot(d, d));
+      float wheelShade = (1.0 - smoothstep(0.03, 0.42, dot(trail, trail))) *
+        (1.0 - smoothstep(0.1, 1.9, -dot(d.xz, lh))) * (1.0 - smoothstep(0.15, 0.6, abs(d.y)));
+      shade = max(shade, max(0.92 * contact, 0.78 * wheelShade * smoothstep(0.0, 1.0, uSunColor.r)));
+    }
+    col *= 1.0 - shade;
+  }
+  #endif
   if (uShowLod > 0.5) {
     float l = floor(vLod);
     vec3 lc = 0.5 + 0.5 * cos(6.2831 * (l * 0.17 + vec3(0.0, 0.33, 0.67)));
@@ -311,6 +337,7 @@ export class TerrainRenderer {
       uCam: { value: new THREE.Vector3() }, uRanges: { value: ranges },
       uSunDir: { value: new THREE.Vector3(0, 1, 0) }, uSunColor: { value: new THREE.Color(1, 1, 1) },
       uEarthDir: { value: new THREE.Vector3(0, 0.2, -1).normalize() }, uEarthColor: { value: new THREE.Color(0.016, 0.02, 0.028) },
+      uFeet: { value: new Float32Array(18) },
       uAlbedo: { value: 0.16 }, uDetail: { value: 1 }, uShowLod: { value: 0 }, uHasHorizon: { value: 0 },
       uHeadPos: { value: new THREE.Vector3() }, uHeadDir: { value: new THREE.Vector3(1, 0, 0) }, uHeadI: { value: 0 },
       uPad: { value: new THREE.Vector4(0, 0, 0, 0) }, uTrack: { value: null }, uGN: { value: null }, uGN2: { value: null }, uGH: { value: null }, uGH2: { value: null }, uGround: { value: 0 }, uTrackRect: { value: new THREE.Vector4(0, 0, 0, 0) }, uDock: { value: new THREE.Vector4(0, 0, 0, 0) },

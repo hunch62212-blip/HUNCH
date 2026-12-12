@@ -71,7 +71,7 @@ export class Scene3D {
   private readonly heroPos = new THREE.Vector3(); private readonly heroLook = new THREE.Vector3(); private heroInit = false;
   private readonly contacts = new Float64Array(12); private readonly lastContacts = new Float64Array(12); private haveContacts = false;
   private readonly cv = new THREE.Vector3();
-  private exposure = 1; private clock = 0;
+  private exposure = 0.78; private clock = 0;
   private w = 1; private h = 1;
   private pendingCapture = 0;
 
@@ -120,7 +120,7 @@ export class Scene3D {
     const s = sc.site.start;
     const y0 = this.terrain.heightAt(s.x, s.z);
     this.controls.target.set(s.x, y0 + 2, s.z);
-    this.camera.position.set(s.x - 17, y0 + 6.5, s.z + 12); // low three-quarter hero framing
+    this.camera.position.set(s.x - 13, y0 + 5.1, s.z + 5.5); // low three-quarter hero framing
     this.lastFocus.copy(this.controls.target);
 
     this.horizon = typeof Worker !== 'undefined' ? new Worker(new URL('../worker/horizon.worker.ts', import.meta.url), { type: 'module' }) : null;
@@ -269,7 +269,7 @@ export class Scene3D {
         this.tmp.subVectors(this.focus, this.lastFocus);
         if (this.tmp.lengthSq() > 400 * 400) { // teleport (restart): re-frame
           this.controls.target.copy(this.focus);
-          this.camera.position.set(this.focus.x - 17, this.focus.y + 4.5, this.focus.z + 12);
+          this.camera.position.set(this.focus.x - 13, this.focus.y + 3.1, this.focus.z + 5.5);
         } else { this.controls.target.add(this.tmp); this.camera.position.add(this.tmp); }
       }
       this.controls.update();
@@ -314,21 +314,21 @@ export class Scene3D {
     }
 
     // exposure eases toward night levels; earthshine is the night key, bounce follows the sunlit ground
-    const target = frac > 0.05 ? 1.0 : 2.4;
+    const target = frac > 0.05 ? 0.78 : 2.4;
     this.exposure += (target - this.exposure) * Math.min(1, dtMs / 1500);
     this.earth.position.copy(this.sky.earthDir).multiplyScalar(1000).add(this.controls.target);
     this.earth.target.position.copy(this.controls.target); this.earth.target.updateMatrixWorld();
     // fill on the models follows the sunlit ground: regolith radiance ~ albedo x E x sin(elevation); sun-facing
     // slopes nearby keep a floor at the grazing polar sun
     const ground = 0.12 * 3.2 * frac * Math.max(0.1, sy);
-    this.scene.environmentIntensity = 0.015 + ground / 0.36;
+    this.scene.environmentIntensity = 0.015 + ground / 0.24;
     if (this.env.update(sx, sy, sz)) this.scene.environment = this.env.texture;
     // earthshine follows Earth's phase as seen from the Moon (full Earth when the Sun is behind the Moon's horizon)
     const ed = this.sky.earthDir, ePhase = (1 - (sx * ed.x + sy * ed.y + sz * ed.z) / Math.hypot(sx, sy, sz)) / 2;
     (u.uEarthColor!.value as THREE.Color).setRGB(0.032 * ePhase, 0.04 * ePhase, 0.056 * ePhase);
     (this.massifs.uniforms.uEarthColor!.value as THREE.Color).setRGB(0.032 * ePhase, 0.04 * ePhase, 0.056 * ePhase);
     this.earth.intensity = 0.06 * ePhase;
-    this.bounce.intensity = 0.01 + ground * 0.4;
+    this.bounce.intensity = 0.01 + ground * 1.15;
     const mu = this.massifs.uniforms;
     (mu.uSunDir!.value as THREE.Vector3).set(sx, sy, sz);
     (mu.uSunColor!.value as THREE.Color).setRGB(3.2 * frac, 3.15 * frac, 3.08 * frac);
@@ -364,6 +364,7 @@ export class Scene3D {
     let onGround = true;
     for (let i = 0; i < 6; i++) {
       this.rover.contact(i, this.cv);
+      if (!this.tier.shadow) this.cv.toArray(u.uFeet!.value as Float32Array, 3 * i);
       this.contacts[2 * i] = this.cv.x; this.contacts[2 * i + 1] = this.cv.z;
       if (this.cv.y > this.terrain.heightAt(this.cv.x, this.cv.z) + 0.25) onGround = false;
       if (this.haveContacts && dt > 0) {

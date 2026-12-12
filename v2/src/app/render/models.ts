@@ -10,6 +10,7 @@ import { CARGO_PARAMS } from '../../params/cargo.ts';
 import { W as WP } from '../../params/world.ts';
 import { F, MAX_CARGO, CARGO_STRIDE } from '../worker/frame.ts';
 import type { StaticScene } from '../worker/protocol.ts';
+import { textures, whenReady } from './textures.ts';
 import { CadRover } from './cadRover.ts';
 
 const std = (color: number, roughness = 0.6, metalness = 0.1, extra: THREE.MeshStandardMaterialParameters = {}): THREE.MeshStandardMaterial =>
@@ -85,6 +86,40 @@ function roughMap(): THREE.CanvasTexture | null {
     for (let i = 0; i < 900; i++) { const v = 120 + rnd() * 120 | 0; g.fillStyle = `rgba(${v},${v},${v},0.35)`; g.beginPath(); g.arc(rnd() * 256, rnd() * 256, 1 + rnd() * 9, 0, 7); g.fill(); }
   }, false);
 }
+// Shared trim on the two moving radiator covers. Keep the hinge as the origin
+// and mirror the whole assembly so the lettering reads from either side.
+function coverTrim(width: number, height: number): THREE.Group {
+  const group = new THREE.Group();
+  const bars: THREE.BufferGeometry[] = [];
+  const rail = (w: number, h: number, x: number, y: number): void => {
+    bars.push(new THREE.BoxGeometry(w, h, 0.045).translate(x, y, 0.031));
+  };
+  for (const sign of [-1, 1]) {
+    rail(width, 0.065, 0, sign * (height - 0.065) / 2);
+    rail(0.065, height - 0.13, sign * (width - 0.065) / 2, 0);
+    rail(0.05, height - 0.13, sign * width / 4, 0);
+  }
+  const rim = new THREE.Mesh(mergeGeometries(bars)!, std(0x454b51, 0.38, 0.7));
+  rim.castShadow = rim.receiveShadow = true;
+  group.add(rim);
+  const plate = canvasTex(768, 288, (g) => {
+    g.fillStyle = '#171c22'; g.fillRect(0, 0, 768, 288);
+    g.fillStyle = '#ed6924'; g.fillRect(36, 44, 26, 200);
+    g.fillStyle = '#ebece7'; g.font = '900 146px Arial, sans-serif';
+    g.fillText('AEGIS', 90, 166);
+    g.font = 'bold 70px Arial, sans-serif'; g.fillText('V2', 614, 166);
+    g.font = 'bold 43px monospace'; g.fillText('LUNAR CARGO ROVER', 100, 235);
+    for (const x of [20, 748]) for (const y of [20, 268]) {
+      g.fillStyle = '#969ca1'; g.beginPath(); g.arc(x, y, 7, 0, Math.PI * 2); g.fill();
+    }
+  }, true);
+  if (plate) {
+    const badge = new THREE.Mesh(new THREE.PlaneGeometry(1.92, 0.72), std(0xffffff, 0.75, 0, { map: plate }));
+    badge.position.z = 0.03; badge.receiveShadow = true; group.add(badge);
+  }
+  return group;
+}
+
 const foil = foilNormal(), grime = grimeMap(), rough = roughMap();
 if (foil) { MAT.gold.normalMap = foil; MAT.gold.normalScale.set(0.9, 0.9); MAT.gold.roughness = 0.22; MAT.gold.metalness = 1; }
 for (const m of [MAT.deck, MAT.white, MAT.hab, MAT.frame, MAT.orange, MAT.dark]) { if (grime) m.map = grime; if (rough) m.roughnessMap = rough; }
@@ -505,11 +540,12 @@ export class ServiceKit {
 
   constructor() {
     const g = this.root, L = G.bodyLength, Wd = G.bodyWidth, yD = G.deckUnderY, top = yD + G.deckThick, zF = G.sideFrameZ;
-    const mli = std(0xc9a646, 0.36, 0.9, foil ? { normalMap: foil } : {});
+    const mli = std(0xba862d, 0.41, 0.92, foil ? { normalMap: foil } : {});
     const frame = VMAT.aluSolid, eva = std(0xf2c218, 0.42, 0.1), grey = std(0x666b73, 0.45, 0.6);
     // ---- vault radiators: one per side below the deck, on brackets from the gantry posts
     const RL = 4.2, RH = 1.3, yC = 3.25, zP = Wd / 2 + 0.14;
     const NB = ServiceKit.NB;
+    const trim = coverTrim(RL + 0.15, RH + 0.15);
     this.louvers = new THREE.InstancedMesh(BOX, std(0xd5dbe2, 0.18, 0.95), 2 * NB);
     for (const s of [-1, 1]) {
       g.add(box(this.osr, RL, RH, 0.05, 0, yC, s * zP));
@@ -521,6 +557,10 @@ export class ServiceKit {
       // hinged MLI dust cover over the louvers (hinge on the top edge, swings up and out into a sun shade)
       const hinge = new THREE.Group(); hinge.position.set(0, yC + RH / 2 + 0.07, s * (zP + 0.2));
       hinge.add(box(mli, RL + 0.15, RH + 0.15, 0.04, 0, -(RH + 0.15) / 2, 0));
+      const side = trim.clone();
+      side.position.y = -(RH + 0.15) / 2;
+      if (s < 0) side.rotation.y = Math.PI;
+      hinge.add(side);
       hinge.add(cylX(frame, 0.035, RL + 0.2, 10));
       g.add(hinge); this.covers.push(hinge);
     }
@@ -1550,7 +1590,15 @@ export class SiteModels {
     // ejecta berm around the pad: bulldozed regolith mounds, ~3 m high, outside the graded pad, open toward the haul road
     {
       const pz = s.flat.find((f) => f.id === 'pad'), R = (pz?.r ?? 70) + 8, road = Math.atan2(s.t.z, s.t.x);
-      const berm = new THREE.Mesh(bermRing(s.pad.x, s.pad.z, R, road, 22 / R, heightAt), SITE.regolith);
+      // The pad berm has metre-scaled UVs. Carry the ground scan over its crest
+      // without changing the shared material on the small equipment banks.
+      const soil = SITE.regolith.clone(), scans = textures();
+      if (scans) whenReady(scans.groundN2, () => {
+        soil.normalMap = scans.groundN2;
+        soil.normalScale.setScalar(0.85);
+        soil.needsUpdate = true;
+      });
+      const berm = new THREE.Mesh(bermRing(s.pad.x, s.pad.z, R, road, 22 / R, heightAt), soil);
       berm.castShadow = true; berm.receiveShadow = true;
       this.root.add(berm);
     }
