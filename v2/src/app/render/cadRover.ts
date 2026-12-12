@@ -310,9 +310,9 @@ export class CadRover {
       let carrying = false;
       for (let k = 0; k < f[F.nCargo]!; k++) if ((f[F.cargo + k * CARGO_STRIDE + 4]! | 0) === 1) carrying = true;
       if (f[F.estop]) c.setRGB(8, 0.2, 0.1);
-      else if (dl > 1e-5) c.setRGB(6, 1.6, 0.2).multiplyScalar(Math.sin(t * 18) > 0 ? 1 : 0.05);
+      else if (dl > 1e-5) c.setRGB(6, 1.6, 0.2).multiplyScalar(0.08 + 0.92 * (0.5 - 0.5 * Math.cos(t * 14)) ** 2);
       else if (f[F.docked]) c.setRGB(0.3, 5, 0.8).multiplyScalar(0.35 + 0.65 * (0.5 + 0.5 * Math.sin(t * 2)));
-      else if (carrying) c.setRGB(6, 1.6, 0.2).multiplyScalar(Math.sin(t * 4) > 0 ? 1 : 0.08);
+      else if (carrying) c.setRGB(6, 1.6, 0.2).multiplyScalar(0.08 + 0.92 * (0.5 - 0.5 * Math.cos(t * 4)) ** 2);
       else if (Math.abs(f[F.speed]!) > 0.05) c.setRGB(6, 1.6, 0.2).multiplyScalar(0.15 + 0.85 * Math.max(0, Math.sin(t * 9)) ** 3);
       else c.setRGB(1.2, 0.35, 0.05);
     }

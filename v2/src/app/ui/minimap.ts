@@ -57,10 +57,14 @@ export class Minimap {
       }
     }
     if (ui) {
-      if (ui.path) {
-        c.strokeStyle = '#46e0ff'; c.lineWidth = 1.5; c.beginPath();
+      if (ui.path && ui.path.length >= 4) {
+        c.save(); c.lineJoin = 'round'; c.lineCap = 'round'; c.beginPath();
         for (let i = 0; i < ui.path.length; i += 2) { const X = px(ui.path[i]!), Z = pz(ui.path[i + 1]!); if (i) c.lineTo(X, Z); else c.moveTo(X, Z); }
-        c.stroke();
+        c.strokeStyle = '#0a222b'; c.lineWidth = 3.5; c.stroke();
+        c.strokeStyle = '#36f5e1'; c.lineWidth = 1.8; c.stroke();
+        const end = ui.path.length;
+        c.beginPath(); c.arc(px(ui.path[end - 2]!), pz(ui.path[end - 1]!), 3.6, 0, Math.PI * 2);
+        c.fillStyle = '#0a222b'; c.fill(); c.stroke(); c.restore();
       }
       c.fillStyle = 'rgba(248,113,113,0.85)';
       for (let i = 0; i < ui.nHaz; i++) c.fillRect(px(ui.hazards[3 * i]!) - 1.5, pz(ui.hazards[3 * i + 1]!) - 1.5, 3, 3);

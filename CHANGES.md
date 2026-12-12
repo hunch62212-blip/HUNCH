@@ -342,3 +342,6 @@ The list of NASA design features and where each one lives is in `docs/NASA_DESIG
 - On narrow screens the essential readout and map remain available; Judge and Overlays close each other to prevent overlap.
 - 2026-12-12 V2 graphics. Closer chase framing, trimmed and labelled radiator covers, reduced daylight exposure and bloom, corrected distant ridge shadow sampling, textured landing berm, and lightweight ground detail and wheel shading on Low.
 - 2026-12-12 V2 distant terrain. Added filtered impact relief across the plains and massifs, reshaped the far ridges, and extended visibility for larger rocks up to twice each tier’s normal radius. Physics terrain and obstacle positions are unchanged.
+- 2026-12-12 V2 Chase tracks the rear of the chassis, retains zoom and elevation, and recentres after a drag. Camera changes arc around the rover, and interacting with Top enters Free. Reduced motion skips the camera blend and Hero shake.
+- V2 planned navigation uses a thin depth-tested teal stroke and a screen-sized goal marker, mirrored on the minimap. Camera-relative controls continue to work while physical effects are paused.
+- V2 animation pass covers ballistic wheel spray, moving covers, drawer indicators, beacon pulses, clamp flags, cargo settling, coupler motion and HUD feedback. Physics poses and mission commands are unchanged.

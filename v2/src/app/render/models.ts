@@ -655,22 +655,24 @@ export class ServiceKit {
       this.louvers.instanceMatrix.needsUpdate = true;
     }
     // dust covers: 0 hanging shut, 1 swung up 110 deg into a sun shade; the battery lid opens 100 deg
-    const ca = ease(this.coverA, st.cover);
+    // Rate-limited hinge travel with soft starts and stops at the end stops.
+    const ca = this.coverA < 0 ? st.cover : this.coverA + THREE.MathUtils.clamp(st.cover - this.coverA, -dt, dt);
+    const swing = THREE.MathUtils.smootherstep(ca, 0, 1);
     if (Math.abs(ca - this.coverA) > 1e-4) {
       this.coverA = ca;
-      this.covers.forEach((h, i) => { h.rotation.x = -(i ? 1 : -1) * ca * 1.92; });
-      this.lid.rotation.z = ca * 1.75;
+      this.covers.forEach((h, i) => { h.rotation.x = -(i ? 1 : -1) * swing * 1.92; });
+      this.lid.rotation.z = swing * 1.75;
     }
     this.osr.color.copy(OSR_CLEAN).lerp(DUSTY, Math.min(1, st.dustV * 1.4)); this.osr.roughness = 0.08 + 0.8 * st.dustV;
     this.osrTop.color.copy(OSR_CLEAN).lerp(DUSTY, Math.min(1, st.dustB * 1.4)); this.osrTop.roughness = 0.08 + 0.8 * st.dustB;
     // drawers: status light, the one being swapped blinks amber and slides out
     this.blink += dt;
-    const on = Math.floor(this.blink * 2.5) % 2 === 0;
+    const pulse = 0.12 + 0.88 * (0.5 - 0.5 * Math.cos(this.blink * 2.5 * Math.PI));
     let moved = false;
     DRAWERS.forEach(([id, inst], i) => {
       const key = `${id}:${inst}`, swapping = st.swapping === key, failed = st.failed.includes(key);
-      this.leds.setColorAt(i, swapping ? (on ? this.col.setRGB(4, 2, 0.2) : this.col.setRGB(0.3, 0.15, 0)) : failed ? this.col.setRGB(5, 0.25, 0.15) : this.col.setRGB(0.2, 3, 0.5));
-      const want = swapping ? 0.35 * Math.min(1, Math.sin(Math.PI * Math.min(1, st.swapFrac)) * 3) : 0;
+      this.leds.setColorAt(i, swapping ? this.col.setRGB(4, 2, 0.2).multiplyScalar(pulse) : failed ? this.col.setRGB(5, 0.25, 0.15) : this.col.setRGB(0.2, 3, 0.5));
+      const want = swapping ? 0.35 * THREE.MathUtils.smootherstep(Math.min(st.swapFrac, 1 - st.swapFrac), 0, 0.16) : 0;
       const sl = this.slide[i]! + (want - this.slide[i]!) * k;
       if (Math.abs(sl - this.slide[i]!) > 1e-4) {
         this.slide[i] = sl; moved = true;
@@ -896,8 +898,8 @@ export class RoverModel {
   }
 
   /** Poses the model from a (blended) frame. Allocation free. */
-  update(f: Float64Array, night: boolean): void {
-    this.service.frame(performance.now());
+  update(f: Float64Array, night: boolean, now = performance.now() / 1000): void {
+    this.service.frame(now * 1000);
     const r = this.root;
     r.position.set(f[F.x]!, f[F.y]!, f[F.z]!);
     r.quaternion.set(f[F.qx]!, f[F.qy]!, f[F.qz]!, f[F.qw]!);
@@ -937,7 +939,7 @@ export class RoverModel {
     for (const sc of this.screws) sc.rotation.y = (s / SCREW_LEAD) * Math.PI * 2;
     this.headlight.intensity = night ? 900 : 0;
     for (const l of this.lamps) l.visible = night;
-    const now = performance.now() / 1000, dt = Math.min(0.1, Math.max(0, now - this.lastT)); this.lastT = now;
+    const dt = Math.min(0.1, Math.max(0, now - this.lastT)); this.lastT = now;
     this.clamps.update(f, dt);
     if (this.cad.root.visible) this.cad.update(f, night, now);
     r.updateMatrixWorld();
@@ -985,7 +987,7 @@ export class CargoModels {
         if ((was === 1 || was === 3 || was === 4) && now > 0) { this.settleFrom[k]!.copy(o.quaternion); this.settleT[k] = now; if (ph === 0) this.touchdowns.push(k); }
         const t0 = this.settleT[k]!;
         if (t0 >= 0 && now - t0 < 0.4) {
-          const u = (now - t0) / 0.4, e = u * u * (3 - 2 * u);
+          const e = THREE.MathUtils.smootherstep(now - t0, 0, 0.4);
           o.quaternion.slerpQuaternions(this.settleFrom[k]!, this.qLevel, e);
         } else o.quaternion.copy(this.qLevel);
       }
@@ -1187,7 +1189,7 @@ export class PickupClamps {
       beam(a.rod, a.x, ay, az, a.x, ay + (cy - ay) * Math.min(1, 0.5 / L), az + (cz - az) * Math.min(1, 0.5 / L));
       a.rod.scale.y = a.rod.scale.z = 0.06;
     }
-    const lk = this.lock;
+    const lk = THREE.MathUtils.smootherstep(this.lock, 0, 1);
     for (const fl of this.flags) { fl.rotation.y = lk * Math.PI / 2; fl.material = lk > 0.5 ? this.flagLocked : this.flagOpen; }
     const g = this.eng, w = this.lowering;
     // idle blue -> amber while lowering -> green when carrying (HDR values feed the bloom)
@@ -1409,7 +1411,7 @@ export class SiteModels {
   /** Coupler at engage progress u: lids slide apart, the stage moves (dx, dz in shed axes) under the receiver, the column rises. */
   private poseCoupler(u: number, dx: number, dz: number): void {
     if (!this.stage || !this.head) return;
-    const ease = (a: number, b: number): number => { const v = Math.min(1, Math.max(0, (u - a) / (b - a))); return v * v * (3 - 2 * v); };
+    const ease = (a: number, b: number): number => THREE.MathUtils.smootherstep(u, a, b);
     const open = ease(0, 0.3), move = ease(0.2, 0.55), up = ease(0.45, 1);
     this.lids.forEach((l, i) => { l.position.z = (i ? 1 : -1) * (0.4 + 0.9 * open); });
     this.stage.position.set(dx * move, 0, dz * move);

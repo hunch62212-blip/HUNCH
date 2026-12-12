@@ -2,6 +2,9 @@
 // support polygon coloured by tip margin, LiDAR hazards, the comms line of sight, the sun vector, and LOD tiles.
 // Fixed-size buffers written in place, so toggling or updating allocates nothing per frame.
 import * as THREE from 'three';
+import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
+import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
+import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
 import { MI } from '../../params/mission.ts';
 import { F } from '../worker/frame.ts';
 
@@ -30,10 +33,10 @@ function lines(n: number, color: number, depthTest = false): THREE.LineSegments 
 export class Overlays {
   readonly root = new THREE.Group();
   readonly on: Record<OverlayId, boolean> = { path: true, loads: false, support: false, hazards: true, comms: false, sun: false, lod: false };
-  /** planned path: a terrain-hugging ribbon with chevrons flowing toward the goal, and a goal ring */
-  private readonly path: THREE.Mesh;
-  private readonly goal: THREE.Mesh;
-  private readonly pathMat: THREE.ShaderMaterial;
+  private readonly path = new THREE.Group();
+  private readonly route = new LineSegmentsGeometry();
+  private readonly segments = new Float32Array((MAX_PATH - 1) * 6);
+  private readonly goal: THREE.Points;
   private readonly loads = lines(6, 0xffffff);
   private readonly support = lines(6, 0xffffff);
   private readonly comms = lines(1, 0xffffff);
@@ -51,33 +54,35 @@ export class Overlays {
   constructor(heightAt: (x: number, z: number) => number, relay: { x: number; z: number }) {
     this.heightAt = heightAt;
     this.relay = new THREE.Vector3(relay.x, heightAt(relay.x, relay.z) + 14, relay.z);
-    const pg = new THREE.BufferGeometry();
-    pg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(MAX_PATH * 2 * 3), 3).setUsage(THREE.DynamicDrawUsage));
-    pg.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(MAX_PATH * 2 * 2), 2).setUsage(THREE.DynamicDrawUsage));
-    const ix = new Uint16Array((MAX_PATH - 1) * 6);
-    for (let i = 0; i < MAX_PATH - 1; i++) { const a = 2 * i; ix.set([a, a + 1, a + 2, a + 2, a + 1, a + 3], 6 * i); }
-    pg.setIndex(new THREE.BufferAttribute(ix, 1));
-    pg.setDrawRange(0, 0);
-    this.pathMat = new THREE.ShaderMaterial({
-      uniforms: { uTime: { value: 0 } },
-      vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-      fragmentShader: `uniform float uTime; varying vec2 vUv;
-        void main() {
-          float across = abs(vUv.y * 2.0 - 1.0);
-          float edge = smoothstep(0.72, 0.9, across) * (1.0 - smoothstep(0.92, 1.0, across));
-          // chevrons every 4 m flowing toward the goal
-          float c = fract((vUv.x + across * 0.9) / 4.0 - uTime * 0.35);
-          float chev = smoothstep(0.0, 0.08, c) * (1.0 - smoothstep(0.22, 0.32, c)) * (1.0 - smoothstep(0.75, 0.85, across));
-          float a = max(edge * 0.9, chev * 0.75) + 0.12 * (1.0 - across);
-          gl_FragColor = vec4(vec3(0.27, 0.88, 1.0) * (1.2 + 0.8 * chev), a);
-        }`,
-      transparent: true, depthTest: false, depthWrite: false, toneMapped: false, side: THREE.DoubleSide,
-    });
-    this.path = new THREE.Mesh(pg, this.pathMat);
-    this.path.frustumCulled = false; this.path.renderOrder = 10;
-    this.goal = new THREE.Mesh(new THREE.RingGeometry(2.2, 2.7, 40).rotateX(-Math.PI / 2),
-      new THREE.MeshBasicMaterial({ color: new THREE.Color(0.4, 1.6, 2.0), transparent: true, opacity: 0.8, depthTest: false, toneMapped: false, side: THREE.DoubleSide }));
-    this.goal.renderOrder = 10; this.goal.visible = false;
+    // A constant screen-space stroke stays legible at a distance. Depth testing
+    // keeps it on the ground behind wheels, cargo and terrain.
+    this.route.setPositions(this.segments);
+    this.route.instanceCount = 0;
+    const stroke = (width: number, color: number, order: number): void => {
+      const line = new LineSegments2(this.route, new LineMaterial({
+        linewidth: width, color, transparent: true, depthWrite: false, toneMapped: false,
+      }));
+      line.renderOrder = order; line.frustumCulled = false;
+      this.path.add(line);
+    };
+    stroke(5, 0x0a222b, 11);
+    stroke(3, 0x36f5e1, 12);
+    const dot = new THREE.BufferGeometry();
+    dot.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0], 3));
+    this.goal = new THREE.Points(dot, new THREE.ShaderMaterial({
+      vertexShader: `void main() {
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        gl_PointSize = 19.0;
+      }`,
+      fragmentShader: `void main() {
+        float d = length(gl_PointCoord - 0.5);
+        vec3 ink = mix(vec3(1.5), vec3(0.005, 0.02, 0.03), smoothstep(0.14, 0.2, d));
+        ink = mix(ink, vec3(0.04, 1.3, 1.1), smoothstep(0.29, 0.34, d));
+        gl_FragColor = vec4(ink, 1.0 - smoothstep(0.41, 0.49, d));
+      }`,
+      transparent: true, depthWrite: false, depthTest: false, toneMapped: false,
+    }));
+    this.goal.renderOrder = 13; this.goal.visible = false;
     this.path.add(this.goal);
     this.haz.geometry.setDrawRange(0, 0);
     const hc = this.haz.geometry.getAttribute('color') as THREE.BufferAttribute;
@@ -93,32 +98,36 @@ export class Overlays {
     this.haz.visible = this.on.hazards; this.range.visible = this.on.hazards; this.comms.visible = this.on.comms; this.sun.visible = this.on.sun;
   }
 
-  /** path: x, z pairs. Resampled every 1.5 m so the ribbon hugs the ground between sparse waypoints. */
+  /** path: x, z pairs. Resampled every 1.5 m so the stroke hugs the ground between sparse waypoints. */
   setPath(path: Float32Array | null, version: number): void {
     if (!path || version === this.pathVersion) return;
     this.pathVersion = version;
-    const P = this.path.geometry.getAttribute('position') as THREE.BufferAttribute, U = this.path.geometry.getAttribute('uv') as THREE.BufferAttribute;
-    const np = path.length >> 1, hw = 0.55, step = 1.5;
-    let k = 0, along = 0;
-    const put = (x: number, z: number, dx: number, dz: number): void => {
+    const np = path.length >> 1, step = 1.5;
+    let k = 0;
+    const put = (x: number, z: number): void => {
       if (k >= MAX_PATH) return;
-      const L = Math.hypot(dx, dz) || 1, nx = -dz / L * hw, nz = dx / L * hw;
-      P.setXYZ(2 * k, x + nx, this.heightAt(x + nx, z + nz) + 0.3, z + nz); P.setXYZ(2 * k + 1, x - nx, this.heightAt(x - nx, z - nz) + 0.3, z - nz);
-      U.setXY(2 * k, along, 0); U.setXY(2 * k + 1, along, 1);
-      k++;
+      const y = this.heightAt(x, z) + 0.16;
+      const i = k * 6;
+      if (k > 0) {
+        this.segments[i - 3] = x; this.segments[i - 2] = y; this.segments[i - 1] = z;
+      }
+      if (++k < MAX_PATH) {
+        this.segments[i] = x; this.segments[i + 1] = y; this.segments[i + 2] = z;
+      }
     };
     for (let i = 0; i + 1 < np; i++) {
       const ax = path[2 * i]!, az = path[2 * i + 1]!, bx = path[2 * i + 2]!, bz = path[2 * i + 3]!, L = Math.hypot(bx - ax, bz - az);
+      if (L < 1e-5) continue;
       const m = Math.max(1, Math.ceil(L / step));
-      for (let j = 0; j < m; j++) { const t = j / m; put(ax + (bx - ax) * t, az + (bz - az) * t, bx - ax, bz - az); along += L / m; }
+      for (let j = 0; j < m; j++) { const t = j / m; put(ax + (bx - ax) * t, az + (bz - az) * t); }
     }
     if (np >= 2) {
       const gx = path[2 * np - 2]!, gz = path[2 * np - 1]!;
-      put(gx, gz, gx - path[2 * np - 4]!, gz - path[2 * np - 3]!);
+      put(gx, gz);
       this.goal.position.set(gx, this.heightAt(gx, gz) + 0.35, gz); this.goal.visible = true;
     } else this.goal.visible = false;
-    P.needsUpdate = true; U.needsUpdate = true;
-    this.path.geometry.setDrawRange(0, Math.max(0, (k - 1) * 6));
+    this.route.instanceCount = Math.max(0, k - 1);
+    (this.route.getAttribute('instanceStart') as THREE.InterleavedBufferAttribute).data.needsUpdate = true;
   }
 
   /** h: x, r, z per mapped rock (estimate frame, close enough to the truth for the overlay). */
@@ -138,7 +147,6 @@ export class Overlays {
 
   /** Per frame: wheel-attached overlays follow the blended pose. */
   update(f: Float64Array, linked: boolean): void {
-    this.pathMat.uniforms.uTime!.value = performance.now() / 1000;
     if (!this.on.loads && !this.on.support && !this.on.comms && !this.on.sun && !this.on.hazards) return;
     this.pos.set(f[F.x]!, f[F.y]!, f[F.z]!);
     if (this.on.hazards) {

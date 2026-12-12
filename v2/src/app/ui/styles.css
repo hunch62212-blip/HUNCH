@@ -139,3 +139,16 @@ body.hide-ui #ui { display: none; }
 .mrow.caution { border-color: rgba(255, 255, 255, 0.3); }
 .mrow button { text-align: left; }
 .mrow button:disabled, #left button:disabled { opacity: 0.45; cursor: not-allowed; }
+
+/* Keep operator input immediate. Ease only the visual response. */
+@media (prefers-reduced-motion: no-preference) {
+  button { transition: border-color 140ms, background-color 140ms, box-shadow 160ms, transform 110ms; }
+  button:active:not(:disabled) { transform: scale(0.97); }
+  .bar > i { transition: width 150ms linear, background-color 160ms; }
+  #ovl.open, #judge.open { animation: panel-in 190ms cubic-bezier(.2,.8,.2,1); }
+  @keyframes panel-in { from { opacity: 0; transform: translateY(6px); } }
+}
+@media (prefers-reduced-motion: reduce) {
+  .toast { animation: none; }
+  #boot, .rprog i, #pedal .vbar > i { transition: none; }
+}

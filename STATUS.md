@@ -5,6 +5,7 @@ Update this at the end of each session. Keep it short (under ~40 lines). Decisio
 Last updated: 2026-12-12
 
 ## Current state
+- 2026-12-12 V2 rear Chase, camera transitions, route guidance and motion updates verified with a HAUL CARGO drive, mode cycling, orbit return and pause in Chrome.
 - 2026-12-12 V2 distant terrain revised and checked in matching wide views on High and Low. Large rocks use a size cutoff beyond the normal draw radius.
 - 2026-12-12 V2 rendering updated on `feat/v2-rebuild`. Reviewed Chrome captures of the new camera, radiator covers, lunar relief and Low wheel shading.
 - 2026-12-10 (`feat/v2-rebuild`): V2 HUD now opens in a compact essential layer; `U` / `☰ HUD` cycles to full engineering and clean view. Essential telemetry/map remain on narrow screens, and Judge/Overlays are exclusive. V2 build passes; `v2` quick tests have one pre-existing generated-docs freshness failure (`docs/MODES.md`, `docs/TEST_MAP.md`) from unrelated mission edits. Root `npm run test:quick` passes 32/32.
@@ -37,7 +38,7 @@ Last updated: 2026-12-12
 - 2026-12-03 judge pass: drive/track/scale/pack numbers made consistent, PROS 4 motor API, Nav2 footprint, `docs/DESIGN_RATIONALE.md`.
 
 ## Open issues / next steps
-- Check the revised V2 chase view, distant ridges and Low terrain shading on target hardware. Headless screenshots do not measure sustained frame rate.
+- Check the revised V2 camera transitions, distant ridges and Low terrain shading on target hardware. Headless screenshots do not measure sustained frame rate.
 - Dust shed has no thermal / dust effect in the sim (no ambient dust or shed radiative view modelled).
 - Night survival decided (night park on the dock); run the long `fdir` and `power_dock` tests to confirm. Write a V5-battery power budget for the VEX build (PROTOTYPE_POWER_BUDGET is the old 12 V build). Compile `v5_drive` on a Brain.
 - Not done: lift S-curve retune (kept the min-jerk curve), slip-nav (`NAV.slip`) stays off, belly-carry axial capture.

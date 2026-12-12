@@ -41,7 +41,7 @@ void main() {
   vec3 n = vec3(c.x * 2.0, -c.y * 2.0, sqrt(max(0.0, 1.0 - d * 4.0)));
   float lam = max(dot(n, uSunV), 0.0) * 0.8 + 0.2 * max(uSunV.z, 0.0);
   vec3 col = uColor * (0.7 + 0.6 * vLit) * lam * vSun + uAmb;
-  gl_FragColor = vec4(col, vA * smoothstep(0.25, 0.12, d) * 0.9);
+  gl_FragColor = vec4(col, vA * (1.0 - smoothstep(0.12, 0.25, d)) * 0.9);
 }
 `;
 
@@ -113,10 +113,17 @@ export class Dust {
     const P = this.p0.array as Float32Array, V = this.v.array as Float32Array;
     for (let k = 0; k < n; k++) {
       const i = this.head; this.head = (this.head + 1) % this.cap;
-      const back = 0.4 + 1.1 * this.rnd() * (0.4 + sp * 0.5 + slip * 2), side = (this.rnd() - 0.5) * 1.1, up = 0.6 + 1.8 * this.rnd() * (0.5 + sp * 0.35 + slip);
-      P[4 * i] = x + (this.rnd() - 0.5) * 0.4; P[4 * i + 1] = y + 0.05; P[4 * i + 2] = z + (this.rnd() - 0.5) * 0.4; P[4 * i + 3] = t - this.rnd() * dt;
-      V[4 * i] = -ux * back + uz * side + vx * 0.3; V[4 * i + 1] = up; V[4 * i + 2] = -uz * back - ux * side + vz * 0.3;
-      V[4 * i + 3] = 0.012 + 0.03 * this.rnd() ** 2;
+      // Spread births along the contact sweep. Fine grains leave faster
+      // than large clasts and the whole fan broadens under wheel slip.
+      const age = (k + this.rnd()) * dt / n;
+      const coarse = this.rnd() ** 2, offset = (this.rnd() - 0.5) * 0.39;
+      const kick = (0.22 + 0.45 * Math.min(sp, 2) + 1.2 * slip) * (1 - 0.5 * coarse);
+      const back = kick * (0.55 + this.rnd()), side = kick * (this.rnd() - 0.5) * 0.95;
+      const up = Math.min(1.85, 0.18 + kick * (0.35 + this.rnd()));
+      P[4 * i] = x - vx * age + uz * offset; P[4 * i + 1] = y + 0.05;
+      P[4 * i + 2] = z - vz * age - ux * offset; P[4 * i + 3] = t - age;
+      V[4 * i] = -ux * back + uz * side; V[4 * i + 1] = up; V[4 * i + 2] = -uz * back - ux * side;
+      V[4 * i + 3] = 0.012 + 0.03 * coarse;
       if (i < this.lo) this.lo = i; if (i > this.hi) this.hi = i;
     }
   }

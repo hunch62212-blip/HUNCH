@@ -62,7 +62,18 @@ export class Scene3D {
   private readonly horizon: Worker | null;
   private horizonId = 0; private horizonRes = 0;
   private readonly lastSun = new THREE.Vector3(0, -1, 0);
-  private readonly focus = new THREE.Vector3(); private readonly lastFocus = new THREE.Vector3(); private followed = false;
+  private readonly focus = new THREE.Vector3(); private readonly lastFocus = new THREE.Vector3(); private chaseInit = false;
+  private dragging = false;
+  private chaseHeading = 0;
+  private readonly reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+  private blend = 1;
+  private fromFov = 55;
+  private readonly fromOrbit = new THREE.Spherical();
+  private readonly toOrbit = new THREE.Spherical();
+  private readonly fromTarget = new THREE.Vector3();
+  private readonly endPosition = new THREE.Vector3();
+  private readonly endRotation = new THREE.Quaternion();
+  private lastSimTime = -1;
   private readonly tmp = new THREE.Vector3(); private readonly tmp2 = new THREE.Vector3();
   private readonly lightRot = new THREE.Matrix4(); private readonly lightInv = new THREE.Matrix4();
   private readonly up = new THREE.Vector3(0, 1, 0); private readonly origin = new THREE.Vector3();
@@ -89,9 +100,14 @@ export class Scene3D {
 
     this.camera = new THREE.PerspectiveCamera(55, 1, 0.5, 12000);
     this.controls = new OrbitControls(this.camera, canvas);
-    this.controls.enableDamping = true; this.controls.dampingFactor = 0.12;
-    this.controls.maxPolarAngle = Math.PI * 0.495; this.controls.minDistance = 4; this.controls.maxDistance = 1800;
-    this.controls.addEventListener('start', () => { if (this.camMode === 'top' || this.camMode === 'hero') this.setCamMode('chase'); });
+    this.controls.enableDamping = false; this.controls.enablePan = false; this.controls.dampingFactor = 0.12;
+    this.controls.maxPolarAngle = Math.PI * 0.495; this.controls.minDistance = 7; this.controls.maxDistance = 1800;
+    this.controls.addEventListener('start', () => {
+      if (this.camMode === 'top') this.setCamMode('free');
+      this.blend = 1;
+      this.dragging = true;
+    });
+    this.controls.addEventListener('end', () => { this.dragging = false; });
 
     this.terrain = new TerrainRenderer(data, this.renderer.capabilities.getMaxAnisotropy());
     this.scene.add(this.terrain.mesh);
@@ -115,13 +131,6 @@ export class Scene3D {
     const P = sc.site.pad, D = sc.site.dock;
     (u.uPad!.value as THREE.Vector4).set(P.x, P.z, 60, 0.05);
     (u.uDock!.value as THREE.Vector4).set(D.x, D.z, 9, 0.08);
-
-    // start behind the rover
-    const s = sc.site.start;
-    const y0 = this.terrain.heightAt(s.x, s.z);
-    this.controls.target.set(s.x, y0 + 2, s.z);
-    this.camera.position.set(s.x - 13, y0 + 5.1, s.z + 5.5); // low three-quarter hero framing
-    this.lastFocus.copy(this.controls.target);
 
     this.horizon = typeof Worker !== 'undefined' ? new Worker(new URL('../worker/horizon.worker.ts', import.meta.url), { type: 'module' }) : null;
     if (this.horizon) {
@@ -199,12 +208,23 @@ export class Scene3D {
   setService(s: ServiceState): void { this.rover.service.setState(s); }
 
   setCamMode(m: CameraMode): void {
+    if (this.camMode === m) return;
+    if (this.camMode === 'hero') this.controls.target.copy(this.heroLook);
+    this.fromFov = this.camera.fov;
+    this.fromTarget.copy(this.controls.target);
+    this.fromOrbit.setFromVector3(this.tmp.subVectors(this.camera.position, this.fromTarget));
+    this.blend = this.reducedMotion.matches ? 1 : 0;
     this.camMode = m;
     this.controls.enabled = m !== 'hero';
+    this.controls.minDistance = m === 'chase' ? 7 : 4;
+    this.controls.enablePan = m === 'free';
+    this.controls.enableDamping = m === 'free';
+    this.dragging = false;
+    this.chaseInit = false;
     this.heroInit = false;
     if (m !== 'hero' && this.camera.fov !== 55) { this.camera.fov = 55; this.camera.updateProjectionMatrix(); }
     if (m === 'top') {
-      const t = this.controls.target;
+      const t = this.controls.target.copy(this.focus);
       this.camera.position.set(t.x + 0.01, t.y + 220, t.z + 0.01);
     }
   }
@@ -230,6 +250,31 @@ export class Scene3D {
     this.post?.setSize(this.w, this.h);
   }
 
+  /** Chase uses the chassis heading, even when stopped or backing up. Rotate
+   * the camera offset with the rover, keeping zoom and elevation independent.
+   * A temporary orbit springs back along the shortest arc after release. */
+  private chaseCam(f: Float64Array, dtMs: number): void {
+    this.q.set(f[F.qx]!, f[F.qy]!, f[F.qz]!, f[F.qw]!);
+    this.fwd.set(1, 0, 0).applyQuaternion(this.q);
+    const heading = Math.hypot(this.fwd.x, this.fwd.z) > 1e-5
+      ? Math.atan2(-this.fwd.z, -this.fwd.x) : this.chaseHeading;
+    const reset = !this.chaseInit || this.focus.distanceToSquared(this.lastFocus) > 400 ** 2;
+    const offset = this.tmp.subVectors(this.camera.position, this.controls.target);
+    const radius = reset ? 14 : Math.hypot(offset.x, offset.z);
+    const height = reset ? 5.5 : offset.y;
+    let angle = heading;
+    if (!reset) {
+      const delta = Math.atan2(offset.z, offset.x) - this.chaseHeading;
+      const orbit = Math.atan2(Math.sin(delta), Math.cos(delta));
+      angle += orbit * (this.dragging ? 1 : this.reducedMotion.matches ? 0 : Math.exp(-dtMs / 220));
+    }
+    this.chaseHeading = heading;
+    this.chaseInit = true;
+    this.controls.target.copy(this.focus);
+    this.camera.position.set(this.focus.x + radius * Math.cos(angle), this.focus.y + height,
+      this.focus.z + radius * Math.sin(angle));
+  }
+
   /** Hero chase: low behind the rover, long lens, lagging softly so turns swing the view. */
   private heroCam(f: Float64Array, dtMs: number): void {
     this.q.set(f[F.qx]!, f[F.qy]!, f[F.qz]!, f[F.qw]!);
@@ -244,40 +289,67 @@ export class Scene3D {
     this.heroPos.lerp(this.tmp, a); this.heroLook.lerp(this.tmp2, b);
     if (!this.heroInit) { this.heroPos.copy(this.tmp); this.heroLook.copy(this.tmp2); this.heroInit = true; }
     this.camera.position.copy(this.heroPos);
-    const shake = Math.min(1, Math.abs(f[F.speed]!) / 2) * 0.025;
+    const shake = this.reducedMotion.matches ? 0 : Math.min(1, Math.abs(f[F.speed]!) / 2) * 0.025;
     this.camera.position.y += Math.sin(this.clock * 13.1) * shake + Math.sin(this.clock * 7.3) * shake * 0.6;
     this.camera.lookAt(this.heroLook);
     if (this.camera.fov !== 38) { this.camera.fov = 38; this.camera.updateProjectionMatrix(); }
     this.controls.target.set(x, y + 2, z);
   }
 
+  // Travel on an arc around the subject, never through the chassis. Keep
+  // the controls at the destination pose so zoom and orbit don't accumulate.
+  private blendView(dtMs: number): void {
+    this.blend = Math.min(1, this.blend + dtMs / 620);
+    if (this.blend === 1) return;
+    const t = THREE.MathUtils.smootherstep(this.blend, 0, 1);
+    const target = this.camMode === 'hero' ? this.heroLook : this.controls.target;
+    this.endPosition.copy(this.camera.position);
+    this.endRotation.copy(this.camera.quaternion);
+    const a = this.fromOrbit, b = this.toOrbit.setFromVector3(this.tmp.subVectors(this.endPosition, target));
+    const turn = b.theta - a.theta;
+    b.theta = a.theta + t * Math.atan2(Math.sin(turn), Math.cos(turn));
+    b.phi = THREE.MathUtils.lerp(a.phi, b.phi, t);
+    b.radius = a.radius * Math.pow(b.radius / Math.max(0.001, a.radius), t);
+    this.tmp.lerpVectors(this.fromTarget, target, t);
+    const pos = this.camera.position.setFromSpherical(b).add(this.tmp);
+    pos.y = Math.max(pos.y, this.terrain.heightAt(pos.x, pos.z) + 1.2);
+    this.camera.lookAt(this.tmp);
+    this.camera.fov = THREE.MathUtils.lerp(this.fromFov, this.camera.fov, t);
+    this.camera.updateProjectionMatrix();
+  }
+
   /** Draws one frame from the blended sim frame `f`. `dtMs` is the wall time since the last frame. */
   render(f: Float64Array, dtMs: number, linked: boolean): void {
     if (this.governor.sample(dtMs)) this.applyTier(TIERS[this.governor.tier]!);
-    const dt = Math.min(0.1, dtMs / 1000);
+    // Pause physical effects with the simulation. User camera gestures still
+    // use wall time, and time warp cannot amplify spray velocities.
+    const elapsed = f[F.t]! - this.lastSimTime;
+    const dt = elapsed > 0 ? Math.min(0.1, dtMs / 1000) : 0;
+    this.lastSimTime = f[F.t]!;
     this.clock += dt;
     const night = f[F.night]! > 0.5;
     const sx = f[F.sun]!, sy = f[F.sun + 1]!, sz = f[F.sun + 2]!, frac = f[F.sun + 3]!;
 
-    // camera follow: move target and camera by the rover's motion so the orbit offset is kept
-    this.focus.set(f[F.x]!, f[F.y]! + 2, f[F.z]!);
+    this.focus.set(f[F.x]!, f[F.y]! + G.deckUnderY * 0.9, f[F.z]!);
     if (this.camMode === 'hero') {
       this.heroCam(f, dtMs);
     } else {
-      if (this.camMode !== 'free') {
-        if (!this.followed) { this.lastFocus.copy(this.focus); this.followed = true; }
-        this.tmp.subVectors(this.focus, this.lastFocus);
-        if (this.tmp.lengthSq() > 400 * 400) { // teleport (restart): re-frame
-          this.controls.target.copy(this.focus);
-          this.camera.position.set(this.focus.x - 13, this.focus.y + 3.1, this.focus.z + 5.5);
-        } else { this.controls.target.add(this.tmp); this.camera.position.add(this.tmp); }
+      if (this.camMode === 'chase') this.chaseCam(f, dtMs);
+      if (this.camMode === 'top') {
+        this.camera.position.add(this.tmp.subVectors(this.focus, this.controls.target));
+        this.controls.target.copy(this.focus);
       }
       this.controls.update();
       // keep the camera above the ground
       const gy = this.terrain.heightAt(this.camera.position.x, this.camera.position.z) + 1.2;
-      if (this.camera.position.y < gy) this.camera.position.y = gy;
+      if (this.camera.position.y < gy) {
+        this.camera.position.y = gy;
+        this.camera.lookAt(this.controls.target);
+      }
     }
     this.lastFocus.copy(this.focus);
+    const endFov = this.camera.fov;
+    if (this.blend < 1) this.blendView(dtMs);
     this.camera.updateMatrixWorld();
 
     // sun: light direction, colour by visible fraction, shadow cameras centred on the target with texel snapping
@@ -335,8 +407,8 @@ export class Scene3D {
     (mu.uCam!.value as THREE.Vector3).copy(this.camera.position);
 
     // models
-    this.rover.update(f, night);
-    this.cargo.update(f, performance.now() / 1000);
+    this.rover.update(f, night, this.clock);
+    this.cargo.update(f, this.clock);
     // set-down: a ring of regolith kicked out from under both skids
     for (const k of this.cargo.touchdowns) {
       const b = F.cargo + k * CARGO_STRIDE, cx = f[b]!, cz = f[b + 2]!, yaw = f[b + 3]!, hl = this.cargo.lengthOf(k) / 2;
@@ -367,8 +439,8 @@ export class Scene3D {
       if (!this.tier.shadow) this.cv.toArray(u.uFeet!.value as Float32Array, 3 * i);
       this.contacts[2 * i] = this.cv.x; this.contacts[2 * i + 1] = this.cv.z;
       if (this.cv.y > this.terrain.heightAt(this.cv.x, this.cv.z) + 0.25) onGround = false;
-      if (this.haveContacts && dt > 0) {
-        const vx = (this.cv.x - this.lastContacts[2 * i]!) / dt, vz = (this.cv.z - this.lastContacts[2 * i + 1]!) / dt;
+      if (this.haveContacts && dt > 0 && f[F.load + i]! > 0) {
+        const vx = (this.cv.x - this.lastContacts[2 * i]!) / elapsed, vz = (this.cv.z - this.lastContacts[2 * i + 1]!) / elapsed;
         if (vx * vx + vz * vz < 100) this.dust.emit(this.clock, this.cv.x, this.cv.y, this.cv.z, vx, vz, Math.min(1, Math.abs(f[F.slip + i]!)), dt);
       }
     }
@@ -394,6 +466,13 @@ export class Scene3D {
       if (this.pendingCapture) this.doCapture(); else this.renderer.render(this.scene, this.camera);
     }
     this.calls = this.renderer.info.render.calls; this.tris = this.renderer.info.render.triangles;
+    if (this.blend < 1) {
+      this.camera.position.copy(this.endPosition);
+      this.camera.quaternion.copy(this.endRotation);
+      this.camera.fov = endFov;
+      this.camera.updateProjectionMatrix();
+      this.camera.updateMatrixWorld();
+    }
     this.renderer.info.reset();
   }
 
