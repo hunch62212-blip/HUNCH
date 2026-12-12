@@ -3,6 +3,7 @@
 // edge of its LOD range. Shading is Lunar-Lambert (McEwen 1991) with the sun shadow map near the camera, a map-wide
 // horizon mask for terrain shadows far away, procedural regolith detail up close and the rover's headlights.
 import * as THREE from 'three';
+import { impactRelief, RELIEF } from './relief.ts';
 import { CdlodSelector, MORPH_START } from './cdlod.ts';
 import type { Tier } from './quality.ts';
 import type { TerrainData } from '../worker/protocol.ts';
@@ -56,6 +57,7 @@ void main() {
 `;
 
 const FRAG = /* glsl */ `
+${RELIEF}
 #include <common>
 #include <packing>
 #include <lights_pars_begin>
@@ -171,6 +173,10 @@ void main() {
   vec2 gm = m1.yz * 0.55 * w1 + m2.yz * 0.3 * w2 + m3.yz * 0.15 * w3;
   N = normalize(N + vec3(-gm.x, 0.0, -gm.y) * 0.3 * mix(1.0, 0.75, smoothstep(8.0, 60.0, dist)));
   alb *= 1.0 + 0.24 * (m1.x - 0.5) * w1 + 0.16 * (m2.x - 0.5) * w2 + 0.1 * (m3.x - 0.5) * w3;
+  // Transition from the close-up scan to progressively larger impact fields.
+  // Both lookups use implicit derivatives outside any divergent branch.
+  impact(N, alb, vWorld.xz / 103.0, ROT2, (0.35 + 0.64 * mid.x) * smoothstep(32.0, 105.0, dist));
+  impact(N, alb, vWorld.xz / 417.0, ROT2 * ROT2, (0.38 + 0.47 * fresh) * smoothstep(115.0, 350.0, dist));
   float microSh = 1.0;
   float b1 = band(1.7, fw) * (1.0 - smoothstep(70.0, 110.0, dist)); // footprint, plus a hard cost cap
   if (uDetail < 0.5 && b1 > 0.0) {
@@ -343,6 +349,7 @@ export class TerrainRenderer {
       uPad: { value: new THREE.Vector4(0, 0, 0, 0) }, uTrack: { value: null }, uGN: { value: null }, uGN2: { value: null }, uGH: { value: null }, uGH2: { value: null }, uGround: { value: 0 }, uTrackRect: { value: new THREE.Vector4(0, 0, 0, 0) }, uDock: { value: new THREE.Vector4(0, 0, 0, 0) },
     }]);
     // merge() clones values: put the shared textures back by reference
+    this.uniforms.uImpact = { value: impactRelief() };
     this.uniforms.uHeight!.value = this.heightTex; this.uniforms.uNormal!.value = this.normalTex; this.uniforms.uMature!.value = this.matureTex;
     const mat = new THREE.ShaderMaterial({ uniforms: this.uniforms, vertexShader: VERT, fragmentShader: FRAG, lights: true });
     const geo = new THREE.InstancedBufferGeometry();

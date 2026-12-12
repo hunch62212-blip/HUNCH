@@ -4,10 +4,11 @@
 // shader marches toward the sun through the ring heights (a polar height texture) for long self-shadows on the
 // slopes, which is what gives the far field depth on an airless world.
 import * as THREE from 'three';
+import { impactRelief, RELIEF } from './relief.ts';
 import type { TerrainData } from '../worker/protocol.ts';
 
 const NA = 1024; // angular samples
-const NR = 112; // radial samples
+const NR = 160; // radial samples
 const R0 = 1100, R1 = 8200;
 
 function makeNoise(seed: number): (x: number, y: number) => number {
@@ -37,6 +38,7 @@ void main() {
 `;
 
 const FRAG = /* glsl */ `
+${RELIEF}
 #include <common>
 uniform sampler2D uH;
 uniform vec3 uSunDir, uSunColor, uEarthDir, uEarthColor, uCam;
@@ -75,6 +77,8 @@ void main() {
   // steep walls stay fresh (downslope creep exposes immature soil): brighter than the gardened domes, in streaks
   // that run down the fall line (noise stretched along the downslope direction), as on the Apollo 17 massifs
   float steep = 1.0 - smoothstep(0.62, 0.93, N0.y);
+  impact(N, alb, vWorld.xz / 685.0, mat2(0.8, -0.6, 0.6, 0.8), 0.55 + 0.4 * n1);
+  impact(N, alb, vWorld.xz / 2327.0, mat2(1.0), 0.55 * (1.0 - 0.8 * steep));
   vec2 dn = N0.xz / max(length(N0.xz), 1e-4);
   vec2 q = vec2(dot(vWorld.xz, vec2(-dn.y, dn.x)) / 26.0, dot(vWorld.xz, dn) / 260.0);
   float streak = vnoise(q) * 0.65 + vnoise(q * 2.7 + 4.1) * 0.35;
@@ -130,7 +134,13 @@ export class Massifs {
         for (let o = 0; o < 5; o++) { f += amp * nA(x * fr + 31.7, z * fr - 12.3); amp *= 0.5; fr *= 2.1; }
         const ridge = 1 - Math.abs(nB(x / 900, z / 900) * 2 - 1);
         const bands = 0.55 + 0.45 * Math.sin(r / 1150 + nA(3 * Math.cos(a), 3 * Math.sin(a)) * 4);
-        const height = rise * (120 + 820 * smooth(2000, 7000, r)) * (0.35 * f + 0.38 * ridge * ridge + 0.27 * bands);
+        // Warp the ridge lines in world space to break up the concentric
+        // bands. Both the mesh and the shadow map use these heights.
+        const wx = x + 210 * (nB(x / 430, z / 430) - 0.5);
+        const wz = z + 210 * (nA(x / 390, z / 390) - 0.5);
+        const spur = 1 - Math.abs(2 * nA(wx / 420, wz / 420) - 1);
+        const crest = 1 - Math.abs(2 * nB(wz / 180, wx / 180) - 1);
+        const height = rise * (160 + 820 * smooth(2000, 7000, r)) * (0.28 * f + 0.39 * ridge * ridge + 0.21 * bands + 0.145 * spur * spur + 0.041 * crest);
         H[j * NA + i] = edge - 25 * (1 - rise) + height;
       }
     }
@@ -156,7 +166,7 @@ export class Massifs {
     tex.wrapS = THREE.RepeatWrapping; tex.wrapT = THREE.ClampToEdgeWrapping;
     tex.minFilter = THREE.LinearFilter; tex.magFilter = THREE.LinearFilter; tex.needsUpdate = true; // linear float needs OES_texture_float_linear (desktop GPUs)
     this.uniforms = {
-      uH: { value: tex }, uR0: { value: R0 }, uR1: { value: R1 }, uAlbedo: { value: 0.15 },
+      uImpact: { value: impactRelief() }, uH: { value: tex }, uR0: { value: R0 }, uR1: { value: R1 }, uAlbedo: { value: 0.15 },
       uSunDir: { value: new THREE.Vector3(0, 1, 0) }, uSunColor: { value: new THREE.Color() },
       uEarthDir: { value: new THREE.Vector3(0, 0.2, -1) }, uEarthColor: { value: new THREE.Color(0.016, 0.02, 0.028) },
       uCam: { value: new THREE.Vector3() },

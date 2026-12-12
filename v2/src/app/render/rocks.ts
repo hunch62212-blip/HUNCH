@@ -187,7 +187,9 @@ export class Rocks {
   private add(i: number): void {
     if (this.total >= this.max) return;
     const R = this.R, dx = R.x[i]! - this.cx, dz = R.z[i]! - this.cz, d2 = dx * dx + dz * dz;
-    if (d2 > this.radius * this.radius) return;
+    // Outside the full-density ring keep only boulders that still project
+    // to roughly two pixels or more in a 900p chase view.
+    if (d2 > this.radius * this.radius && (d2 > 4 * this.radius * this.radius || R.r[i]! ** 2 < d2 * 0.00000144)) return;
     const r = R.r[i]!, sh = R.shape[i]!;
     const v = (i * 2654435761 >>> 0) % VARIANTS;
     const near = d2 < NEAR * NEAR;
@@ -214,16 +216,21 @@ export class Rocks {
     this.updatePebbles(x, z);
     if ((x - this.fx) ** 2 + (z - this.fz) ** 2 < 36) return;
     this.fx = x; this.fz = z; this.cx = x; this.cz = z; this.total = 0; this.nN.fill(0); this.nF.fill(0);
-    const R = this.R, rad = this.radius;
+    const R = this.R, rad = 2 * this.radius;
     const c0x = Math.max(0, Math.floor((x - rad + R.half) / R.cell)), c1x = Math.min(R.cells - 1, Math.floor((x + rad + R.half) / R.cell));
     const c0z = Math.max(0, Math.floor((z - rad + R.half) / R.cell)), c1z = Math.min(R.cells - 1, Math.floor((z + rad + R.half) / R.cell));
     const cxm = Math.floor((x + R.half) / R.cell), czm = Math.floor((z + R.half) / R.cell);
-    const ring = Math.max(c1x - c0x, c1z - c0z);
+    // Walk each perimeter once. Scanning all interior cells for each new
+    // ring would make the larger search cubic in the draw radius.
+    const ring = Math.max(cxm - c0x, c1x - cxm, czm - c0z, c1z - czm);
     for (let d = 0; d <= ring && this.total < this.max; d++) {
-      for (let cz = czm - d; cz <= czm + d; cz++) for (let cx = cxm - d; cx <= cxm + d; cx++) {
-        if (Math.max(Math.abs(cx - cxm), Math.abs(cz - czm)) !== d || cx < c0x || cx > c1x || cz < c0z || cz > c1z) continue;
-        const c = cz * R.cells + cx;
-        for (let i = R.start[c]!; i < R.start[c + 1]!; i++) this.add(i);
+      for (let cz = Math.max(c0z, czm - d); cz <= Math.min(c1z, czm + d); cz++) {
+        const step = Math.abs(cz - czm) === d ? 1 : 2 * d;
+        for (let cx = cxm - d; cx <= cxm + d; cx += step) {
+          if (cx < c0x || cx > c1x) continue;
+          const c = cz * R.cells + cx;
+          for (let i = R.start[c]!; i < R.start[c + 1]!; i++) this.add(i);
+        }
       }
     }
     for (let v = 0; v < VARIANTS; v++) for (const [im, n] of [[this.near[v]!, this.nN[v]!], [this.far[v]!, this.nF[v]!]] as const) {
