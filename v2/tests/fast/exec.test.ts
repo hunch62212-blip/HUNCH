@@ -79,6 +79,7 @@ test('state machine: entry precondition, guard on a parent and timeout all exit 
     { id: 'a', parent: 'm', text: '', timeout: () => 1, run: () => '' },
     { id: 'b', parent: 'm', text: '', pre: (c: typeof ctx) => (c.ok ? null : 'pre failed') },
   ];
+  assert.throws(() => new Hsm('t', [...defs, defs[0]!], 'idle', 'failed'), /duplicate state idle/);
   const h = new Hsm('t', defs, 'idle', 'failed');
   h.go(ctx, 'a', 'start', 0);
   h.step(ctx, 0.5, 0.5); assert.equal(h.state, 'a');

@@ -10,11 +10,13 @@ AEGIS-V2 is a clean-room rebuild of the AEGIS-V1 browser simulator in the reposi
 cd v2 && npm install && npm run dev
 ```
 
-Open http://127.0.0.1:5174. Quality starts at the tier that fits the machine and the governor adjusts it; the FPS counter is always on.
+Open http://127.0.0.1:5174. Quality starts on Auto. Press **U** for the frame counter and quality selector. For a fixed cinematic view open [Ultra](http://127.0.0.1:5174/?tier=ultra) or [Max](http://127.0.0.1:5174/?tier=max). Max increases terrain density, shadow coverage, track resolution and ambient occlusion quality. Return to Auto if the frame rate suffers.
+
+Chase stays behind the rover. Press **C** twice from Chase for the low three-quarter Hero view. The camera grade, star exposure, blue shadow fill, rear markers and cargo-bay lighting are display effects. They do not change sunlight, sensor reach, power consumption or vehicle geometry in the physics simulation.
 
 ## Camera and sensing
 
-Press **C** to cycle Chase → Nose → Hero → Free → Top. Nose uses the body attitude and a 100° horizontal lens pitched 12° down. The black borders preserve the lens framing. Use **U** for the full HUD and **O** to toggle the hazard overlay. Navigation shows depth reach and the left, right and rear ranges in metres. A dash means no return in range.
+Press **C** to cycle Chase → Nose → Hero → Free → Top. Nose uses the body attitude and a 100° horizontal lens pitched 12° down. The black borders preserve the lens framing. Use **U** for the full HUD and **O** then **Hazard map** to see sensor coverage. Navigation shows depth reach and the left, right and rear ranges in metres. A dash means no return in range.
 
 The cyan outline shows nominal coverage on level ground. Actual rock detections use a 10 Hz geometric scan, pitch, roll, terrain and rock visibility. The nose cannot see the ground immediately below it. A dark scene limits depth to an assumed 12 m headlamp cone. Daylight reach is at most 40 m. The map retains earlier observations through an outage. A camera fault also removes visual odometry, so position updates fall back to encoders and heading sensors.
 

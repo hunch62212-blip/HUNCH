@@ -27,7 +27,10 @@ const FRAG = /* glsl */ `varying vec3 vD; uniform vec3 uSunH; uniform float uDir
     // far massifs catch the sun as a thin bright band just above the horizon, its top edge ragged
     float top = 0.025 + 0.06 * (n1(az * 5.0) * 0.7 + n1(az * 17.0) * 0.3);
     vec3 band = vec3(0.30, 0.29, 0.28) * (1.0 - smoothstep(top * 0.6, top, y)) * step(0.0, y) * (1.0 - 0.75 * c);
-    gl_FragColor = vec4(y < 0.0 ? ground : band, 1.0);
+    // Broad cool reflection gradients and narrow sun-side glints on machined edges.
+    vec3 fill = vec3(0.14,0.28,0.53) * (0.16 + 0.84 * pow(1.0 - abs(y), 3.0));
+    vec3 strip = vec3(1.0,0.73,0.42) * pow(max(0.0,c), 14.0) * exp(-abs(y - 0.09) * 18.0);
+    gl_FragColor = vec4((y < 0.0 ? ground : band) + fill + 3.5*strip, 1.0);
   }`;
 
 /** Renders the lunar environment into a PMREM texture; re-renders only when the sun has moved in azimuth. */

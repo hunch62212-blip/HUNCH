@@ -23,12 +23,18 @@ export class Input {
 
   private down(e: KeyboardEvent): void {
     const t = e.target as HTMLElement | null;
-    if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT')) return;
     if (e.metaKey || e.ctrlKey || e.altKey) return;
     const c = this.ctx;
+    // The operator must be able to stop even when a form control has focus.
+    if (e.code === 'Escape') { void c.send({ kind: 'estop' }, 'local'); return; }
+    const choice = t instanceof HTMLSelectElement || (t instanceof HTMLInputElement && t.type === 'checkbox');
+    if (choice) {
+      // Keep arrows and space native. Camera and display shortcuts remain available.
+      if (!['KeyO', 'KeyC', 'KeyU', 'KeyJ'].includes(e.code)) return;
+      e.preventDefault();
+    } else if (t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement || t?.isContentEditable) return;
     switch (e.code) {
       case 'Space': e.preventDefault(); void c.send({ kind: 'stop' }); return;
-      case 'Escape': void c.send({ kind: 'estop' }, 'local'); return;
       case 'KeyR': void c.send({ kind: 'reset' }); return;
       case 'KeyH': void c.send({ kind: 'hold' }); return;
       case 'KeyP': c.bridge.pause(!(c.ui?.paused ?? false)); return;

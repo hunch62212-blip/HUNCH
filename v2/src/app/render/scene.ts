@@ -43,13 +43,13 @@ export class Scene3D {
   /** draw calls and triangles of the last frame */
   calls = 0; tris = 0;
 
-  private readonly sun = new THREE.DirectionalLight(0xffffff, 3); // the Sun above an airless sky is white
+  private readonly sun = new THREE.DirectionalLight(0xffe6c9, 3); // warm key for the cinematic display
   /** wide, coarse shadow map for the terrain far field: casts only (intensity 0), the terrain shader multiplies it in */
   private readonly sunFar = new THREE.DirectionalLight(0xffffff, 0);
   /** earthshine: a faint blue-white key from the Earth's direction, the only light in the lunar night */
   private readonly earth = new THREE.DirectionalLight(0xa8bcff, 0.05);
   /** light bounced off the sunlit regolith onto the undersides of the models */
-  private readonly bounce = new THREE.HemisphereLight(0x0a0c12, 0x8a8070, 0.1);
+  private readonly bounce = new THREE.HemisphereLight(0x99c2ff, 0xa5a1ae, 0.1);
   private readonly rocks: Rocks | null;
   private readonly rover = new RoverModel();
   private readonly cargo: CargoModels;
@@ -124,7 +124,7 @@ export class Scene3D {
     this.scene.add(this.rover.root, this.cargo.root, this.site.root, this.sky.root, this.overlays.root, this.massifs.mesh, this.dust.points,
       this.sun, this.sun.target, this.sunFar, this.sunFar.target, this.earth, this.earth.target, this.bounce);
     // tight bias: under a grazing polar sun the small rocks' long shadows are the look, so no peter-panning
-    this.sun.shadow.bias = -0.0001; this.sun.shadow.normalBias = 0.25;
+    this.sun.shadow.bias = -0.0001; this.sun.shadow.normalBias = 0.055;
     this.sunFar.shadow.bias = -0.0008; this.sunFar.shadow.normalBias = 2.5;
 
     const u = this.terrain.uniforms;
@@ -200,6 +200,7 @@ export class Scene3D {
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     if (dpr !== this.renderer.getPixelRatio() && !this.pendingCapture) this.renderer.setPixelRatio(dpr);
     this.renderer.setSize(w, h, false);
+    if (this.camera.aspect !== w / Math.max(1, h)) this.chaseInit = false;
     this.camera.aspect = w / Math.max(1, h); this.camera.updateProjectionMatrix();
     const pr = this.renderer.getPixelRatio();
     this.w = Math.round(w * pr); this.h = Math.round(h * pr);
@@ -266,8 +267,10 @@ export class Scene3D {
       ? Math.atan2(-this.fwd.z, -this.fwd.x) : this.chaseHeading;
     const reset = !this.chaseInit || this.focus.distanceToSquared(this.lastFocus) > 400 ** 2;
     const offset = this.tmp.subVectors(this.camera.position, this.controls.target);
-    const radius = reset ? 14 : Math.hypot(offset.x, offset.z);
-    const height = reset ? 5.5 : offset.y;
+    // Leave room for the rover between the telemetry and mission controls on phones.
+    const framing = Math.max(1, 0.72 / Math.max(0.25, this.camera.aspect));
+    const radius = reset ? 12.8 * framing : Math.hypot(offset.x, offset.z);
+    const height = reset ? 2.95 * framing : offset.y;
     let angle = heading;
     if (!reset) {
       const delta = Math.atan2(offset.z, offset.x) - this.chaseHeading;
@@ -296,20 +299,22 @@ export class Scene3D {
     this.controls.target.copy(this.focus);
   }
 
-  /** Hero chase: low behind the rover, long lens, lagging softly so turns swing the view. */
+  /** Hero view: low rear three-quarter angle, long lens, lagging softly so turns swing the view. */
   private heroCam(f: Float64Array, dtMs: number): void {
     this.q.set(f[F.qx]!, f[F.qy]!, f[F.qz]!, f[F.qw]!);
     this.fwd.set(1, 0, 0).applyQuaternion(this.q); this.fwd.y = 0;
     if (this.fwd.lengthSq() < 1e-6) this.fwd.set(1, 0, 0); this.fwd.normalize();
     const x = f[F.x]!, y = f[F.y]!, z = f[F.z]!;
-    const back = G.bodyLength + 10, side = G.bodyWidth * 0.5;
+    const framing = Math.max(1, 0.86 / Math.max(0.25, this.camera.aspect));
+    const back = (G.bodyLength + 6.8) * framing, side = G.bodyWidth * 1.92 * framing;
     this.tmp.set(x - this.fwd.x * back + this.fwd.z * side, 0, z - this.fwd.z * back - this.fwd.x * side);
-    this.tmp.y = Math.max(y + G.deckUnderY + 1.2, this.terrain.heightAt(this.tmp.x, this.tmp.z) + 1.6);
-    this.tmp2.set(x + this.fwd.x * G.bodyLength * 0.6, y + G.deckUnderY * 0.55, z + this.fwd.z * G.bodyLength * 0.6);
+    this.tmp.y = Math.max(y + G.deckUnderY * 0.79, this.terrain.heightAt(this.tmp.x, this.tmp.z) + 1.6);
+    this.tmp2.set(x + this.fwd.x * G.bodyLength * 0.16, y + G.deckUnderY * 0.68, z + this.fwd.z * G.bodyLength * 0.16);
     const a = this.heroInit ? 1 - Math.exp(-dtMs / 450) : 1, b = this.heroInit ? 1 - Math.exp(-dtMs / 160) : 1;
     this.heroPos.lerp(this.tmp, a); this.heroLook.lerp(this.tmp2, b);
     if (!this.heroInit) { this.heroPos.copy(this.tmp); this.heroLook.copy(this.tmp2); this.heroInit = true; }
     this.camera.position.copy(this.heroPos);
+    this.camera.position.y = Math.max(this.camera.position.y, this.terrain.heightAt(this.heroPos.x, this.heroPos.z) + 1.2);
     const shake = this.reducedMotion.matches ? 0 : Math.min(1, Math.abs(f[F.speed]!) / 2) * 0.025;
     this.camera.position.y += Math.sin(this.clock * 13.1) * shake + Math.sin(this.clock * 7.3) * shake * 0.6;
     this.camera.lookAt(this.heroLook);
@@ -385,7 +390,7 @@ export class Scene3D {
     this.sun.intensity = sunUp ? 3.2 * Math.PI * frac : 0;
     const u = this.terrain.uniforms;
     (u.uSunDir!.value as THREE.Vector3).set(sx, sy, sz);
-    (u.uSunColor!.value as THREE.Color).setRGB(3.2 * frac, 3.15 * frac, 3.08 * frac);
+    (u.uSunColor!.value as THREE.Color).setRGB(3.7 * frac, 3.12 * frac, 2.56 * frac);
     this.tmp.set(sx, sy, sz).normalize();
     this.lightRot.lookAt(this.origin, this.tmp, this.up.set(0, 1, 0));
     this.lightInv.copy(this.lightRot).invert();
@@ -409,24 +414,24 @@ export class Scene3D {
     }
 
     // exposure eases toward night levels; earthshine is the night key, bounce follows the sunlit ground
-    const target = frac > 0.05 ? 0.78 : 2.4;
+    const target = THREE.MathUtils.lerp(2.15, 0.99, THREE.MathUtils.smoothstep(frac, 0, 0.65));
     this.exposure += (target - this.exposure) * Math.min(1, dtMs / 1500);
     this.earth.position.copy(this.sky.earthDir).multiplyScalar(1000).add(this.controls.target);
     this.earth.target.position.copy(this.controls.target); this.earth.target.updateMatrixWorld();
     // fill on the models follows the sunlit ground: regolith radiance ~ albedo x E x sin(elevation); sun-facing
     // slopes nearby keep a floor at the grazing polar sun
     const ground = 0.12 * 3.2 * frac * Math.max(0.1, sy);
-    this.scene.environmentIntensity = 0.015 + ground / 0.24;
+    this.scene.environmentIntensity = 0.23 + ground / 0.18;
     if (this.env.update(sx, sy, sz)) this.scene.environment = this.env.texture;
     // earthshine follows Earth's phase as seen from the Moon (full Earth when the Sun is behind the Moon's horizon)
     const ed = this.sky.earthDir, ePhase = (1 - (sx * ed.x + sy * ed.y + sz * ed.z) / Math.hypot(sx, sy, sz)) / 2;
-    (u.uEarthColor!.value as THREE.Color).setRGB(0.032 * ePhase, 0.04 * ePhase, 0.056 * ePhase);
-    (this.massifs.uniforms.uEarthColor!.value as THREE.Color).setRGB(0.032 * ePhase, 0.04 * ePhase, 0.056 * ePhase);
-    this.earth.intensity = 0.06 * ePhase;
-    this.bounce.intensity = 0.01 + ground * 1.15;
+    (u.uEarthColor!.value as THREE.Color).setRGB(0.065 * ePhase, 0.125 * ePhase, 0.24 * ePhase);
+    (this.massifs.uniforms.uEarthColor!.value as THREE.Color).setRGB(0.065 * ePhase, 0.125 * ePhase, 0.24 * ePhase);
+    this.earth.intensity = 0.64 * ePhase;
+    this.bounce.intensity = 0.37 + ground * 1.15;
     const mu = this.massifs.uniforms;
     (mu.uSunDir!.value as THREE.Vector3).set(sx, sy, sz);
-    (mu.uSunColor!.value as THREE.Color).setRGB(3.2 * frac, 3.15 * frac, 3.08 * frac);
+    (mu.uSunColor!.value as THREE.Color).setRGB(3.7 * frac, 3.12 * frac, 2.56 * frac);
     (mu.uCam!.value as THREE.Vector3).copy(this.camera.position);
 
     // models
@@ -449,7 +454,9 @@ export class Scene3D {
     hl.getWorldPosition(this.tmp); hl.target.getWorldPosition(this.headDir);
     (u.uHeadPos!.value as THREE.Vector3).copy(this.tmp);
     (u.uHeadDir!.value as THREE.Vector3).copy(this.headDir.sub(this.tmp).normalize());
-    u.uHeadI!.value = night ? 1 : 0;
+    u.uHeadI!.value = night ? 3.2 : 0;
+    (u.uBay!.value as THREE.Vector3).copy(this.rover.bay.getWorldPosition(this.tmp));
+    u.uBayPower!.value = this.rover.bay.intensity;
     u.uShowLod!.value = this.overlays.on.lod ? 1 : 0;
     this.overlays.update(f, linked);
     this.sky.update(this.camera.position, sx, sy, sz, frac);
@@ -459,7 +466,7 @@ export class Scene3D {
     let onGround = true;
     for (let i = 0; i < 6; i++) {
       this.rover.contact(i, this.cv);
-      if (!this.tier.shadow) this.cv.toArray(u.uFeet!.value as Float32Array, 3 * i);
+      this.cv.toArray(u.uFeet!.value as Float32Array, 3 * i);
       this.contacts[2 * i] = this.cv.x; this.contacts[2 * i + 1] = this.cv.z;
       if (this.cv.y > this.terrain.heightAt(this.cv.x, this.cv.z) + 0.25) onGround = false;
       if (this.haveContacts && dt > 0 && f[F.load + i]! > 0) {
@@ -505,7 +512,11 @@ export class Scene3D {
     this.horizon?.terminate();
     this.controls.dispose();
     this.post?.dispose(); this.tracks?.dispose(); this.env.dispose();
+    this.sun.shadow.dispose(); this.sunFar.shadow.dispose();
     this.renderer.dispose();
+    // Scenario changes replace the canvas. Release the retired context now
+    // instead of waiting for the browser to evict one at its WebGL limit.
+    this.renderer.forceContextLoss();
   }
 }
 

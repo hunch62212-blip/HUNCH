@@ -57,7 +57,7 @@ export class Hud {
   constructor(root: HTMLElement, ctx: AppCtx) {
     this.root = root; this.ctx = ctx;
     const $ = this.$;
-    const span = (id: string, cls = ''): HTMLElement => ($[id] = el('span', { class: cls }));
+    const span = (id: string, cls = ''): HTMLElement => ($[id] = el('span', { id, class: cls }));
     const sec = (title: string, ...kids: (Node | string | null | undefined)[]): HTMLElement =>
       el('section', { class: 'x' }, el('div', { class: 'h', text: title }), ...kids);
 
@@ -165,7 +165,7 @@ export class Hud {
     const ovl = el('div', { id: 'ovl', class: 'panel' }, el('div', { class: 'h', text: 'Engineering overlays' }));
     for (const o of OVERLAYS) {
       const cb = el('input', { type: 'checkbox', onchange: (e) => { const s = ctx.scene; if (!s) return; s.overlays.on[o.id] = (e.target as HTMLInputElement).checked; s.overlays.apply(); } });
-      if (o.id === 'path' || o.id === 'hazards') cb.checked = true;
+      if (o.id === 'path') cb.checked = true;
       ovl.append(el('label', {}, cb, o.label));
     }
     $.ovl = ovl;

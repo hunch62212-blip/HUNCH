@@ -33,7 +33,7 @@ function lines(n: number, color: number, depthTest = false): THREE.LineSegments 
 
 export class Overlays {
   readonly root = new THREE.Group();
-  readonly on: Record<OverlayId, boolean> = { path: true, loads: false, support: false, hazards: true, comms: false, sun: false, lod: false };
+  readonly on: Record<OverlayId, boolean> = { path: true, loads: false, support: false, hazards: false, comms: false, sun: false, lod: false };
   private readonly path = new THREE.Group();
   private readonly route = new LineSegmentsGeometry();
   private readonly segments = new Float32Array((MAX_PATH - 1) * 6);

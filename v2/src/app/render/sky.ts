@@ -123,8 +123,8 @@ export class Sky {
     // HDR sun core (well above the bloom threshold) and stars that fade as the eye adapts to daylight
     const sm = this.sun.material as THREE.SpriteMaterial;
     sm.opacity = Math.max(0.05, frac); sm.color.setScalar(1 + 24 * frac);
-    // a camera exposed for sunlit regolith cannot record stars: they show only once the sun is down
-    this.starMat.opacity = frac > 0.005 ? 0 : 1;
+    // A separate sky exposure preserves the brightest stars in the cinematic view.
+    this.starMat.opacity = 1 - 0.82 * THREE.MathUtils.smoothstep(frac, 0, 0.5);
     (this.glare.material as THREE.SpriteMaterial).opacity = 0.6 * frac;
   }
 }

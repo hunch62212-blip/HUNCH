@@ -31,7 +31,10 @@ export class Hsm<C> {
 
   constructor(name: string, defs: readonly StateDef<C>[], initial: string, failState: string, bus: Bus<SimEvents> | null = null) {
     this.name = name; this.failState = failState; this.bus = bus;
-    for (const d of defs) this.defs.set(d.id, d);
+    for (const d of defs) {
+      if (this.defs.has(d.id)) throw new Error(`hsm ${name}: duplicate state ${d.id}`);
+      this.defs.set(d.id, d);
+    }
     for (const d of defs) if (d.parent && !this.defs.has(d.parent)) throw new Error(`hsm ${name}: ${d.id} has unknown parent ${d.parent}`);
     if (!this.defs.has(initial) || !this.defs.has(failState)) throw new Error(`hsm ${name}: unknown initial or fail state`);
     this.state = initial;

@@ -66,10 +66,9 @@ ${RELIEF}
 uniform sampler2D uNormal, uHorizon, uMature;
 uniform float uHalf, uSpacing, uN;
 uniform vec3 uCam, uSunDir, uSunColor, uEarthDir, uEarthColor;
-#ifndef USE_SHADOWMAP
 uniform vec3 uFeet[6];
-#endif
 uniform float uAlbedo, uDetail, uShowLod, uHasHorizon;
+uniform vec3 uBay; uniform float uBayPower;
 uniform vec3 uHeadPos, uHeadDir; uniform float uHeadI;
 uniform vec4 uPad; // x, z, radius, brightness
 uniform vec4 uDock;
@@ -154,7 +153,11 @@ void main() {
   vec3 V = normalize(uCam - vWorld);
   float dist = length(uCam - vWorld);
   vec2 wdx = dFdx(vWorld.xz), wdy = dFdy(vWorld.xz);
-  float fw = max(length(wdx), length(wdy)) + 1e-5; // pixel footprint on the ground (m), long axis
+  // At glancing angles the footprint stretches along the view. Keep detail
+  // across the frame, with a bounded anisotropy to avoid crawling at distance.
+  vec2 footprint = vec2(length(wdx), length(wdy));
+  float major = max(footprint.x, footprint.y);
+  float fw = max(major * 0.36, sqrt(footprint.x * footprint.y)) + 1e-5;
   float alb = uAlbedo;
   // large-scale albedo variation, streaky ejecta rays and a warm/cool tint so the surface is not one flat grey
   vec3 big = noised(vWorld.xz / 140.0), mid = noised(vWorld.xz / 23.0), rays = noised(vec2(vWorld.x + vWorld.z * 0.35, vWorld.z - vWorld.x * 0.2) / 55.0);
@@ -175,6 +178,7 @@ void main() {
   alb *= 1.0 + 0.24 * (m1.x - 0.5) * w1 + 0.16 * (m2.x - 0.5) * w2 + 0.1 * (m3.x - 0.5) * w3;
   // Transition from the close-up scan to progressively larger impact fields.
   // Both lookups use implicit derivatives outside any divergent branch.
+  if (uDetail > 0.5) impact(N, alb, vWorld.xz / 36.0, ROT2, 0.43 * smoothstep(14.0, 42.0, dist));
   impact(N, alb, vWorld.xz / 103.0, ROT2, (0.35 + 0.64 * mid.x) * smoothstep(32.0, 105.0, dist));
   impact(N, alb, vWorld.xz / 417.0, ROT2 * ROT2, (0.38 + 0.47 * fresh) * smoothstep(115.0, 350.0, dist));
   float microSh = 1.0;
@@ -196,12 +200,12 @@ void main() {
     alb *= 1.0 + da;
     // small fresh craters (0.2-2.4 m, below the physics map's 6 m floor): bowl + raised rim as a normal bend,
     // bright ejecta on the rim and a darker floor. Two scales of jittered cells, power-law sizes (many small).
-    float c1 = band(0.8, fw), c2 = band(2.8, fw);
+    float c1 = band(0.8, fw) * b1, c2 = band(2.8, fw) * b1;
     vec3 mc = microCraters(vWorld.xz, 4.0, 2.4) * c1;
     if (c2 > 0.0) mc += microCraters(vWorld.xz + 31.7, 1.4, 0.7) * 0.8 * c2;
     N = normalize(N + vec3(mc.x, 0.0, mc.y));
     alb *= 1.0 + mc.z;
-    float gf = band(1.5, fw);
+    float gf = band(1.5, fw) * b1;
     if (uGround > 0.5 && gf > 0.0) {
       vec3 Nm = N; // surface the micro-relief sits on (for the micro-shadow elevation)
       // scanned regolith: two maps at two scales, the second rotated and blended by a noise mask so tiling never reads
@@ -270,34 +274,44 @@ void main() {
   vec2 nh = N.xz / max(length(N.xz), 1e-4);
   float vf = (0.16 + 0.5 * (1.0 - N.y)) * (0.65 - 0.35 * dot(nh, lh) * min(length(N.xz) * 4.0, 1.0));
   col += a3 * uSunColor * (0.13 * (0.03 + max(uSunDir.y, 0.0)) * vf);
+  // Match the under-deck point lamp on our custom terrain material.
+  vec3 toBay = uBay - vWorld;
+  float bayR2 = dot(toBay, toBay);
+  if (bayR2 < 49.0) {
+    float fade = 1.0 - pow(bayR2 / 49.0, 2.0);
+    col += a3 * vec3(0.035,0.67,1.0) * uBayPower * fade * fade *
+      max(dot(N, toBay), 0.0) / (3.141593 * pow(max(bayR2, 0.01), 1.5));
+  }
   if (uHeadI > 0.0) {
     vec3 Lh = uHeadPos - vWorld; float d2 = dot(Lh, Lh); Lh *= inversesqrt(d2);
     float cone = smoothstep(0.80, 0.93, dot(-Lh, uHeadDir));
-    col += alb * uHeadI * cone * max(dot(N, Lh), 0.0) / (1.0 + d2 * 0.02);
+    col += alb * uHeadI * cone * max(dot(N, Lh), 0.0) / (1.0 + d2 * 0.032);
   }
-  #ifndef USE_SHADOWMAP
-  // Low tier has no shadow maps. Approximate contact only near the wheels,
+  // Local contact occlusion stays visible under the work lamps on every tier,
   // using the actual wheel bottoms so unloaded wheels fade off the ground.
   vec2 delta = vWorld.xz - uFeet[0].xz;
   if (dot(delta, delta) < 144.0) {
     float shade = 0.0;
     for (int i = 0; i < 6; ++i) {
       vec3 d = vWorld - uFeet[i];
-      vec2 trail = d.xz + lh * clamp(-dot(d.xz, lh), 0.0, 1.4);
       float contact = 1.0 - smoothstep(0.02, 0.7, dot(d, d));
+      shade = max(shade, 0.86 * contact);
+      #ifndef USE_SHADOWMAP
+      vec2 trail = d.xz + lh * clamp(-dot(d.xz, lh), 0.0, 1.4);
       float wheelShade = (1.0 - smoothstep(0.03, 0.42, dot(trail, trail))) *
         (1.0 - smoothstep(0.1, 1.9, -dot(d.xz, lh))) * (1.0 - smoothstep(0.15, 0.6, abs(d.y)));
-      shade = max(shade, max(0.92 * contact, 0.78 * wheelShade * smoothstep(0.0, 1.0, uSunColor.r)));
+      shade = max(shade, 0.78 * wheelShade * smoothstep(0.0, 1.0, uSunColor.r));
+      #endif
     }
     col *= 1.0 - shade;
   }
-  #endif
   if (uShowLod > 0.5) {
     float l = floor(vLod);
     vec3 lc = 0.5 + 0.5 * cos(6.2831 * (l * 0.17 + vec3(0.0, 0.33, 0.67)));
     col = mix(col, lc * 0.4, 0.45) + vec3(fract(vLod) * 0.15, 0.0, 0.0);
   }
   // linear radiance out: contrast and the toe belong to the tone map and grade, not to the surface
+  col += vec3(0.002, 0.0045, 0.009) * (0.5 + 0.5 * N.y);
   gl_FragColor = vec4(clamp(col, vec3(0.0), vec3(3.0e4)), 1.0);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
@@ -345,6 +359,7 @@ export class TerrainRenderer {
       uEarthDir: { value: new THREE.Vector3(0, 0.2, -1).normalize() }, uEarthColor: { value: new THREE.Color(0.016, 0.02, 0.028) },
       uFeet: { value: new Float32Array(18) },
       uAlbedo: { value: 0.16 }, uDetail: { value: 1 }, uShowLod: { value: 0 }, uHasHorizon: { value: 0 },
+      uBay: { value: new THREE.Vector3() }, uBayPower: { value: 0 },
       uHeadPos: { value: new THREE.Vector3() }, uHeadDir: { value: new THREE.Vector3(1, 0, 0) }, uHeadI: { value: 0 },
       uPad: { value: new THREE.Vector4(0, 0, 0, 0) }, uTrack: { value: null }, uGN: { value: null }, uGN2: { value: null }, uGH: { value: null }, uGH2: { value: null }, uGround: { value: 0 }, uTrackRect: { value: new THREE.Vector4(0, 0, 0, 0) }, uDock: { value: new THREE.Vector4(0, 0, 0, 0) },
     }]);

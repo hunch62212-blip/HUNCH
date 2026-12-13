@@ -26,7 +26,7 @@ export class Minimap {
       const e = (a - lo) / Math.max(1, hi - lo);
       const v = Math.round(40 + 150 * s * (0.7 + 0.3 * e));
       const o = 4 * (j * R + i);
-      img.data[o] = v; img.data[o + 1] = v; img.data[o + 2] = v + 4; img.data[o + 3] = 255;
+      img.data[o] = v * 0.36 - 14; img.data[o + 1] = v * 0.72 - 12; img.data[o + 2] = v * 0.87 - 8; img.data[o + 3] = 255;
     }
     g.putImageData(img, 0, 0);
     this.shade = c;
@@ -40,6 +40,13 @@ export class Minimap {
     c.fillStyle = '#111'; c.fillRect(0, 0, W, W);
     const R = this.shade.width, m = R / (2 * d.half);
     c.drawImage(this.shade, (x0 + d.half) * m, (z0 + d.half) * m, this.span * m, this.span * m, 0, 0, W, W);
+    // World-anchored survey grid with a scale that follows zoom.
+    const step = this.span > 1600 ? 500 : this.span > 400 ? 100 : 50;
+    c.strokeStyle = 'rgba(115,224,255,0.17)';
+    c.beginPath();
+    for (let x = Math.ceil(x0 / step) * step; x <= x0 + this.span; x += step) { c.moveTo(px(x), 0); c.lineTo(px(x), W); }
+    for (let z = Math.ceil(z0 / step) * step; z <= z0 + this.span; z += step) { c.moveTo(0, pz(z)); c.lineTo(W, pz(z)); }
+    c.stroke();
     const s = this.sc.site;
     // pad, habitat ports, dock, relay
     c.strokeStyle = 'rgba(255,255,255,0.35)'; c.lineWidth = 1;
@@ -74,9 +81,11 @@ export class Minimap {
       const qx = f[F.qx]!, qy = f[F.qy]!, qz = f[F.qz]!, qw = f[F.qw]!;
       const yaw = Math.atan2(2 * (qw * qy + qx * qz), 1 - 2 * (qy * qy + qz * qz));
       const X = px(cx), Z = pz(cz), fx = Math.cos(yaw), fz = -Math.sin(yaw);
+      c.strokeStyle = '#69f6ff'; c.lineWidth = 1.5;
+      c.beginPath(); c.arc(X, Z, 13, 0, Math.PI * 2); c.stroke();
       c.fillStyle = '#fff'; c.strokeStyle = '#000'; c.lineWidth = 1;
       c.beginPath(); c.moveTo(X + fx * 9, Z + fz * 9); c.lineTo(X - fx * 5 - fz * 5, Z - fz * 5 + fx * 5); c.lineTo(X - fx * 5 + fz * 5, Z - fz * 5 - fx * 5); c.closePath(); c.fill(); c.stroke();
     }
-    c.fillStyle = 'rgba(255,255,255,0.6)'; c.font = '10px system-ui'; c.fillText(`${Math.round(this.span)} m`, 6, W - 6);
+    c.fillStyle = '#c1f8ff'; c.font = 'bold 14px monospace'; c.fillText(`${Math.round(this.span)} m`, 6, W - 6);
   }
 }

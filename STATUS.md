@@ -2,9 +2,10 @@
 
 Update this at the end of each session. Keep it short (under ~40 lines). Decisions and history go in `CHANGES.md` / `docs/changes/`, not here.
 
-Last updated: 2026-12-12
+Last updated: 2026-12-13
 
 ## Current state
+- 2026-12-13 V2 cinematic lighting, rear markers, terrain, camera and HUD pass. Sensor envelopes are opt-in through O → Hazard map. Duplicate state IDs fail fast.
 - 2026-12-12 V2 HUNCH review. Judge → Scenarios adds POD and SEAL. M6 results and limitations in v2/docs/HUNCH_REVIEW.md.
 - 2026-12-12 V2 Nose view and directional perception. See v2/README.md for assumed coverage, night operation, proximity returns and limitations.
 - 2026-12-12 V2 rear Chase, camera transitions, route guidance and motion updates verified with a HAUL CARGO drive, mode cycling, orbit return and pause in Chrome.

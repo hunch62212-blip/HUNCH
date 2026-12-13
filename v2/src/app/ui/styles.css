@@ -152,3 +152,73 @@ body.hide-ui #ui { display: none; }
   .toast { animation: none; }
   #boot, .rprog i, #pedal .vbar > i { transition: none; }
 }
+
+/* Flight displays. Keep the warning palette independent of the scene grade. */
+:root {
+  --bg: rgba(5, 13, 23, .86);
+  --bg2: rgba(20, 38, 53, .82);
+  --line: rgba(134, 202, 225, .21);
+  --text: #ecf8ff;
+  --dim: #a6bccc;
+  --acc: #5eeaff;
+  scrollbar-color: #3f697a transparent;
+  scrollbar-width: thin;
+}
+.panel {
+  border-radius: 4px;
+  background: linear-gradient(110deg, rgba(18, 42, 57, .38), transparent 55%), var(--bg);
+  border-top-color: rgba(124, 229, 255, .48);
+  box-shadow: 0 6px 24px #0005;
+  scrollbar-color: #3f697a transparent;
+  scrollbar-width: thin;
+}
+button, select { border-radius: 3px; }
+button:not(:disabled):focus-visible, select:focus-visible { outline: 2px solid #ffce68; outline-offset: 2px; }
+#top { column-gap: 8px; }
+#top .grp:first-child b { font-size: 12px; letter-spacing: .08em; }
+#top .grp:first-child b::before {
+  content: ''; display: inline-block; width: 13px; height: 12px; margin-right: 5px;
+  background: var(--acc); clip-path: polygon(0 100%,50% 0,100% 100%,74% 100%,50% 48%,26% 100%);
+}
+#top .mono { font-size: 12px; }
+#top .badge { border-radius: 2px; letter-spacing: .06em; font-size: 10px; }
+#top .idle { color: var(--acc); background: #143145; }
+#left .h, #right .h {
+  display: flex; align-items: center; gap: 8px; color: #8bdcec;
+  font-size: 10px; font-weight: 650; letter-spacing: .13em; margin: 10px 0 6px;
+}
+#left .h::after, #right .h::after { content: ''; flex: 1; height: 1px; background: var(--line); }
+#left .h:first-child, #right .h:first-child { margin-top: 3px; }
+#left button.round:not(.on) {
+  background: linear-gradient(108deg,#9cf7ff,#4de3f7 78%,#30c1de);
+  box-shadow: 0 0 14px #36c6ed24;
+}
+#left .mgrid { font: 600 12px var(--mono); }
+#minimap { border-radius: 3px; outline: 1px solid var(--line); }
+body.hud-l1 .g { grid-template-columns: 64px 1fr 68px; }
+body.hud-l1 .g .mono { font-size: 11px; text-align: right; }
+.bar { height: 4px; border-radius: 0; }
+
+@media (max-width: 620px) {
+  body.hud-l1 #top { gap: 4px 8px; padding: 5px 7px; }
+  body.hud-l1 #top .sep { display: none; }
+  body.hud-l1 #top .mono { font-size: 11px; }
+  body.hud-l1 #right {
+    top: calc(var(--top-h, 48px) + 12px); left: 8px; width: auto;
+    padding: 5px 8px; display: grid; grid-template-columns: minmax(0, 1fr) 88px;
+    gap: 1px 10px; align-items: center;
+  }
+  body.hud-l1 #right > :not(#mapslot) { grid-column: 1; }
+  body.hud-l1 #right > .h, body.hud-l1 #left > .h { display: none; }
+  body.hud-l1 #mapslot { grid-column: 2; grid-row: 1 / 5; }
+  body.hud-l1 #right .g { margin: 0; font-size: 10px; grid-template-columns: 52px 1fr minmax(60px, auto); }
+  body.hud-l1 #right .g .mono { font-size: 10px; }
+  body.hud-l1 #status { font-size: 10px; line-height: 1.2; }
+  body.hud-l1 #left { display: grid; gap: 5px; padding: 7px; }
+  body.hud-l1 #left .mgrid { grid-template-columns: repeat(6,1fr); }
+  body.hud-l1 #left .mgrid button { padding: 5px 0; }
+  body.hud-l1 #rstep { min-height: 0; }
+  body.hud-l1 #mission-note:empty { display: none; }
+  body.hud-l1 #mission-note { min-height: 0; }
+  body.hud-l1 #toasts { bottom: 39%; width: 90%; }
+}

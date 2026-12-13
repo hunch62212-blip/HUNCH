@@ -105,6 +105,7 @@ void main() {
   vec2 lh = uSunDir.xz / max(length(uSunDir.xz), 1e-4), nh = N.xz / max(length(N.xz), 1e-4);
   float vf = (0.16 + 0.5 * (1.0 - N.y)) * (0.65 - 0.35 * dot(nh, lh) * min(length(N.xz) * 4.0, 1.0));
   col += alb * uSunColor * (0.13 * (0.03 + max(uSunDir.y, 0.0)) * vf);
+  col += vec3(0.002, 0.0045, 0.009) * (0.5 + 0.5 * N.y);
   gl_FragColor = vec4(col, 1.0);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>

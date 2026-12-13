@@ -704,6 +704,7 @@ export class RoverModel {
   private readonly carriage: THREE.Group;
   private readonly screws: THREE.Mesh[] = [];
   readonly headlight: THREE.SpotLight;
+  readonly bay = new THREE.PointLight(0x34d6ff, 14, 7, 2);
   private readonly lamps: THREE.Mesh[] = [];
   private diffBar: THREE.Group | null = null;
   /** belly pickup clamps (both detail levels) */
@@ -883,10 +884,31 @@ export class RoverModel {
     const beacon = new THREE.Mesh(bg, MAT.beacon); beacon.position.set(cx, top + 0.72, 0); r.add(beacon);
     for (const z of [-1.9, 1.9]) { const t = new THREE.Mesh(bg, MAT.beacon); t.position.set(-L / 2 - 0.05, yD + 0.15, z); r.add(t); }
     for (const z of [-1.9, 1.9]) { const l = box(MAT.lamp, 0.06, 0.18, 0.36, L / 2 + 0.03, yD + 0.15, z); l.castShadow = false; this.lamps.push(l); r.add(l); }
-    this.headlight = new THREE.SpotLight(0xfff1d8, 0, 90, SN.lampHalfAngle, 0.45, 1.2);
+    this.headlight = new THREE.SpotLight(0xfff1d8, 0, 90, SN.lampHalfAngle, 0.45, 2);
     this.headlight.position.set(L / 2 + 0.2, yD + 0.2, 0);
     this.headlight.target.position.set(L / 2 + 20, 0, 0);
-    this.root.add(this.headlight, this.headlight.target);
+    this.bay.position.set(-1.6, yD - 0.5, 0);
+    this.root.add(this.headlight, this.headlight.target, this.bay);
+    // Segmented clearance lamps on the crossmember. All lenses share one draw.
+    const lights: THREE.BufferGeometry[] = [], bezels: THREE.BufferGeometry[] = [];
+    const addLens = (x: number, y: number, z: number, w: number, h: number, d: number, rgb: number[]) => {
+      const g = new THREE.BoxGeometry(w, h, d).translate(x, y, z);
+      const c = new THREE.Float32BufferAttribute(new Float32Array(g.attributes.position!.count * 3), 3);
+      for (let i = 0; i < c.count; i++) c.setXYZ(i, rgb[0]!, rgb[1]!, rgb[2]!);
+      g.setAttribute('color', c); lights.push(g);
+    };
+    for (const side of [-1, 1]) {
+      const x = -L / 2, z = side * 1.95;
+      bezels.push(new THREE.BoxGeometry(0.13, 0.23, 0.82).translate(x, yD + 0.31, z));
+      for (let i = 0; i < 5; i++) addLens(x - 0.072, yD + 0.33, z + side * (i - 2) * 0.15, 0.03, 0.066, 0.123, [14, 0.26, 0.04]);
+      addLens(x - 0.072, yD + 0.245, z + side * 0.24, 0.03, 0.035, 0.24, [10, 2.0, 0.07]);
+      bezels.push(new THREE.BoxGeometry(0.15, 0.16, 0.91).translate(x, yD + 0.11, side * 0.52));
+      addLens(x - 0.08, yD + 0.11, side * 0.52, 0.03, 0.048, 0.83, [0.05, 5, 10]);
+      addLens(x, yD + 0.029, side * 0.52, 0.08, 0.025, 0.83, [0.12, 4, 8]);
+    }
+    const housing = new THREE.Mesh(mergeGeometries(bezels)!, MAT.dark);
+    housing.receiveShadow = true;
+    this.root.add(housing, new THREE.Mesh(mergeGeometries(lights)!, new THREE.MeshBasicMaterial({vertexColors: true})));
   }
 
   /** CAD model (true) or the light procedural one (false); the CAD shows once loaded. */
@@ -942,7 +964,11 @@ export class RoverModel {
     const s = f[F.lift]!, cy = G.deckUnderY - s;
     this.carriage.position.y = cy;
     for (const sc of this.screws) sc.rotation.y = (s / SCREW_LEAD) * Math.PI * 2;
-    this.headlight.intensity = night ? 900 : 0;
+    this.headlight.intensity = night ? 215 : 0;
+    this.bay.intensity = night ? 17 : 22;
+    for (let k = 0; k < f[F.nCargo]!; k++) {
+      if (f[F.cargo + k * CARGO_STRIDE + 4] === 1) this.bay.intensity = 0;
+    }
     for (const l of this.lamps) l.visible = night;
     const dt = Math.min(0.1, Math.max(0, now - this.lastT)); this.lastT = now;
     this.clamps.update(f, dt);
@@ -1644,6 +1670,25 @@ export class SiteModels {
       for (let k = 1; k < 12; k++) { const t = k / 12, x = ca * (3.75 + 1.85 * t), z = sa * (3.75 + 1.85 * t), y = 6.9 - 6.4 * t; const rg = box(MAT.frame, 1, 0.04, 0.04); beam(rg, x + sa * 0.35, y, z - ca * 0.35, x - sa * 0.35, y, z + ca * 0.35); lander.add(rg); }
     }
     for (let k = 0; k < 4; k++) { const a = (k * Math.PI) / 2; const nl = new THREE.Mesh(new THREE.SphereGeometry(0.12, 10, 8), MAT.beacon); nl.position.set(Math.cos(a) * 2.3, 9.3, Math.sin(a) * 2.3); lander.add(nl); }
+    // Segmented thermal blankets, service bays and lit docking references.
+    const navLight = new THREE.MeshBasicMaterial({ color: new THREE.Color(0.35, 5, 8) });
+    for (let k = 0; k < 8; k++) {
+      const a = (k + 0.5) * Math.PI / 4;
+      const panel = (m: THREE.Material, r: number, y: number, width: number, h: number, t: number) => {
+        const part = box(m, width, h, t, Math.sin(a) * r, y, Math.cos(a) * r);
+        part.rotation.y = a;
+        lander.add(part);
+      };
+      for (const y of [2.35, 4.25, 6.6]) panel(MAT.dark, (3.6 - 0.08 * (y - 2)) * 0.924, y, 2.61, 0.105, 0.13);
+      panel(MAT.frame, 3.16, 5.42, 1.86, 1.8, 0.22);
+      panel(k % 2 ? SITE.hull : MAT.dark, 3.29, 5.42, 1.6, 1.56, 0.10);
+      if (!(k % 2)) {
+        for (let i = 0; i < 5; i++) panel(MAT.frame, 3.36, 4.96 + 0.21 * i, 1.41, 0.09, 0.10);
+      }
+      panel(navLight, 3.38, 6.04, 1.12, 0.10, 0.09);
+      panel(MAT.dark, 2.56, 8.17, 1.55, 0.58, 0.23);
+      panel(navLight, 2.69, 8.22, 1.18, 0.1, 0.05);
+    }
     lander.add(contactAO(4.5, 4.5, 0.03));
     lander.traverse((o) => { o.castShadow = true; o.receiveShadow = true; });
     this.root.add(bakeInPlace(lander));

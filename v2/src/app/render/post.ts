@@ -103,8 +103,10 @@ void main() {
   col = mix(vec3(L), col, 1.12);
   col = max(col, 0.0);
   vec3 s = col * col * (3.0 - 2.0 * col);
-  col = mix(col, s, 0.35);
-  // (no split tone: cool shadows are a blue-sky cue; lunar shadow fill is warm regolith bounce)
+  col = mix(col, s, 0.20);
+  // Luminance-weighted split tone keeps space black and the lamp cores white.
+  float shadow = 1.0 - smoothstep(0.015, 0.22, L);
+  col *= mix(vec3(1.035,1.0,0.96), vec3(0.68,1.02,1.42), shadow);
   L = dot(col, vec3(0.2126, 0.7152, 0.0722));
   // vignette (cinema lens falloff)
   col *= 1.0 - uVignette * smoothstep(0.12, 0.62, e2 * 1.6);
@@ -143,7 +145,7 @@ export class Post {
     this.gtao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, rings: 2, samples: 16 });
     this.gtao.setGBuffer(depth);
     this.gtao.output = GTAOPass.OUTPUT.Off;
-    this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.22, 0.36, 3.6);
+    this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.32, 0.42, 2.2);
     // NaN/Inf guard at bloom's input: one bad texel blurred over five mips becomes a ~1000 px black rectangle
     const hp = this.bloom.materialHighPassFilter;
     hp.fragmentShader = hp.fragmentShader.replace('vec4 texel = texture2D( tDiffuse, vUv );',
@@ -153,7 +155,7 @@ export class Post {
       uniforms: {
         tDiffuse: { value: this.target.texture }, tDepth: { value: depth }, tAO: { value: this.gtao.gtaoMap },
         uExposure: { value: 1 }, uTime: { value: 0 }, uAO: { value: 0 }, uAspect: { value: 1 }, uFlare: { value: 1 },
-        uGrain: { value: 0.016 }, uVignette: { value: 0.23 }, uCA: { value: 0.001 }, uSharpen: { value: 0 },
+        uGrain: { value: 0.009 }, uVignette: { value: 0.23 }, uCA: { value: 0.001 }, uSharpen: { value: 0 },
         uSun: { value: this.sun }, uTexel: { value: new THREE.Vector2() },
       },
       vertexShader: GRADE_VERT, fragmentShader: GRADE_FRAG, depthTest: false, depthWrite: false, toneMapped: false, // own AgX call below
@@ -164,7 +166,7 @@ export class Post {
   setTier(t: Tier): void {
     this.aoMode = t.ao; this.bloomOn = t.bloom;
     this.grade.uniforms.uAO!.value = t.ao > 0 ? 0.9 : 0;
-    this.grade.uniforms.uSharpen!.value = t.name === 'max' || t.name === 'ultra' ? 0.7 : t.name === 'high' ? 0.45 : 0;
+    this.grade.uniforms.uSharpen!.value = t.name === 'max' || t.name === 'ultra' ? 0.5 : t.name === 'high' ? 0.45 : 0;
     this.setSize(this.w, this.h);
   }
 
@@ -193,6 +195,6 @@ export class Post {
   }
 
   dispose(): void {
-    this.target.dispose(); this.gtao.dispose(); this.bloom.dispose(); this.grade.dispose(); this.quad.dispose();
+    this.target.dispose(); this.gtao.gtaoMaterial.dispose(); this.gtao.dispose(); this.bloom.dispose(); this.grade.dispose(); this.quad.dispose();
   }
 }

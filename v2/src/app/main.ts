@@ -87,10 +87,13 @@ function build(r: Ready): void {
   if (ctx.scene) {
     // a restart: new canvas and renderer (the map may differ)
     const tier = ctx.scene.governor.tier, enabled = ctx.scene.governor.enabled;
+    const overlayFlags = ctx.scene.overlays.on;
     ctx.scene.dispose();
     const c = document.createElement('canvas'); c.id = 'view'; canvas.replaceWith(c); canvas = c;
     ctx.scene = new Scene3D(canvas, r.terrain, r.scene, tier);
     ctx.scene.governor.enabled = enabled;
+    Object.assign(ctx.scene.overlays.on, overlayFlags);
+    ctx.scene.overlays.apply();
   } else {
     ctx.scene = new Scene3D(canvas, r.terrain, r.scene, startTier);
     if (forced || q.get('governor') === 'off') ctx.scene.governor.enabled = false;
