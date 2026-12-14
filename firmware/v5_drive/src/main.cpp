@@ -1,10 +1,11 @@
 // V5 Brain drive node (PROS 4). Glue only: protocol + watchdog (drive_core.h) and avoidance + command
-// arbitration (avoid_core.h) are host-tested. NOT yet compiled or run on a Brain: every [VERIFY] below needs a bench check.
+// arbitration (avoid_core.h) are host-tested. Compiles with PROS kernel 4.2.3; NOT yet run on a Brain: every [VERIFY] below needs a bench check.
 //
 // Plug in and it works with no Pi: left stick = forward/back, right stick = turn, both always pass through the
 // obstacle governor (Distance sensors). X toggles auto-roam (drives and avoids by itself). B = E-stop, Y = clear.
 // With the Pi connected and heartbeating, its velocity commands drive instead, through the same governor.
 #include "main.h"
+#include "pros/apix.h"   // serctl
 #include "drive_core.h"
 #include "avoid_core.h"
 #include "v5_config.h"

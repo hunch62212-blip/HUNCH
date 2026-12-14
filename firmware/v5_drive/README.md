@@ -3,7 +3,7 @@
 Firmware for the big (V5) Brain. See `docs/VEX_HARDWARE_PLAN.md` and `docs/VEX_PACKET_SPEC.md`.
 
 - `include/drive_core.h`: 250 ms watchdog, E-stop latch, skid-steer mix, status frame. Uses the shared `../vex_common/link.h` (CRC16, frame parser). No PROS includes. Host-tested.
-- `src/main.cpp`: PROS 4 glue (4 drive motors, inertial sensor, controller E-stop, serial task). **Not compiled or run on a Brain yet.**
+- `src/main.cpp`: PROS 4 glue (4 drive motors, inertial sensor, controller E-stop, serial task). **Compiles (PROS kernel 4.2.3); not run on a Brain yet.**
 - `./run_tests.sh`: builds and runs the host tests with clang++.
 
 ## Behaviour
