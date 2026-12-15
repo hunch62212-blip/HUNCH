@@ -126,7 +126,9 @@ export class Scene3D {
       this.sun, this.sun.target, this.sunFar, this.sunFar.target, this.earth, this.earth.target, this.bounce);
     // tight bias: under a grazing polar sun the small rocks' long shadows are the look, so no peter-panning
     this.sun.shadow.bias = -0.0001; this.sun.shadow.normalBias = 0.055;
-    this.sunFar.shadow.bias = -0.0008; this.sunFar.shadow.normalBias = 2.5;
+    // wide map: 0.5 m normal bias. 2.5 m lifted the ground above most of the 3 m pad berm, so only its crest bulges
+    // shadowed (a jagged polygon on the pad) and the near map's edge cut a blocky wedge outside the rim
+    this.sunFar.shadow.bias = -0.0008; this.sunFar.shadow.normalBias = 0.5;
 
     const u = this.terrain.uniforms;
     (u.uEarthDir!.value as THREE.Vector3).copy(this.sky.earthDir);
@@ -409,7 +411,7 @@ export class Scene3D {
     place(this.sun, this.tier.shadowReach, Math.max(1, this.tier.shadow));
     place(this.sunFar, FAR_REACH, Math.max(1, this.tier.farShadow));
     // the wide map (0.2 m texels over 840 m) is re-rendered every third frame: a rover moving at 2 m/s shifts its
-    // shadow in it by about one texel in that time, under the 2.5 m normal bias, and the near map is current anyway
+    // shadow in it by about one texel in that time, and the near map is current anyway
     this.sunFar.shadow.autoUpdate = false;
     if (++this.farFrame % 3 === 0 || !this.sunFar.shadow.map) this.sunFar.shadow.needsUpdate = true;
     // horizon mask: new request once the sun has moved ~0.4 deg

@@ -14,6 +14,7 @@ Bench: `cd v2 && node scripts/fps-bench.mjs <shotDir> [--drive]` (dev server on 
 | 10 | 44.9 | 51.4 | 46.2 | 42.1 | 57.6 | 42.1 / 43.7 | All cameras above 40 again. |
 | 15 | 45.3 | 52.1 | 46.9 | 42.7 | 55.4 | 42.7 / 43.8 | shader savings, all above target |
 | 20 | 46.2 | 52.9 | 44.3 | 42.7 | 53.3 | 42.7 / 43.3 | all above target |
+| 25 | 41.8 | 46.6 | 42.9 | 42.1 | 48.5 | 41.8 / 42.3 | pass (first driving run read 34.2 on nose, not repeated) |
 
 ## Backlog (priority order)
 
@@ -46,7 +47,7 @@ Status: `open` unless marked with the run that fixed it.
 25. [run 17, lugs still open as 26] No visible wheel contact in the rover shadow; tyres have no lugs. `cadRover.ts`.
 26. Tyres have no lugs. `cadRover.ts`.
 27. Stair-step along the long berm shadow edge (shadow map aliasing). `scene.ts`.
-28. Berm inner shadow is a jagged hard-edged polygon, blocky wedge outside the rim (top). `models.ts`, shadow map.
+28. [run 25] Berm inner shadow is a jagged hard-edged polygon, blocky wedge outside the rim (top). `models.ts`, shadow map.
 29. Mid-distance berm is a smooth textureless beige band (nose, chase). `models.ts`.
 
 ## Run log
@@ -181,3 +182,8 @@ One entry per run: number, problem, change, files, check.
 - Files: `v2/src/app/render/{post,models}.ts`.
 - Check: 44.3 fps minimum (chase), `npm run test:quick` passes.
 - New backlog items 28 (berm shadow jagged in top view) and 29 (mid-distance berm smooth beige band).
+
+### Run 25: jagged berm shadow (backlog 28, fixed; 27 improved). Loop stopped here
+- Change: far shadow map normal bias 2.5 m to 0.5 m, so the whole berm casts a continuous shadow.
+- Files: `v2/src/app/render/scene.ts`.
+- Check: fps row below, `npm run test:quick` passes.

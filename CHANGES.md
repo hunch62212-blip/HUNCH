@@ -373,3 +373,4 @@ The list of NASA design features and where each one lives is in `docs/NASA_DESIG
 - 2026-12-14 V2 visual loop run 22: distant ranges fill the flat skyline gap.
 - 2026-12-14 V2 visual loop run 23: lens-flare ghosts only draw with the sun in frame.
 - 2026-12-14 V2 visual loop run 24: saturated lamps bloom less; tail-light halo tightened.
+- 2026-12-14 V2 visual loop run 25: far shadow normal bias 2.5 to 0.5 m; continuous berm shadow. Loop stopped after 25 runs.
