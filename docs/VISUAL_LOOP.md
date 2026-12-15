@@ -35,7 +35,7 @@ Status: `open` unless marked with the run that fixed it.
 15. [run 15] Wheel tracks faint with no rut depth (driving). `tracks.ts`.
 16. [run 16] No visible dust while driving. `dust.ts`.
 17. [run 17] Rover shadow near-black and hides terrain detail. `scene.ts`, `post.ts`.
-18. Top-view crater shadows flat, no bounce-lit rims. `terrain.ts`.
+18. [run 18] Top-view crater shadows flat, no bounce-lit rims. `terrain.ts`.
 19. Berm casts a sawtooth shadow on the pad; hard toe edge (top). `models.ts`.
 20. Ground past about 300 m still smooth. `terrain.ts`.
 21. Slopes beyond the map edge facing away from the sun go fully black. `massifs.ts`.
@@ -140,3 +140,8 @@ One entry per run: number, problem, change, files, check.
 - Change: terrain adds back 12 % regolith bounce inside the near shadow map, fading 10 to 30 m out; stronger ground bounce on the rover.
 - Files: `v2/src/app/render/{terrain,scene}.ts`.
 - Check: 43.1 fps minimum (free), `npm run test:quick` passes.
+
+### Run 18: flat crater shadows in the top view (backlog 18, fixed)
+- Change: terrain shadow gets light bounced from the crater's sunlit far wall, so floors show a gradient and relief.
+- Files: `v2/src/app/render/terrain.ts`.
+- Check: 41.3 fps minimum (chase; 40.1 just before, noisy), `npm run test:quick` passes.

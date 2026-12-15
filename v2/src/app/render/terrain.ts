@@ -338,6 +338,18 @@ void main() {
   vec2 nh = N.xz / max(length(N.xz), 1e-4);
   float vf = (0.16 + 0.5 * (1.0 - N.y)) * (0.65 - 0.35 * dot(nh, lh) * min(length(N.xz) * 4.0, 1.0));
   col += a3 * uSunColor * (0.13 * (0.03 + max(uSunDir.y, 0.0)) * vf);
+  // crater bounce: a shadowed bowl looks across at its own sunlit far wall, which faces the low sun almost head-on
+  // and is the brightest ground in view. Probe the horizon mask down-sun: the nearer the lit wall, the more of the
+  // floor's sky it fills, so the shadow brightens toward the lit wall and stays darkest in the sun-side corner,
+  // instead of one flat black blob. Faces tilted toward the lit wall catch the most. [ASSUMED] gains, look-tuned
+  float hzSh = uHasHorizon > 0.5 ? texture2D(uHorizon, (vWorld.xz + uHalf) / (2.0 * uHalf)).r : 1.0; // terrain shadow only: the rover's own shadow keeps its fill above
+  if (hzSh < 0.98 && uSunDir.y > 0.0) {
+    vec2 hp = (vWorld.xz + uHalf) / (2.0 * uHalf), hs = -lh / (2.0 * uHalf);
+    float lit = 0.40 * texture2D(uHorizon, hp + hs * 2.5).r + 0.30 * texture2D(uHorizon, hp + hs * 7.0).r
+              + 0.20 * texture2D(uHorizon, hp + hs * 16.0).r + 0.10 * texture2D(uHorizon, hp + hs * 34.0).r;
+    float face = clamp(0.55 - 1.6 * dot(N.xz, lh), 0.15, 1.6);
+    col += a3 * uSunColor * (0.065 * lit * lit * face * (1.0 - hzSh));
+  }
   // Match the under-deck point lamp on our custom terrain material.
   vec3 toBay = uBay - vWorld;
   float bayR2 = dot(toBay, toBay);

@@ -366,3 +366,4 @@ The list of NASA design features and where each one lives is in `docs/NASA_DESIG
 - 2026-12-14 V2 visual loop run 15: wheel ruts darker and deeper [ASSUMED]; terrain shader skips unused texture reads.
 - 2026-12-14 V2 visual loop run 16: wheel dust flies ballistic arcs off the wheel and reads while driving.
 - 2026-12-14 V2 visual loop run 17: regolith bounce light inside the rover's shadow.
+- 2026-12-14 V2 visual loop run 18: crater shadows get bounce light from the sunlit far wall.
