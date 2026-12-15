@@ -371,3 +371,4 @@ The list of NASA design features and where each one lives is in `docs/NASA_DESIG
 - 2026-12-14 V2 visual loop run 20: far-plain craters and soil patches beyond about 220 m.
 - 2026-12-14 V2 visual loop run 21: shaded far slopes keep some bounce light instead of going black.
 - 2026-12-14 V2 visual loop run 22: distant ranges fill the flat skyline gap.
+- 2026-12-14 V2 visual loop run 23: lens-flare ghosts only draw with the sun in frame.

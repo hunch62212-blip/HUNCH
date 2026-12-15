@@ -41,7 +41,7 @@ Status: `open` unless marked with the run that fixed it.
 20. [run 20] Ground past about 300 m still smooth. `terrain.ts`.
 21. [run 21] Slopes beyond the map edge facing away from the sun go fully black. `massifs.ts`.
 22. [run 22] One sector of the skyline is a long flat gap (right side, free cam). `massifs.ts`.
-23. Faint purple smudge on the ground left of the rover (free cam).
+23. [run 23] Faint purple smudge on the ground left of the rover (free cam).
 24. Red halo around the tail lights still wide. `post.ts`.
 25. [run 17, lugs still open as 26] No visible wheel contact in the rover shadow; tyres have no lugs. `cadRover.ts`.
 26. Tyres have no lugs. `cadRover.ts`.
@@ -168,3 +168,8 @@ One entry per run: number, problem, change, files, check.
 - Change: far ranges (3.2 to 5.6 km) get their own envelope where the near massifs leave a gap.
 - Files: `v2/src/app/render/massifs.ts`.
 - Check: 40.3 fps minimum (free; 39.5 with the change off, machine slower), `npm run test:quick` passes.
+
+### Run 23: purple smudge on the ground (backlog 23, fixed)
+- Change: lens-flare ghosts need the sun inside the frame, like the starburst.
+- Files: `v2/src/app/render/post.ts`.
+- Check: 41.6 fps minimum (chase), `npm run test:quick` passes.

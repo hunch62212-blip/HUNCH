@@ -79,12 +79,14 @@ vec3 lens(vec2 uv, float vis) {
   float spikes = pow(abs(cos(a * 3.0)), 220.0) + 0.5 * pow(abs(cos(a * 3.0 + 0.52)), 400.0);
   float fine = pow(abs(sin(a * 37.0 + 1.3)), 60.0) * 0.25;
   // diffraction spikes come from the sun's own image in the aperture: once the disc leaves the frame there is nothing
-  // to diffract, so the starburst fades to zero at the frame edge (ghosts and halo keep their softer edge fade)
+  // to diffract, so the starburst fades to zero at the frame edge (the halo keeps its softer edge fade)
   vec2 in2 = min(uSun.xy, 1.0 - uSun.xy);
   float inside = smoothstep(0.0, 0.05, min(in2.x, in2.y));
   vec3 col = vec3(1.0, 0.95, 0.88) * (spikes + fine) * exp(-r * 5.5) * 1.6 * inside;
-  // ghosts along the line through the screen centre
+  // ghosts along the line through the screen centre. They are internal reflections of the sun's own image, so like the
+  // starburst they need the disc in frame: a sun just past the edge otherwise threw faint tinted discs onto the ground
   vec2 axis = vec2(0.5) - uSun.xy;
+  if (inside > 0.0)
   for (int i = 0; i < 6; i++) {
     float k = 0.35 + float(i) * 0.33 - (i > 2 ? 1.25 : 0.0);
     vec2 gp = uSun.xy + axis * 2.0 * k;
@@ -92,7 +94,7 @@ vec3 lens(vec2 uv, float vis) {
     float size = 0.025 + 0.018 * float(i % 3);
     float disc = smoothstep(size, size * 0.65, length(gd));
     vec3 tint = 0.5 + 0.5 * cos(6.2831 * (float(i) * 0.23 + vec3(0.0, 0.33, 0.67)));
-    col += tint * disc * 0.05;
+    col += tint * disc * 0.05 * inside;
   }
   // halo ring
   float halo = smoothstep(0.03, 0.0, abs(r - 0.32)) * 0.05;
