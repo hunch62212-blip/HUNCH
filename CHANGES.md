@@ -368,3 +368,4 @@ The list of NASA design features and where each one lives is in `docs/NASA_DESIG
 - 2026-12-14 V2 visual loop run 17: regolith bounce light inside the rover's shadow.
 - 2026-12-14 V2 visual loop run 18: crater shadows get bounce light from the sunlit far wall.
 - 2026-12-14 V2 visual loop run 19: berm crest and toe smoothed; no more sawtooth shadow.
+- 2026-12-14 V2 visual loop run 20: far-plain craters and soil patches beyond about 220 m.

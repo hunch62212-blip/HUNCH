@@ -222,6 +222,23 @@ void main() {
       alb *= 1.0 + 0.2 * (mo.x - 0.5) * mw;
     }
   }
+  // far plain (300 m to the massifs): the mid layers above have faded and the ground went to a smooth grey strip.
+  // Seen at a grazing angle this band is only ~30 px tall, so the features must be big: a field of 7-30 m craters
+  // (one lookup, 130 m cells; their sun-facing walls flare and the far walls drop into shadow under the low sun) and
+  // 70 m soil patches. Only far pixels pay for it, and they are a thin strip of the frame.
+  float fd = smoothstep(220.0, 380.0, dist);
+  if (fd > 0.0) {
+    float fi = sqrt(footprint.x * footprint.y) + 1e-5;
+    float cw = fd * band(1.0 / 130.0, fw);
+    if (cw > 0.0) {
+      vec3 fc = midCrater(ROT2 * ROT2 * vWorld.xz - 23.7, 130.0) * cw;
+      N = normalize(N + vec3(fc.x, 0.0, fc.y) * 2.0);
+      alb *= 1.0 + fc.z * 2.5;
+    }
+    vec3 fo = noised(ROT2 * vWorld.xz / 70.0 + 2.9);
+    N = normalize(N + vec3(-fo.y, 0.0, -fo.z) * 0.5 * fd * band(1.0 / 70.0, fw));
+    alb *= 1.0 + 0.45 * (fo.x - 0.5) * fd * band(1.0 / 70.0, fi);
+  }
   // wheel tracks, read here so the rut floor can be compacted (smoothed) below: the tyre crushes the clods and grains
   // flat, and that smooth band against the speckled plain is what makes a track read from a distance
   vec4 tk = vec4(0.0); vec2 tuv = vec2(0.0);

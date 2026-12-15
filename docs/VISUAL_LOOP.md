@@ -13,6 +13,7 @@ Bench: `cd v2 && node scripts/fps-bench.mjs <shotDir> [--drive]` (dev server on 
 | 5 | 40.6 | 46 | 40.8 | 38 | 51.7 | 38 / 38.8 | Above 35. Free cam under the 40 tier target (runs 4-5, busy machine). |
 | 10 | 44.9 | 51.4 | 46.2 | 42.1 | 57.6 | 42.1 / 43.7 | All cameras above 40 again. |
 | 15 | 45.3 | 52.1 | 46.9 | 42.7 | 55.4 | 42.7 / 43.8 | shader savings, all above target |
+| 20 | 46.2 | 52.9 | 44.3 | 42.7 | 53.3 | 42.7 / 43.3 | all above target |
 
 ## Backlog (priority order)
 
@@ -37,7 +38,7 @@ Status: `open` unless marked with the run that fixed it.
 17. [run 17] Rover shadow near-black and hides terrain detail. `scene.ts`, `post.ts`.
 18. [run 18] Top-view crater shadows flat, no bounce-lit rims. `terrain.ts`.
 19. [run 19] Berm casts a sawtooth shadow on the pad; hard toe edge (top). `models.ts`.
-20. Ground past about 300 m still smooth. `terrain.ts`.
+20. [run 20] Ground past about 300 m still smooth. `terrain.ts`.
 21. Slopes beyond the map edge facing away from the sun go fully black. `massifs.ts`.
 22. One sector of the skyline is a long flat gap (right side, free cam). `massifs.ts`.
 23. Faint purple smudge on the ground left of the rover (free cam).
@@ -152,3 +153,8 @@ One entry per run: number, problem, change, files, check.
 - Files: `v2/src/app/render/models.ts`.
 - Check: 43.5 fps minimum (free), `npm run test:quick` passes.
 - New backlog item 27: slight stair-step along the long berm shadow edge (shadow map).
+
+### Run 20: distant ground smooth and featureless (backlog 20, fixed)
+- Change: far-plain terrain layer (7 to 30 m craters, soil patches) from about 220 m; near pixels pay nothing.
+- Files: `v2/src/app/render/terrain.ts`.
+- Check: FPS checkpoint min 42.7 idle / 43.3 driving, `npm run test:quick` passes.
