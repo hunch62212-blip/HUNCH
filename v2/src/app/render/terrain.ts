@@ -96,10 +96,12 @@ vec3 microCraters(vec2 p, float cell, float rMax) {
   for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
     vec2 c = ci + vec2(float(i), float(j)), h = mcHash(c);
     if (h.x < 0.35) continue;                                  // ~65 % of the cells hold a crater
-    float r = rMax * (0.08 + 0.92 * pow(fract(h.y * 7.31), 3.0));
     vec2 d = p - (c + 0.15 + 0.7 * h) * cell;
-    float l = length(d);
-    if (l > 1.7 * r) continue;
+    float l2 = dot(d, d);
+    if (l2 > 2.89 * rMax * rMax) continue;                     // beyond the largest possible crater: skip the rest
+    float fr = fract(h.y * 7.31), r = rMax * (0.08 + 0.92 * fr * fr * fr);
+    if (l2 > 2.89 * r * r) continue;
+    float l = sqrt(l2);
     vec2 u = d / max(l, 1e-4);
     float s = l / r * (1.0 + 0.06 * sin(dot(u, vec2(5.0, 3.0)) + h.y * 6.28)); // not a perfect circle
     // radial slope of the profile, continuous: the bowl wall steepens outward, rounds over the rim crest (s ~ 1)
@@ -156,9 +158,12 @@ float lunarLambert(vec3 N, vec3 L, vec3 V) {
 float trackH(vec2 uv) { vec4 t = texture2D(uTrack, uv); return 0.6 * t.b - 0.55 * t.r - 0.18 * t.g; }
 const mat2 ROT2 = mat2(0.8, -0.6, 0.6, 0.8);
 // scanned regolith height (0..1) with the same two-map blend as the normals, explicit gradients (safe in branches)
+// (only the map the mask uses is read where it has fully picked one)
 float regH(vec2 w, float mask, vec2 gx, vec2 gy) {
-  return mix(textureGrad(uGH, w / 2.6, gx / 2.6, gy / 2.6).r,
-             textureGrad(uGH2, ROT2 * w / 6.3 + 17.3, ROT2 * gx / 6.3, ROT2 * gy / 6.3).r, mask);
+  float a = 0.0, b = 0.0;
+  if (mask < 1.0) a = textureGrad(uGH, w / 2.6, gx / 2.6, gy / 2.6).r;
+  if (mask > 0.0) b = textureGrad(uGH2, ROT2 * w / 6.3 + 17.3, ROT2 * gx / 6.3, ROT2 * gy / 6.3).r;
+  return mix(a, b, mask);
 }
 void main() {
   vec2 nuv = ((vWorld.xz + uHalf) / uSpacing + 0.5) / uN;
@@ -192,11 +197,11 @@ void main() {
   vec2 gm = m1.yz * 0.55 * w1 + m2.yz * 0.3 * w2 + m3.yz * 0.15 * w3;
   N = normalize(N + vec3(-gm.x, 0.0, -gm.y) * 0.3 * mix(1.0, 0.75, smoothstep(8.0, 60.0, dist)));
   alb *= 1.0 + 0.24 * (m1.x - 0.5) * w1 + 0.16 * (m2.x - 0.5) * w2 + 0.1 * (m3.x - 0.5) * w3;
-  // Transition from the close-up scan to progressively larger impact fields.
-  // Both lookups use implicit derivatives outside any divergent branch.
-  if (uDetail > 0.5) impact(N, alb, vWorld.xz / 36.0, ROT2, 0.43 * smoothstep(14.0, 42.0, dist));
-  impact(N, alb, vWorld.xz / 103.0, ROT2, (0.35 + 0.64 * mid.x) * smoothstep(32.0, 105.0, dist), big.x);
-  impact(N, alb, vWorld.xz / 417.0, ROT2 * ROT2, (0.38 + 0.47 * fresh) * smoothstep(115.0, 350.0, dist), 1.0 - big.x);
+  // Transition from the close-up scan to progressively larger impact fields. Explicit gradients, so a layer at zero
+  // strength (near the camera) fetches nothing.
+  if (uDetail > 0.5) impactG(N, alb, vWorld.xz / 36.0, wdx / 36.0, wdy / 36.0, ROT2, 0.43 * smoothstep(14.0, 42.0, dist), 0.0);
+  impactG(N, alb, vWorld.xz / 103.0, wdx / 103.0, wdy / 103.0, ROT2, (0.35 + 0.64 * mid.x) * smoothstep(32.0, 105.0, dist), big.x);
+  impactG(N, alb, vWorld.xz / 417.0, wdx / 417.0, wdy / 417.0, ROT2 * ROT2, (0.38 + 0.47 * fresh) * smoothstep(115.0, 350.0, dist), 1.0 - big.x);
   // mid-distance plain (40-350 m): the close-range layers have faded here, so the ground went soft and flat. A field
   // of 1-7 m wide craters (bowl shading + bright rims under the grazing sun) and metre-scale soil mottling keep it textured.
   // Footprint-banded like the other layers; albedo uses the isotropic footprint (it shimmers far less than normals).
@@ -217,6 +222,14 @@ void main() {
       alb *= 1.0 + 0.2 * (mo.x - 0.5) * mw;
     }
   }
+  // wheel tracks, read here so the rut floor can be compacted (smoothed) below: the tyre crushes the clods and grains
+  // flat, and that smooth band against the speckled plain is what makes a track read from a distance
+  vec4 tk = vec4(0.0); vec2 tuv = vec2(0.0);
+  if (uTrackRect.z > 0.0 && dist < 220.0) {
+    tuv = vec2((vWorld.x - uTrackRect.x) / uTrackRect.z + 0.5, 0.5 - (vWorld.z - uTrackRect.y) / uTrackRect.z);
+    if (tuv.x > 0.01 && tuv.y > 0.01 && tuv.x < 0.99 && tuv.y < 0.99) tk = texture2D(uTrack, tuv);
+  }
+  float smoothTk = 1.0 - 0.8 * tk.r;
   float microSh = 1.0;
   float b1 = band(1.7, fw) * (1.0 - smoothstep(70.0, 110.0, dist)); // footprint, plus a hard cost cap
   if (uDetail < 0.5 && b1 > 0.0) {
@@ -241,14 +254,14 @@ void main() {
     if (c2 > 0.0) mc += microCraters(vWorld.xz + 31.7, 1.4, 0.7) * 0.8 * c2;
     N = normalize(N + vec3(mc.x, 0.0, mc.y));
     alb *= 1.0 + mc.z;
-    float gf = band(1.5, fw) * b1;
+    float gf = band(1.5, fw) * b1 * smoothTk;
     if (uGround > 0.5 && gf > 0.0) {
       vec3 Nm = N; // surface the micro-relief sits on (for the micro-shadow elevation)
       // scanned regolith: two maps at two scales, the second rotated and blended by a noise mask so tiling never reads
       vec2 p1 = vWorld.xz / 2.6, p2 = ROT2 * vWorld.xz / 6.3 + 17.3;
       float mask = smoothstep(0.35, 0.65, n1.x);
       vec3 t1 = textureGrad(uGN, p1, wdx / 2.6, wdy / 2.6).xyz * 2.0 - 1.0;
-      vec3 t2 = textureGrad(uGN2, p2, ROT2 * wdx / 6.3, ROT2 * wdy / 6.3).xyz * 2.0 - 1.0;
+      vec3 t2 = mask > 0.0 ? textureGrad(uGN2, p2, ROT2 * wdx / 6.3, ROT2 * wdy / 6.3).xyz * 2.0 - 1.0 : vec3(0.0);
       vec2 d2 = mat2(0.8, 0.6, -0.6, 0.8) * t2.xy; // rotate the second map's slope back to world axes
       vec2 tg = mix(t1.xy, d2, mask) + t1.xy * 0.35 * mask;
       float hgt = regH(vWorld.xz, mask, wdx, wdy);
@@ -256,11 +269,11 @@ void main() {
       // cavities hold fine dark grains, crests catch light
       alb *= mix(1.0, 0.72 + 0.5 * hgt, gf);
       // clasts on the surface
-      float cg = band(30.0, fw);
+      float cg = band(30.0, fw) * smoothTk;
       if (cg > 0.0) { vec3 gr = grains(vWorld.xz); N = normalize(N + vec3(gr.x, 0.0, gr.y) * cg); alb *= 1.0 + gr.z * cg; }
       // micro-shadows: march the regolith height toward the sun (horizon mapping). Under the grazing polar sun every
       // grain and ripple throws a shadow, which is most of what makes the ground read as rough at close range.
-      float ms = band(9.0, fw);
+      float ms = band(9.0, fw) * smoothTk;
       float cI = dot(Nm, uSunDir); float sl = length(uSunDir.xz);
       if (uDetail > 1.5 && ms > 0.0 && cI > 0.0 && sl > 1e-3) {
         const float HS = 0.03; // m: relief of the scanned regolith [ASSUMED]
@@ -270,6 +283,7 @@ void main() {
           float t = 0.012 * float(i * i); // 1.2 cm .. 43 cm
           float hs = regH(vWorld.xz + dir * t, mask, wdx, wdy) * HS;
           occ = max(occ, (hs - h0 - tanE * t) / (0.002 + 0.03 * t));
+          if (occ >= 1.0) break; // fully shadowed: the clamp below ignores the rest
         }
         microSh = 1.0 - ms * clamp(occ, 0.0, 1.0);
       }
@@ -281,17 +295,24 @@ void main() {
   float dd = length(vWorld.xz - uDock.xy);
   alb *= 1.0 + uDock.w * (1.0 - smoothstep(uDock.z - 0.5, uDock.z, dd));
   // wheel tracks: compacted ruts (darker), chevron tread and raised berms, as albedo and a normal bend
-  if (uTrackRect.z > 0.0) {
-    vec2 tuv = vec2((vWorld.x - uTrackRect.x) / uTrackRect.z + 0.5, 0.5 - (vWorld.z - uTrackRect.y) / uTrackRect.z);
-    if (tuv.x > 0.01 && tuv.y > 0.01 && tuv.x < 0.99 && tuv.y < 0.99 && dist < 220.0) {
-      vec4 tk = texture2D(uTrack, tuv);
-      if (tk.r + tk.b > 0.002) {
-        float e = uTrackRect.w, m = 0.05 / (2.0 * e * uTrackRect.z);
-        float hx = (trackH(tuv + vec2(e, 0.0)) - trackH(tuv - vec2(e, 0.0))) * m;
-        float hz = -(trackH(tuv + vec2(0.0, e)) - trackH(tuv - vec2(0.0, e))) * m;
-        N = normalize(N + vec3(-hx, 0.0, -hz));
-        alb *= 1.0 - 0.2 * tk.r - 0.06 * tk.g + 0.05 * tk.b;
+  // plus the shadow the sun-side wall and berm throw across the rut under the low polar sun
+  if (tk.r + tk.b > 0.002) {
+    const float TD = 0.06; // m: trackH units to metres (rut ~3.3 cm deep, berm ~3.6 cm high) [ASSUMED]
+    float e = uTrackRect.w, m = TD / (2.0 * e * uTrackRect.z);
+    float hx = (trackH(tuv + vec2(e, 0.0)) - trackH(tuv - vec2(e, 0.0))) * m;
+    float hz = -(trackH(tuv + vec2(0.0, e)) - trackH(tuv - vec2(0.0, e))) * m;
+    vec3 Nt = N;
+    N = normalize(N + vec3(-hx, 0.0, -hz));
+    alb *= 1.0 - 0.3 * tk.r - 0.07 * tk.g + 0.04 * tk.b;
+    float cI = dot(Nt, uSunDir), sl = length(uSunDir.xz);
+    if (cI > 0.0 && sl > 1e-3 && dist < 90.0) {
+      vec2 sd = vec2(uSunDir.x, -uSunDir.z) / (sl * uTrackRect.z); // world metres toward the sun, in track uv
+      float tanE = cI / sqrt(max(1.0 - cI * cI, 1e-4)), h0 = trackH(tuv) * TD, occ = 0.0;
+      for (int i = 1; i <= 3; i++) {
+        float t = 0.07 * float(i * i); // 7, 28, 63 cm
+        occ = max(occ, (trackH(tuv + sd * t) * TD - h0 - tanE * t) / (0.004 + 0.04 * t));
       }
+      microSh *= 1.0 - 0.85 * clamp(occ, 0.0, 1.0) * (1.0 - smoothstep(50.0, 90.0, dist));
     }
   }
   float sh = 1.0;

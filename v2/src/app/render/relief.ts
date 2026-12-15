@@ -76,6 +76,23 @@ void impact(inout vec3 normal, inout float albedo, vec2 uv, mat2 rotation, float
   slope *= 1.0 + 0.6 * w * (1.0 - w);
   impactApply(normal, albedo, uv, slope, sampleData, strength);
 }
+// Same result as impact(), with explicit gradients (gx, gy = d(uv)/dx, dy) so it can skip work in branches: nothing
+// is fetched at zero strength, and only one tile is read where the mask has fully picked one of them.
+void impactG(inout vec3 normal, inout float albedo, vec2 uv, vec2 gx, vec2 gy, mat2 rotation, float strength, float mask) {
+  if (strength <= 0.0) return;
+  mat2 rotB = rotation * mat2(0.28, 0.96, -0.96, 0.28);
+  float w = smoothstep(0.38, 0.62, mask);
+  vec4 a = vec4(0.5, 0.5, 0.5, 1.0), b = a;
+  if (w < 1.0) a = textureGrad(uImpact, rotation * uv, rotation * gx, rotation * gy);
+  if (w > 0.0) b = textureGrad(uImpact, rotB * (uv * 1.37 + vec2(0.31, 0.67)), rotB * gx * 1.37, rotB * gy * 1.37);
+  vec2 slope = mix((a.rg - vec2(0.5)) * rotation, (b.rg - vec2(0.5)) * rotB, w);
+  vec4 sampleData = mix(a, b, w);
+  slope *= 1.0 + 0.6 * w * (1.0 - w);
+  float footprint = max(length(gx), length(gy));
+  slope *= 0.6 * (1.0 - smoothstep(0.01, 0.075, footprint));
+  normal = normalize(normal + vec3(slope.x, 0.0, slope.y) * strength);
+  albedo *= max(0.15, 1.0 + strength * (sampleData.b - 0.5 + 0.8 * (sampleData.a - 1.0)));
+}
 // Single-lookup version for distant massifs, where the tile is already huge.
 void impact(inout vec3 normal, inout float albedo, vec2 uv, mat2 rotation, float strength) {
   vec4 sampleData = texture2D(uImpact, rotation * uv);

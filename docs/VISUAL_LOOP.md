@@ -12,6 +12,7 @@ Bench: `cd v2 && node scripts/fps-bench.mjs <shotDir> [--drive]` (dev server on 
 | 1 | 45.5 | 50.2 | 44.4 | 41.7 | 60.3 | 41.7 / 41.5 | Free cam is the thinnest margin. |
 | 5 | 40.6 | 46 | 40.8 | 38 | 51.7 | 38 / 38.8 | Above 35. Free cam under the 40 tier target (runs 4-5, busy machine). |
 | 10 | 44.9 | 51.4 | 46.2 | 42.1 | 57.6 | 42.1 / 43.7 | All cameras above 40 again. |
+| 15 | 45.3 | 52.1 | 46.9 | 42.7 | 55.4 | 42.7 / 43.8 | shader savings, all above target |
 
 ## Backlog (priority order)
 
@@ -31,7 +32,7 @@ Status: `open` unless marked with the run that fixed it.
 12. [run 13] Small craters visibly repeat (top). `relief.ts`.
 13. [run 10-11] Distant cargo and site items are tiny unlit white blobs (chase, nose). `models.ts`.
 14. [run 14] Wheels read as grey mesh cylinders, no lugs or soil contact (chase, hero). `models.ts`, `cadRover.ts`.
-15. Wheel tracks faint with no rut depth (driving). `tracks.ts`.
+15. [run 15] Wheel tracks faint with no rut depth (driving). `tracks.ts`.
 16. No visible dust while driving. `dust.ts`.
 17. Rover shadow near-black and hides terrain detail. `scene.ts`, `post.ts`.
 18. Top-view crater shadows flat, no bounce-lit rims. `terrain.ts`.
@@ -123,3 +124,8 @@ One entry per run: number, problem, change, files, check.
 - Files: `v2/src/app/render/cadRover.ts`.
 - Check: 38.5 fps minimum (free), `npm run test:quick` passes.
 - New backlog item 25: no visible contact in the rover's own shadow; tyres have no lugs.
+
+### Run 15: faint wheel tracks, frame rate (backlog 15, fixed)
+- Change: ruts compacted, darker and deeper with berm shadows; terrain shader skips unused crater, regolith and shadow reads.
+- Files: `v2/src/app/render/{terrain,relief}.ts`.
+- Check: FPS checkpoint min 42.7 idle / 43.8 driving, `npm run test:quick` passes.
