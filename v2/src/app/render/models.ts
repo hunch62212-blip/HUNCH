@@ -333,25 +333,32 @@ function bermRing(cx: number, cz: number, R: number, road: number, gap: number, 
   // lumpy soil: three octaves of incommensurate ridges (clods, slumps, blade scrapes), plus a ragged footprint
   const lump = (x: number, z: number): number =>
     Math.sin(x * 1.31 + z * 0.77) * Math.sin(z * 1.13 - x * 0.59) * 0.22 + Math.sin(x * 3.7 + z * 2.9) * Math.sin(z * 2.3 - x * 4.1) * 0.09 + Math.sin(x * 9.3 - z * 7.7) * 0.03;
-  const pos = new Float32Array((N + 1) * M * 3), uv = new Float32Array((N + 1) * M * 2), idx: number[] = [];
+  const pos = new Float32Array((N + 1) * M * 3), col = new Float32Array((N + 1) * M * 3), uv = new Float32Array((N + 1) * M * 2), idx: number[] = [];
   for (let i = 0; i <= N; i++) {
     const a = road + gap + (i / N) * span, ca = Math.cos(a), sa = Math.sin(a), s = (i / N) * arc;
     const e = Math.min(i, N - i) / N * arc;                                // metres from the nearest road end
     const taper = Math.min(1, e / 14), tp = taper * taper * (3 - 2 * taper);
     const P = pile(s);
-    const H = 3.0 * (0.45 + 0.55 * P.h) * (0.9 + 0.2 * per(a, 1)) * tp;
+    // crest height wanders slowly (heaps + low harmonics only): under a grazing sun every crest notch throws a long
+    // spike, so fine crest noise read as a sawtooth shadow across the pad
+    const H = 3.0 * (0.45 + 0.55 * (0.45 + 0.55 * P.h)) * (0.94 + 0.12 * per(a * 0.5, 1)) * tp;
     const Wd = 11 * (0.7 + 0.35 * P.h) * (0.9 + 0.15 * per(a, 2)) * (0.6 + 0.4 * tp), off = 1.0 * per(a, 3) + P.reach * 0.6;
     const kIn = 0.3 + 0.16 * P.lean, kOut = 0.7 - 0.18 * P.lean;           // where the blade stopped: face steepness varies
     for (let j = 0; j < M; j++) {
       const u = (j / (M - 1)) * 2 - 1;                                     // -1 pad side .. +1 outside
       // rounded crest (no ridge line), blade face on the pad side, long spill slope with a soft toe outside
-      const f = u < 0 ? Math.pow(Math.cos(Math.min(1, -u) * Math.PI / 2), 1.1) : Math.pow(Math.cos(u * Math.PI / 2), 1.9);
+      const f = u < 0 ? Math.pow(Math.cos(Math.min(1, -u) * Math.PI / 2), 1.5) : Math.pow(Math.cos(u * Math.PI / 2), 1.9);
       const x0 = cx + ca * R, z0 = cz + sa * R;
       const rag = (Math.sin(x0 * 0.37 + z0 * 0.23 + u * 1.3) * 0.65 + Math.sin(x0 * 0.91 - z0 * 0.71) * 0.35) * u * u * 0.8;
       const r = R + off + u * (u < 0 ? kIn : kOut) * Wd + rag;
       const x = cx + ca * r, z = cz + sa * r;
-      const y = heightAt(x, z) - 0.35 + H * Math.max(0, f) + (H > 0.3 ? lump(x, z) * Math.min(1.2, H * 0.5) * (1 - Math.abs(u) * 0.4) : 0);
+      // clods sit on the flanks, not the crest line (crest lumps cast the shadow teeth); the toe feathers into the
+      // ground: it sinks gradually and its albedo fades to the darker undisturbed regolith, so no hard rim reads
+      const au = Math.abs(u), flank = 0.2 + 0.8 * Math.min(1, au * 1.8), toe = Math.min(1, Math.max(0, (au - 0.6) / 0.4));
+      const ts = toe * toe * (3 - 2 * toe);
+      const y = heightAt(x, z) - 0.05 - 0.3 * ts + H * Math.max(0, f) + (H > 0.3 ? lump(x, z) * Math.min(1.2, H * 0.5) * flank * (1 - au * 0.4) : 0);
       const o = (i * M + j) * 3; pos[o] = x; pos[o + 1] = y; pos[o + 2] = z;
+      const c = 1 - 0.32 * ts; col[o] = c; col[o + 1] = c * 0.99; col[o + 2] = c * 0.98;
       uv[(i * M + j) * 2] = (i / N) * span * R / 6; uv[(i * M + j) * 2 + 1] = u * Wd / 12;
     }
   }
@@ -362,6 +369,7 @@ function bermRing(cx: number, cz: number, R: number, road: number, gap: number, 
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
   g.setIndex(idx);
   g.computeVertexNormals();
   // the winding above faces down for this sweep direction: flip if the mean normal points down
@@ -1658,6 +1666,7 @@ export class SiteModels {
       // The pad berm has metre-scaled UVs. Carry the ground scan over its crest
       // without changing the shared material on the small equipment banks.
       const soil = SITE.regolith.clone(), scans = textures();
+      soil.vertexColors = true; // toe albedo fade (bermRing colour attribute)
       if (scans) whenReady(scans.groundN2, () => {
         soil.normalMap = scans.groundN2;
         soil.normalScale.setScalar(0.85);

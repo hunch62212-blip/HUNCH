@@ -36,7 +36,7 @@ Status: `open` unless marked with the run that fixed it.
 16. [run 16] No visible dust while driving. `dust.ts`.
 17. [run 17] Rover shadow near-black and hides terrain detail. `scene.ts`, `post.ts`.
 18. [run 18] Top-view crater shadows flat, no bounce-lit rims. `terrain.ts`.
-19. Berm casts a sawtooth shadow on the pad; hard toe edge (top). `models.ts`.
+19. [run 19] Berm casts a sawtooth shadow on the pad; hard toe edge (top). `models.ts`.
 20. Ground past about 300 m still smooth. `terrain.ts`.
 21. Slopes beyond the map edge facing away from the sun go fully black. `massifs.ts`.
 22. One sector of the skyline is a long flat gap (right side, free cam). `massifs.ts`.
@@ -44,6 +44,7 @@ Status: `open` unless marked with the run that fixed it.
 24. Red halo around the tail lights still wide. `post.ts`.
 25. [run 17, lugs still open as 26] No visible wheel contact in the rover shadow; tyres have no lugs. `cadRover.ts`.
 26. Tyres have no lugs. `cadRover.ts`.
+27. Stair-step along the long berm shadow edge (shadow map aliasing). `scene.ts`.
 
 ## Run log
 
@@ -145,3 +146,9 @@ One entry per run: number, problem, change, files, check.
 - Change: terrain shadow gets light bounced from the crater's sunlit far wall, so floors show a gradient and relief.
 - Files: `v2/src/app/render/terrain.ts`.
 - Check: 41.3 fps minimum (chase; 40.1 just before, noisy), `npm run test:quick` passes.
+
+### Run 19: sawtooth berm shadow and hard toe (backlog 19, fixed)
+- Change: smoother berm crest, clods moved to the flanks, softer pad-side profile, toe fades into the ground.
+- Files: `v2/src/app/render/models.ts`.
+- Check: 43.5 fps minimum (free), `npm run test:quick` passes.
+- New backlog item 27: slight stair-step along the long berm shadow edge (shadow map).
