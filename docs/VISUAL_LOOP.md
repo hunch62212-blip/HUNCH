@@ -42,10 +42,12 @@ Status: `open` unless marked with the run that fixed it.
 21. [run 21] Slopes beyond the map edge facing away from the sun go fully black. `massifs.ts`.
 22. [run 22] One sector of the skyline is a long flat gap (right side, free cam). `massifs.ts`.
 23. [run 23] Faint purple smudge on the ground left of the rover (free cam).
-24. Red halo around the tail lights still wide. `post.ts`.
+24. [run 24] Red halo around the tail lights still wide. `post.ts`.
 25. [run 17, lugs still open as 26] No visible wheel contact in the rover shadow; tyres have no lugs. `cadRover.ts`.
 26. Tyres have no lugs. `cadRover.ts`.
 27. Stair-step along the long berm shadow edge (shadow map aliasing). `scene.ts`.
+28. Berm inner shadow is a jagged hard-edged polygon, blocky wedge outside the rim (top). `models.ts`, shadow map.
+29. Mid-distance berm is a smooth textureless beige band (nose, chase). `models.ts`.
 
 ## Run log
 
@@ -173,3 +175,9 @@ One entry per run: number, problem, change, files, check.
 - Change: lens-flare ghosts need the sun inside the frame, like the starburst.
 - Files: `v2/src/app/render/post.ts`.
 - Check: 41.6 fps minimum (chase), `npm run test:quick` passes.
+
+### Run 24: wide red tail-light halo (backlog 24, fixed)
+- Change: saturated colours push less into bloom; red lens emission lowered.
+- Files: `v2/src/app/render/{post,models}.ts`.
+- Check: 44.3 fps minimum (chase), `npm run test:quick` passes.
+- New backlog items 28 (berm shadow jagged in top view) and 29 (mid-distance berm smooth beige band).

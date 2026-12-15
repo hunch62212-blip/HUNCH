@@ -208,7 +208,9 @@ export class Post {
       // Only the energy above the threshold blooms, and that excess is soft-capped: a small lamp lens or sun glint
       // (luminance ~9) used to push all of itself through five mips and come out as a flat, squarish blob.
       .replace('gl_FragColor = mix( outputColor, texel, alpha );',
-        'float ex = max(v - luminosityThreshold, 0.0); float kn = ex / (1.0 + ex / 5.0);\n\t\t\tgl_FragColor = mix( outputColor, vec4(texel.rgb * (kn / max(v, 1e-4)), 1.0), alpha );');
+        // Divide by the brighter of luminance and half the peak channel: a saturated red lens (R 14, luminance ~3)
+        // otherwise passed its whole red channel and smeared a wide halo over the tail-lamp bezel; white glows keep v.
+        'float ex = max(v - luminosityThreshold, 0.0); float kn = ex / (1.0 + ex / 5.0);\n\t\t\tfloat pk = max(texel.r, max(texel.g, texel.b));\n\t\t\tgl_FragColor = mix( outputColor, vec4(texel.rgb * (kn / max(max(v, 0.5 * pk), 1e-4)), 1.0), alpha );');
     hp.needsUpdate = true;
     // Weight the tight mips: the wide 1/16 and 1/32 mips upsample into square halos around point sources.
     (this.bloom as unknown as { compositeMaterial: THREE.ShaderMaterial }).compositeMaterial.uniforms.bloomFactors!.value = [1.0, 0.6, 0.32, 0.14, 0.06];

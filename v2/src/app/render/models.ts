@@ -933,7 +933,7 @@ export class RoverModel {
     for (const side of [-1, 1]) {
       const x = -L / 2, z = side * 1.95;
       bezels.push(new THREE.BoxGeometry(0.13, 0.23, 0.82).translate(x, yD + 0.31, z));
-      for (let i = 0; i < 5; i++) addLens(x - 0.072, yD + 0.33, z + side * (i - 2) * 0.15, 0.03, 0.066, 0.123, [14, 0.26, 0.04]);
+      for (let i = 0; i < 5; i++) addLens(x - 0.072, yD + 0.33, z + side * (i - 2) * 0.15, 0.03, 0.066, 0.123, [8, 0.08, 0.02]); // red 8 (was 14): narrow bloom; low green keeps it red, not pink
       addLens(x - 0.072, yD + 0.245, z + side * 0.24, 0.03, 0.035, 0.24, [10, 2.0, 0.07]);
       bezels.push(new THREE.BoxGeometry(0.15, 0.16, 0.91).translate(x, yD + 0.11, side * 0.52));
       addLens(x - 0.08, yD + 0.11, side * 0.52, 0.03, 0.048, 0.83, [0.05, 5, 10]);
