@@ -16,7 +16,7 @@ Bench: `cd v2 && node scripts/fps-bench.mjs <shotDir> [--drive]` (dev server on 
 Status: `open` unless marked with the run that fixed it.
 
 1. [run 2] Pad berm looks like a smooth extruded wall. `models.ts` bermRing().
-2. Shadows tinted too blue (hero, chase). `post.ts` grade.
+2. [run 3] Shadows tinted too blue (hero, chase). `post.ts` grade.
 3. Mid-distance plain 50-300 m soft and flat (chase). `terrain.ts`.
 4. Hard straight seam where plain meets massif apron (nose, chase). `massifs.ts`.
 5. Massifs look like CG noise, uniform blue-grey (wide shots). `massifs.ts`.
@@ -49,3 +49,8 @@ One entry per run: number, problem, change, files, check.
 - Files: `v2/src/app/render/models.ts`.
 - Check: 40.8 fps minimum (free), `npm run test:quick` passes.
 - New backlog item 19: berm casts a jagged sawtooth shadow on the pad and its toe has a hard edge (top view).
+
+### Run 3: shadows tinted blue (backlog 2, fixed)
+- Change: shadow split tone near neutral (0.96, 1.0, 1.06); hemisphere fill now grey sky and warm regolith ground.
+- Files: `v2/src/app/render/{post,scene}.ts`.
+- Check: 41.3 fps minimum, `npm run test:quick` passes.

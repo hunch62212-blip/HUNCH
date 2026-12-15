@@ -49,7 +49,7 @@ export class Scene3D {
   /** earthshine: a faint blue-white key from the Earth's direction, the only light in the lunar night */
   private readonly earth = new THREE.DirectionalLight(0xa8bcff, 0.05);
   /** light bounced off the sunlit regolith onto the undersides of the models */
-  private readonly bounce = new THREE.HemisphereLight(0x99c2ff, 0xa5a1ae, 0.1);
+  private readonly bounce = new THREE.HemisphereLight(0x9aa3b0, 0xb0a99e, 0.1); // grey sky side, warm regolith ground side (no blue cast)
   private readonly rocks: Rocks | null;
   private readonly rover = new RoverModel();
   private readonly cargo: CargoModels;

@@ -140,9 +140,10 @@ void main() {
   col = max(col, 0.0);
   vec3 s = col * col * (3.0 - 2.0 * col);
   col = mix(col, s, 0.20);
-  // Luminance-weighted split tone keeps space black and the lamp cores white.
+  // Luminance-weighted split tone keeps space black and the lamp cores white. Lunar shadow fill is grey regolith
+  // bounce (plus faint earthshine), so shadows stay near-neutral grey with only a hint of cool, not a blue cast.
   float shadow = 1.0 - smoothstep(0.015, 0.22, L);
-  col *= mix(vec3(1.035,1.0,0.96), vec3(0.68,1.02,1.42), shadow);
+  col *= mix(vec3(1.035,1.0,0.96), vec3(0.96,1.0,1.06), shadow);
   L = dot(col, vec3(0.2126, 0.7152, 0.0722));
   // vignette (cinema lens falloff)
   col *= 1.0 - uVignette * smoothstep(0.12, 0.62, e2 * 1.6);
