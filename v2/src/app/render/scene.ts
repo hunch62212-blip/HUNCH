@@ -494,11 +494,11 @@ export class Scene3D {
       const front = sunUp && this.tmp2.x * sx + this.tmp2.y * sy + this.tmp2.z * sz > 0.05;
       this.post.sun.set(this.tmp.x * 0.5 + 0.5, this.tmp.y * 0.5 + 0.5, front ? 1 : 0);
       this.post.grade.uniforms.uFlare!.value = Math.min(1, frac * 1.5);
-      this.post.exposure = this.exposure * 0.6; // terrain writes plain linear radiance now (no contrast curve)
+      this.post.exposure = this.exposure * 0.7; // terrain writes plain linear radiance now (no contrast curve)
       this.renderer.toneMappingExposure = 1;
       if (this.pendingCapture) this.doCapture(); else this.post.render(this.clock);
     } else {
-      this.renderer.toneMappingExposure = this.exposure * 0.6; // same as the post path: no jump across low <-> medium
+      this.renderer.toneMappingExposure = this.exposure * 0.7; // same as the post path: no jump across low <-> medium
       if (this.pendingCapture) this.doCapture(); else this.renderer.render(this.scene, this.camera);
     }
     this.calls = this.renderer.info.render.calls; this.tris = this.renderer.info.render.triangles;

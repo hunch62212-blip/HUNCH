@@ -11,6 +11,7 @@ Bench: `cd v2 && node scripts/fps-bench.mjs <shotDir> [--drive]` (dev server on 
 | 0 (baseline) | 16.9 | 18 | 17.5 | 17.9 | 23 | 16.9 / 17 | Mac mini M4. Below 35, so run 1 is performance. |
 | 1 | 45.5 | 50.2 | 44.4 | 41.7 | 60.3 | 41.7 / 41.5 | Free cam is the thinnest margin. |
 | 5 | 40.6 | 46 | 40.8 | 38 | 51.7 | 38 / 38.8 | Above 35. Free cam under the 40 tier target (runs 4-5, busy machine). |
+| 10 | 44.9 | 51.4 | 46.2 | 42.1 | 57.6 | 42.1 / 43.7 | All cameras above 40 again. |
 
 ## Backlog (priority order)
 
@@ -91,3 +92,9 @@ One entry per run: number, problem, change, files, check.
 - Change: Earth azimuth 0 to 140 deg [ASSUMED] so default cameras see it (comms line of sight and earthshine follow it); round stars sized by brightness.
 - Files: `v2/src/app/render/sky.ts`, `v2/src/params/env.ts`, `v2/docs/{PARAMS,ASSUMPTIONS}.md`.
 - Check: 40.3 fps minimum, `npm run test:quick` passes, long tests 19/19.
+
+### Run 10: low exposure, muddy mid-tones (backlog 9, fixed)
+- Change: exposure up by a sixth; contrast curve replaced with a mid-tone lift that leaves near-black alone.
+- Files: `v2/src/app/render/{post,scene}.ts`.
+- Check: see FPS checks row 10; `npm run test:quick` passes.
+- New backlog item 23: faint purple smudge on the ground left of the rover (free cam).

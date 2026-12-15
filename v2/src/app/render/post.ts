@@ -137,13 +137,14 @@ void main() {
   hdr += lens(uv, vSunVis) * uFlare;
   hdr *= uExposure;
   vec3 col = AgXToneMapping(hdr);
-  // punchy filmic contrast around mid grey and a little saturation back (AgX is soft)
+  // a little saturation back (AgX is soft), then a mid-tone lift: x + k x (1 - x) opens the regolith greys and
+  // eases into white (slope stays > 0, no clipping); the toe term keeps near-black (space, shadow cores) untouched.
+  // (A smoothstep S-curve here pulled every tone under 0.5 down, which made the mids muddy.)
   col = clamp(col, 0.0, 1.0);
   float L = dot(col, vec3(0.2126, 0.7152, 0.0722));
   col = mix(vec3(L), col, 1.12);
   col = max(col, 0.0);
-  vec3 s = col * col * (3.0 - 2.0 * col);
-  col = mix(col, s, 0.20);
+  col += 0.32 * col * (1.0 - col) * smoothstep(0.004, 0.06, col);
   // Luminance-weighted split tone keeps space black and the lamp cores white. Lunar shadow fill is grey regolith
   // bounce (plus faint earthshine), so shadows stay near-neutral grey with only a hint of cool, not a blue cast.
   float shadow = 1.0 - smoothstep(0.015, 0.22, L);
