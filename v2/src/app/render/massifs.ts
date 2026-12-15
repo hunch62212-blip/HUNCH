@@ -196,7 +196,13 @@ export class Massifs {
         const crest = 1 - Math.abs(2 * nB(wz / 180, wx / 180) - 1);
         // massif envelope (~2.6 km): separate mountain blocks with low, flat-floored gaps between them, so the skyline
         // reads as a few big masses instead of an even wall of small peaks
-        const env = 0.3 + 0.85 * smooth(0.28, 0.72, nB(x / 2600 + 17.3, z / 2600 - 4.1));
+        // The far ranges (>~4 km) use their own envelope, so a gap in the near band shows distant peaks behind it
+        // instead of a long flat sector of skyline.
+        const envNear = 0.3 + 0.85 * smooth(0.28, 0.72, nB(x / 2600 + 17.3, z / 2600 - 4.1));
+        const envFar = 0.35 + 0.6 * smooth(0.3, 0.7, nA(x / 3100 - 8.6, z / 3100 + 21.9));
+        // only where the near envelope is in a gap (envNear < ~0.6), so the rest of the ring keeps its height and cost
+        const gap = 1 - smooth(0.4, 0.75, envNear);
+        const env = envNear + Math.max(0, envFar - envNear) * gap * smooth(3200, 5600, r);
         const height = rise * env * (160 + 820 * smooth(2000, 7000, r)) * (0.24 * f + 0.33 * ridge * ridge + 0.21 * bands + 0.12 * spur * spur + 0.012 * crest);
         // apron: continues the map surface across its square border (no step, so no straight seam), then eases to
         // the mean edge height over ~450 m with low rolling swells. Inside the map it sits a few metres under the
