@@ -153,6 +153,13 @@ export class Massifs {
     const n = data.n, h = data.h; let edge = 0, k = 0;
     for (let i = 0; i < n; i += 4) { edge += h[i]! + h[(n - 1) * n + i]! + h[i * n]! + h[i * n + n - 1]!; k += 4; }
     edge /= Math.max(1, k);
+    // map height, clamped to the square border (outside the map: the nearest border point)
+    const half = data.half, sp = data.spacing;
+    const mapH = (x: number, z: number): number => {
+      const fx = Math.min(n - 1.001, Math.max(0, (x + half) / sp)), fz = Math.min(n - 1.001, Math.max(0, (z + half) / sp));
+      const ix = Math.floor(fx), iz = Math.floor(fz), u = fx - ix, v = fz - iz, o = iz * n + ix;
+      return (h[o]! * (1 - u) + h[o + 1]! * u) * (1 - v) + (h[o + n]! * (1 - u) + h[o + n + 1]! * u) * v;
+    };
     const nA = makeNoise(data.seed * 7 + 11), nB = makeNoise(data.seed * 13 + 5);
     const H = new Float32Array(NA * NR);
     for (let j = 0; j < NR; j++) {
@@ -174,10 +181,16 @@ export class Massifs {
         const spur = 1 - Math.abs(2 * nA(wx / 420, wz / 420) - 1);
         const crest = 1 - Math.abs(2 * nB(wz / 180, wx / 180) - 1);
         const height = rise * (160 + 820 * smooth(2000, 7000, r)) * (0.28 * f + 0.39 * ridge * ridge + 0.21 * bands + 0.145 * spur * spur + 0.041 * crest);
-        H[j * NA + i] = edge - 25 * (1 - rise) + height;
+        // apron: continues the map surface across its square border (no step, so no straight seam), then eases to
+        // the mean edge height over ~450 m with low rolling swells. Inside the map it sits a few metres under the
+        // terrain (deeper further in, so craters do not let it poke through) and only shows where no terrain is drawn.
+        const d = Math.max(Math.abs(x), Math.abs(z)) - half;
+        const out = smooth(0, 450, d);
+        const swell = 4 * (nA(x / 300 + 5.1, z / 300 - 2.7) - 0.5) + 1.2 * (nB(x / 90, z / 90) - 0.5);
+        H[j * NA + i] = mapH(x, z) * (1 - out) + edge * out + swell * smooth(60, 500, d) + height * smooth(-50, 250, d) + Math.min(0, 2.5 + 0.04 * d) - (1 - smooth(0, 120, d));
       }
     }
-    // geometry: polar grid, inner rows dip below the map so its corners hide the seam
+    // geometry: polar grid; the rows under the map stay hidden by the terrain's depth
     const pos = new Float32Array(NA * NR * 3);
     for (let j = 0; j < NR; j++) {
       const r = R0 + ((R1 - R0) * j) / (NR - 1);

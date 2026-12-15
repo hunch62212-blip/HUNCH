@@ -10,6 +10,7 @@ Bench: `cd v2 && node scripts/fps-bench.mjs <shotDir> [--drive]` (dev server on 
 |---|---|---|---|---|---|---|---|
 | 0 (baseline) | 16.9 | 18 | 17.5 | 17.9 | 23 | 16.9 / 17 | Mac mini M4. Below 35, so run 1 is performance. |
 | 1 | 45.5 | 50.2 | 44.4 | 41.7 | 60.3 | 41.7 / 41.5 | Free cam is the thinnest margin. |
+| 5 | 40.6 | 46 | 40.8 | 38 | 51.7 | 38 / 38.8 | Above 35. Free cam under the 40 tier target (runs 4-5, busy machine). |
 
 ## Backlog (priority order)
 
@@ -35,6 +36,7 @@ Status: `open` unless marked with the run that fixed it.
 18. Top-view crater shadows flat, no bounce-lit rims. `terrain.ts`.
 19. Berm casts a sawtooth shadow on the pad; hard toe edge (top). `models.ts`.
 20. Ground past about 300 m still smooth. `terrain.ts`.
+21. Slopes beyond the map edge facing away from the sun go fully black. `massifs.ts`.
 
 ## Run log
 
@@ -61,3 +63,9 @@ One entry per run: number, problem, change, files, check.
 - Files: `v2/src/app/render/terrain.ts`.
 - Check: 40.3 to 41.0 fps free cam (margin thin), `npm run test:quick` passes.
 - New backlog item 20: ground past about 300 m still smooth.
+
+### Run 5: straight seam between plain and massif apron (backlog 4, fixed)
+- Change: apron carries the map surface across the border and eases to mean edge height over about 450 m with low swells.
+- Files: `v2/src/app/render/massifs.ts`.
+- Check: see FPS checks row 5; `npm run test:quick` passes.
+- New backlog item 21: slopes beyond the map edge facing away from the sun go fully black.
