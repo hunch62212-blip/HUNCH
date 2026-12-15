@@ -478,7 +478,7 @@ export class Scene3D {
       if (this.cv.y > this.terrain.heightAt(this.cv.x, this.cv.z) + 0.25) onGround = false;
       if (this.haveContacts && dt > 0 && f[F.load + i]! > 0) {
         const vx = (this.cv.x - this.lastContacts[2 * i]!) / elapsed, vz = (this.cv.z - this.lastContacts[2 * i + 1]!) / elapsed;
-        if (vx * vx + vz * vz < 100) this.dust.emit(this.clock, this.cv.x, this.cv.y, this.cv.z, vx, vz, Math.min(1, Math.abs(f[F.slip + i]!)), dt);
+        if (vx * vx + vz * vz < 100) this.dust.emit(this.clock, this.cv.x, this.cv.y, this.cv.z, vx, vz, Math.min(1, Math.abs(f[F.slip + i]!)), dt, G.wheelR);
       }
     }
     this.lastContacts.set(this.contacts); this.haveContacts = true;

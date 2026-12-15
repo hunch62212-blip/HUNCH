@@ -33,7 +33,7 @@ Status: `open` unless marked with the run that fixed it.
 13. [run 10-11] Distant cargo and site items are tiny unlit white blobs (chase, nose). `models.ts`.
 14. [run 14] Wheels read as grey mesh cylinders, no lugs or soil contact (chase, hero). `models.ts`, `cadRover.ts`.
 15. [run 15] Wheel tracks faint with no rut depth (driving). `tracks.ts`.
-16. No visible dust while driving. `dust.ts`.
+16. [run 16] No visible dust while driving. `dust.ts`.
 17. Rover shadow near-black and hides terrain detail. `scene.ts`, `post.ts`.
 18. Top-view crater shadows flat, no bounce-lit rims. `terrain.ts`.
 19. Berm casts a sawtooth shadow on the pad; hard toe edge (top). `models.ts`.
@@ -129,3 +129,8 @@ One entry per run: number, problem, change, files, check.
 - Change: ruts compacted, darker and deeper with berm shadows; terrain shader skips unused crater, regolith and shadow reads.
 - Files: `v2/src/app/render/{terrain,relief}.ts`.
 - Check: FPS checkpoint min 42.7 idle / 43.8 driving, `npm run test:quick` passes.
+
+### Run 16: no visible dust while driving (backlog 16, fixed)
+- Change: most grains leave the wheel's trailing quarter on ballistic arcs; larger, brighter when sunlit, emitted more often.
+- Files: `v2/src/app/render/{dust,scene}.ts`.
+- Check: 43.6 fps minimum driving (free), `npm run test:quick` passes.

@@ -8,6 +8,7 @@ const VERT = /* glsl */ `
 #include <packing>
 attribute vec4 aP0; // xyz spawn, w spawn time
 attribute vec4 aV;  // xyz velocity, w size (m)
+attribute float aH; // release height above the ground under the wheel (m)
 uniform float uTime, uPx, uLife;
 uniform sampler2D uShadow; uniform mat4 uShadowM; uniform float uHasShadow; uniform float uBias;
 varying float vA; varying float vLit; varying float vSun;
@@ -15,7 +16,7 @@ void main() {
   float t = uTime - aP0.w;
   vec3 p = aP0.xyz + aV.xyz * t + vec3(0.0, -0.81, 0.0) * t * t;
   vec4 mv = viewMatrix * vec4(p, 1.0);
-  bool alive = t >= 0.0 && t < uLife && p.y > aP0.y - 0.35;
+  bool alive = t >= 0.0 && t < uLife && p.y > aP0.y - aH - 0.04;
   vA = alive ? (1.0 - smoothstep(uLife * 0.6, uLife, t)) * smoothstep(0.0, 0.05, t) : 0.0;
   vLit = fract(aV.w * 97.0);
   // sun visibility from the sun's shadow map (the grain flies through the rover's and the rocks' shadows)
@@ -25,7 +26,7 @@ void main() {
     if (sc.x > 0.0 && sc.x < 1.0 && sc.y > 0.0 && sc.y < 1.0 && sc.z < 1.0)
       vSun = step(sc.z - uBias, unpackRGBAToDepth(texture2D(uShadow, sc.xy)));
   }
-  gl_PointSize = alive ? min(max(1.0, aV.w * uPx / max(-mv.z, 0.5)), 64.0) : 0.0;
+  gl_PointSize = alive ? min(max(1.5, aV.w * uPx / max(-mv.z, 0.5)), 64.0) : 0.0;
   gl_Position = alive ? projectionMatrix * mv : vec4(2.0, 2.0, 2.0, 1.0);
 }
 `;
@@ -51,6 +52,7 @@ export class Dust {
   readonly points: THREE.Points;
   private readonly p0: THREE.BufferAttribute;
   private readonly v: THREE.BufferAttribute;
+  private readonly h: THREE.BufferAttribute;
   readonly uniforms: Record<string, THREE.IUniform>;
   private cap: number;
   private head = 0; private seed = 12345; private carry = 0;
@@ -61,9 +63,10 @@ export class Dust {
     const geo = new THREE.BufferGeometry();
     this.p0 = new THREE.BufferAttribute(new Float32Array(capacity * 4).fill(-1e6), 4);
     this.v = new THREE.BufferAttribute(new Float32Array(capacity * 4), 4);
-    this.p0.setUsage(THREE.DynamicDrawUsage); this.v.setUsage(THREE.DynamicDrawUsage);
+    this.h = new THREE.BufferAttribute(new Float32Array(capacity), 1);
+    this.p0.setUsage(THREE.DynamicDrawUsage); this.v.setUsage(THREE.DynamicDrawUsage); this.h.setUsage(THREE.DynamicDrawUsage);
     geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(capacity * 3), 3));
-    geo.setAttribute('aP0', this.p0); geo.setAttribute('aV', this.v);
+    geo.setAttribute('aP0', this.p0); geo.setAttribute('aV', this.v); geo.setAttribute('aH', this.h);
     this.uniforms = {
       uTime: { value: 0 }, uPx: { value: 800 }, uLife: { value: 2.4 }, uColor: { value: new THREE.Color(0.5, 0.48, 0.45) },
       uAmb: { value: new THREE.Color(0.02, 0.02, 0.022) }, uSunV: { value: new THREE.Vector3(0, 0, 1) },
@@ -101,29 +104,42 @@ export class Dust {
 
   private rnd(): number { this.seed = (this.seed * 1664525 + 1013904223) >>> 0; return this.seed / 4294967296; }
 
-  /** Emits from one wheel contact moving with velocity (vx, vz), slip 0..1. `dt` is wall seconds. */
-  emit(t: number, x: number, y: number, z: number, vx: number, vz: number, slip: number, dt: number): void {
+  /** Emits from one wheel contact moving with velocity (vx, vz), slip 0..1, wheel radius r. `dt` is wall seconds.
+   *  Most grains ride the tread and leave its trailing quarter on the rim tangent (ground frame: hub velocity plus the
+   *  rim's own spin, so they rise up and back relative to the rover and fall straight down in vacuum); the rest is a
+   *  low skid spray at the contact patch. */
+  emit(t: number, x: number, y: number, z: number, vx: number, vz: number, slip: number, dt: number, r = 0.5): void {
     if (this.cap <= 0) return;
     const sp = Math.hypot(vx, vz);
     if (sp < 0.05) return;
-    const rate = Math.min(this.cap / 6, (sp * 260 + slip * 900) * (this.cap / 12000));
+    const rate = Math.min(this.cap / 6, (sp * 420 + slip * 900) * (this.cap / 12000));
     this.carry += rate * dt;
     const n = Math.floor(this.carry); this.carry -= n;
     const ux = vx / sp, uz = vz / sp;
-    const P = this.p0.array as Float32Array, V = this.v.array as Float32Array;
+    const P = this.p0.array as Float32Array, V = this.v.array as Float32Array, H = this.h.array as Float32Array;
+    const rim = sp * (1 + 1.5 * slip); // tread surface speed relative to the hub
     for (let k = 0; k < n; k++) {
       const i = this.head; this.head = (this.head + 1) % this.cap;
-      // Spread births along the contact sweep. Fine grains leave faster
-      // than large clasts and the whole fan broadens under wheel slip.
       const age = (k + this.rnd()) * dt / n;
       const coarse = this.rnd() ** 2, offset = (this.rnd() - 0.5) * 0.39;
-      const kick = (0.22 + 0.45 * Math.min(sp, 2) + 1.2 * slip) * (1 - 0.5 * coarse);
-      const back = kick * (0.55 + this.rnd()), side = kick * (this.rnd() - 0.5) * 0.95;
-      const up = Math.min(1.85, 0.18 + kick * (0.35 + this.rnd()));
-      P[4 * i] = x - vx * age + uz * offset; P[4 * i + 1] = y + 0.05;
-      P[4 * i + 2] = z - vz * age - ux * offset; P[4 * i + 3] = t - age;
-      V[4 * i] = -ux * back + uz * side; V[4 * i + 1] = up; V[4 * i + 2] = -uz * back - ux * side;
-      V[4 * i + 3] = 0.012 + 0.03 * coarse;
+      let fwd: number, up: number, side: number, rel: number, hgt: number;
+      if (this.rnd() < 0.7) {
+        // flung off the tread at angle th behind the contact; lugs add a 0.9..1.8 kick, coarse clasts leave slower
+        const th = 0.3 + 1.5 * this.rnd() ** 1.5, c = Math.cos(th), s = Math.sin(th);
+        const fl = rim * (0.9 + 0.9 * this.rnd()) * (1 - 0.4 * coarse);
+        fwd = sp - fl * c; up = fl * s + 0.1; side = fl * (this.rnd() - 0.5) * 0.5;
+        rel = -r * s; hgt = r * (1 - c);
+      } else {
+        const kick = (0.22 + 0.45 * Math.min(sp, 2) + 1.2 * slip) * (1 - 0.5 * coarse);
+        fwd = -kick * (0.55 + this.rnd()); side = kick * (this.rnd() - 0.5) * 0.95;
+        up = Math.min(1.85, 0.18 + kick * (0.35 + this.rnd()));
+        rel = 0; hgt = 0.05;
+      }
+      P[4 * i] = x - vx * age + ux * rel + uz * offset; P[4 * i + 1] = y + hgt;
+      P[4 * i + 2] = z - vz * age + uz * rel - ux * offset; P[4 * i + 3] = t - age;
+      V[4 * i] = ux * fwd + uz * side; V[4 * i + 1] = up; V[4 * i + 2] = uz * fwd - ux * side;
+      V[4 * i + 3] = 0.014 + 0.032 * coarse;
+      H[i] = hgt;
       if (i < this.lo) this.lo = i; if (i > this.hi) this.hi = i;
     }
   }
@@ -131,11 +147,12 @@ export class Dust {
   /** Uploads what changed and advances the clock. `px` is the drawing-buffer height over 2 tan(fov/2). */
   update(t: number, px: number, sunFrac: number): void {
     this.uniforms.uTime!.value = t; this.uniforms.uPx!.value = px;
-    // lit grains match sunlit regolith (albedo x E); the shadowed side only sees earthshine and the ground's bounce
-    (this.uniforms.uColor!.value as THREE.Color).setRGB(0.6 * sunFrac, 0.58 * sunFrac, 0.55 * sunFrac);
+    // lit grains: regolith albedo x E, plus the fine fraction's strong backscatter so a sunlit spray reads over the soil; the shadowed side only sees earthshine and the ground's bounce
+    (this.uniforms.uColor!.value as THREE.Color).setRGB(0.85 * sunFrac, 0.82 * sunFrac, 0.78 * sunFrac);
     (this.uniforms.uAmb!.value as THREE.Color).setRGB(0.018 + 0.03 * sunFrac, 0.018 + 0.029 * sunFrac, 0.021 + 0.027 * sunFrac);
     if (this.hi >= this.lo) {
       for (const a of [this.p0, this.v]) { a.clearUpdateRanges(); a.addUpdateRange(this.lo * 4, (this.hi - this.lo + 1) * 4); a.needsUpdate = true; }
+      this.h.clearUpdateRanges(); this.h.addUpdateRange(this.lo, this.hi - this.lo + 1); this.h.needsUpdate = true;
       this.lo = Infinity; this.hi = -1;
     }
   }
