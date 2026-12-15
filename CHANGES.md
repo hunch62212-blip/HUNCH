@@ -359,3 +359,4 @@ The list of NASA design features and where each one lives is in `docs/NASA_DESIG
 - 2026-12-14 V2 visual loop run 8: warmer varied rocks with contact shading.
 - 2026-12-14 V2 visual loop run 9: Earth azimuth moved to 140 deg [ASSUMED] (affects comms line of sight and earthshine); round stars.
 - 2026-12-14 V2 visual loop run 10: exposure up and mid-tone lift.
+- 2026-12-14 V2 visual loop run 11: bloom uses only excess light with tighter mips.

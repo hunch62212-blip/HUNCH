@@ -26,7 +26,7 @@ Status: `open` unless marked with the run that fixed it.
 7. [run 8] Rocks and pebbles one grey-blue, pasted on, no contact darkening (hero, nose). `rocks.ts`.
 8. [run 9] No Earth in any camera; plain black sky, tiny stars. `sky.ts`.
 9. [run 10] Exposure low, mid-tones muddy (all). `scene.ts`, `post.ts`.
-10. Lander lamp glow is a blown-out blob (chase, nose). `models.ts`, bloom.
+10. [run 11] Lander lamp glow is a blown-out blob (chase, nose). `models.ts`, bloom.
 11. Strong cyan pool from bay light under the rover (chase, hero). `models.ts`, `uBay`.
 12. Small craters visibly repeat (top). `relief.ts`.
 13. Distant cargo and site items are tiny unlit white blobs (chase, nose). `models.ts`.
@@ -40,6 +40,7 @@ Status: `open` unless marked with the run that fixed it.
 21. Slopes beyond the map edge facing away from the sun go fully black. `massifs.ts`.
 22. One sector of the skyline is a long flat gap (right side, free cam). `massifs.ts`.
 23. Faint purple smudge on the ground left of the rover (free cam).
+24. Red halo around the tail lights still wide. `post.ts`.
 
 ## Run log
 
@@ -99,3 +100,9 @@ One entry per run: number, problem, change, files, check.
 - Files: `v2/src/app/render/{post,scene}.ts`.
 - Check: see FPS checks row 10; `npm run test:quick` passes.
 - New backlog item 23: faint purple smudge on the ground left of the rover (free cam).
+
+### Run 11: blown-out lamp and glint blobs (backlog 10, fixed)
+- Change: only light above the threshold blooms, soft-capped; tighter bloom mips; strength 0.32 to 0.5.
+- Files: `v2/src/app/render/post.ts`.
+- Check: 42.1 fps minimum (free), `npm run test:quick` passes.
+- New backlog item 24: red halo around the tail lights still wide.

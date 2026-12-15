@@ -198,12 +198,18 @@ export class Post {
     this.gtao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, rings: 2, samples: 16 });
     this.gtao.setGBuffer(depth);
     this.gtao.output = GTAOPass.OUTPUT.Off;
-    this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.32, 0.42, 2.2);
+    this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.5, 0, 2.2);
     // NaN/Inf guard at bloom's input: one bad texel blurred over five mips becomes a ~1000 px black rectangle
     const hp = this.bloom.materialHighPassFilter;
     hp.fragmentShader = hp.fragmentShader.replace('vec4 texel = texture2D( tDiffuse, vUv );',
-      'vec4 texel = texture2D( tDiffuse, vUv ); if (any(isnan(texel.rgb)) || any(isinf(texel.rgb))) texel.rgb = vec3(0.0); texel.rgb = clamp(texel.rgb, 0.0, 64.0);');
+      'vec4 texel = texture2D( tDiffuse, vUv ); if (any(isnan(texel.rgb)) || any(isinf(texel.rgb))) texel.rgb = vec3(0.0); texel.rgb = clamp(texel.rgb, 0.0, 64.0);')
+      // Only the energy above the threshold blooms, and that excess is soft-capped: a small lamp lens or sun glint
+      // (luminance ~9) used to push all of itself through five mips and come out as a flat, squarish blob.
+      .replace('gl_FragColor = mix( outputColor, texel, alpha );',
+        'float ex = max(v - luminosityThreshold, 0.0); float kn = ex / (1.0 + ex / 5.0);\n\t\t\tgl_FragColor = mix( outputColor, vec4(texel.rgb * (kn / max(v, 1e-4)), 1.0), alpha );');
     hp.needsUpdate = true;
+    // Weight the tight mips: the wide 1/16 and 1/32 mips upsample into square halos around point sources.
+    (this.bloom as unknown as { compositeMaterial: THREE.ShaderMaterial }).compositeMaterial.uniforms.bloomFactors!.value = [1.0, 0.6, 0.32, 0.14, 0.06];
     this.grade = new THREE.ShaderMaterial({
       uniforms: {
         tDiffuse: { value: this.target.texture }, tDepth: { value: depth }, tAO: { value: this.gtao.gtaoMap },
