@@ -22,7 +22,7 @@
 
 | name | value | why / note |
 |---|---|---|
-| `az` | 0 rad (0 deg) | Earth azimuth seen from the site (north = -Z world) |
+| `az` | 2.443 rad (140 deg) | Earth azimuth seen from the site (north = -Z world) |
 | `el` | 0.1745 rad (10 deg) | Earth elevation; polar sites see Earth low on the horizon |
 
 ## Regolith (Bekker / Janosi)

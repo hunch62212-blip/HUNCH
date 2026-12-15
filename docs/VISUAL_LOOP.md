@@ -23,7 +23,7 @@ Status: `open` unless marked with the run that fixed it.
 5. [run 6] Massifs look like CG noise, uniform blue-grey (wide shots). `massifs.ts`.
 6. [run 7] Off-screen sun starburst streaks across the sky (free). `post.ts` lens().
 7. [run 8] Rocks and pebbles one grey-blue, pasted on, no contact darkening (hero, nose). `rocks.ts`.
-8. No Earth in any camera; plain black sky, tiny stars. `sky.ts`.
+8. [run 9] No Earth in any camera; plain black sky, tiny stars. `sky.ts`.
 9. Exposure low, mid-tones muddy (all). `scene.ts`, `post.ts`.
 10. Lander lamp glow is a blown-out blob (chase, nose). `models.ts`, bloom.
 11. Strong cyan pool from bay light under the rover (chase, hero). `models.ts`, `uBay`.
@@ -86,3 +86,8 @@ One entry per run: number, problem, change, files, check.
 - Change: per-type rock colours, soil blend and darkening at the base, greyer sky light, soft contact patch under near rocks.
 - Files: `v2/src/app/render/rocks.ts`.
 - Check: 40.0 fps minimum (free), `npm run test:quick` passes.
+
+### Run 9: no Earth in the sky, tiny stars (backlog 8, fixed)
+- Change: Earth azimuth 0 to 140 deg [ASSUMED] so default cameras see it (comms line of sight and earthshine follow it); round stars sized by brightness.
+- Files: `v2/src/app/render/sky.ts`, `v2/src/params/env.ts`, `v2/docs/{PARAMS,ASSUMPTIONS}.md`.
+- Check: 40.3 fps minimum, `npm run test:quick` passes, long tests 19/19.

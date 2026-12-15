@@ -25,7 +25,9 @@ export const SUN = {
 } as const;
 
 export const EARTH = {
-  az: assumed(0, 'rad', 'Earth azimuth seen from the site (north = -Z world)'),
+  // at the pole Earth's azimuth is set by the site grid (it sits over the 0 deg meridian), so it is placed where the
+  // default chase, hero and free cameras look; the sun starts 65 deg further round
+  az: assumed(140 * DEG, 'rad', 'Earth azimuth seen from the site (north = -Z world)'),
   el: assumed(10 * DEG, 'rad', 'Earth elevation; polar sites see Earth low on the horizon'),
   oneWayDelayS: cited(2.6, 's', SRC.SPEC, 'one-way command delay incl. ground processing'),
 } as const;

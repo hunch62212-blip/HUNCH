@@ -64,7 +64,7 @@ export class Sky {
   private readonly sun: THREE.Sprite; private readonly glare: THREE.Sprite;
   readonly earthDir: THREE.Vector3;
   private readonly R = 10000;
-  private readonly starMat: THREE.PointsMaterial;
+  private readonly starMat: THREE.ShaderMaterial;
   private readonly earthU: Record<string, THREE.IUniform>;
 
   constructor() {
@@ -85,7 +85,25 @@ export class Sky {
     }
     const sg = new THREE.BufferGeometry();
     sg.setAttribute('position', new THREE.BufferAttribute(pos, 3)); sg.setAttribute('color', new THREE.BufferAttribute(col, 3));
-    this.starMat = new THREE.PointsMaterial({ size: 1.5, sizeAttenuation: false, vertexColors: true, depthWrite: false, toneMapped: false, transparent: true, blending: THREE.AdditiveBlending });
+    // per-star size from brightness: bright stars get a larger round core with a soft edge (a point-spread), faint
+    // ones stay at ~1.6 px, so the field reads at 1080p instead of a uniform dust of 1.5 px squares
+    const sizes = new Float32Array(N);
+    for (let i = 0; i < N; i++) { const b = Math.max(col[3 * i]!, col[3 * i + 1]!, col[3 * i + 2]!); sizes[i] = 1.6 + 4.2 * Math.sqrt(Math.min(1, b)); }
+    sg.setAttribute('size', new THREE.BufferAttribute(sizes, 1));
+    this.starMat = new THREE.ShaderMaterial({
+      uniforms: { opacity: { value: 1 } },
+      vertexShader: /* glsl */ `
+        attribute float size; varying vec3 vC;
+        void main() { vC = color; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); gl_PointSize = size; }`,
+      fragmentShader: /* glsl */ `
+        uniform float opacity; varying vec3 vC;
+        void main() {
+          float r = length(gl_PointCoord - 0.5) * 2.0;
+          float a = exp(-r * r * 3.5) * (1.0 - smoothstep(0.85, 1.0, r));
+          gl_FragColor = vec4(vC * a * 2.2 * opacity, 1.0);
+        }`,
+      vertexColors: true, depthWrite: false, toneMapped: false, transparent: true, blending: THREE.AdditiveBlending,
+    });
     const stars = new THREE.Points(sg, this.starMat);
     stars.frustumCulled = false; stars.renderOrder = -2;
     this.root.add(stars);
@@ -124,7 +142,7 @@ export class Sky {
     const sm = this.sun.material as THREE.SpriteMaterial;
     sm.opacity = Math.max(0.05, frac); sm.color.setScalar(1 + 24 * frac);
     // A separate sky exposure preserves the brightest stars in the cinematic view.
-    this.starMat.opacity = 1 - 0.82 * THREE.MathUtils.smoothstep(frac, 0, 0.5);
+    this.starMat.uniforms.opacity!.value = 1 - 0.82 * THREE.MathUtils.smoothstep(frac, 0, 0.5);
     (this.glare.material as THREE.SpriteMaterial).opacity = 0.6 * frac;
   }
 }

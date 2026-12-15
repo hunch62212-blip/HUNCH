@@ -52,7 +52,7 @@ Every number the simulator uses, with its unit, confidence and source. Values ar
 
 | name | value | confidence | source | note |
 |---|---|---|---|---|
-| `az` | 0 rad (0 deg) | assumed | engineering estimate | Earth azimuth seen from the site (north = -Z world) |
+| `az` | 2.443 rad (140 deg) | assumed | engineering estimate | Earth azimuth seen from the site (north = -Z world) |
 | `el` | 0.1745 rad (10 deg) | assumed | engineering estimate | Earth elevation; polar sites see Earth low on the horizon |
 | `oneWayDelayS` | 2.6 s | cited | AEGIS-V2 rebuild brief (docs/agent-prompts/REBUILD_PROMPT.md) | one-way command delay incl. ground processing |
 
