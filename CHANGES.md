@@ -374,3 +374,4 @@ The list of NASA design features and where each one lives is in `docs/NASA_DESIG
 - 2026-12-14 V2 visual loop run 23: lens-flare ghosts only draw with the sun in frame.
 - 2026-12-14 V2 visual loop run 24: saturated lamps bloom less; tail-light halo tightened.
 - 2026-12-14 V2 visual loop run 25: far shadow normal bias 2.5 to 0.5 m; continuous berm shadow. Loop stopped after 25 runs.
+- 2026-12-14 pi-top [4] prepped as the rover Pi (pi-topOS, Tailscale `pi-top-rover`): watchdog 15 s, journald cap, web UI service (sim), ntfy health alerts, `rover-status`, VEX udev rule and link check, ssh hardening, `pi/deploy.sh`, config backup script, ROS 2 in Docker plan (`docs/prototype/PITOP_SETUP.md`, `PITOP_ROS2_PLAN.md`). Nothing tested with a Brain or LiDAR.

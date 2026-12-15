@@ -1,0 +1,8 @@
+[Unit]
+Description=AEGIS rover health check (ntfy alerts)
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/opt/aegis/rover-health-alert.sh check
+Nice=10

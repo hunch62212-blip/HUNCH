@@ -19,6 +19,7 @@ One line per doc. Read the one you need; do not open them all. Prefer `graphify 
 | (code) firmware/exp_arm/ | EXP Brain arm and cargo node: host-tested C++ core and PROS glue (not yet run on a Brain) |
 | (code) firmware/vex_common/ | Shared CRC16 and frame parser header used by v5_drive and exp_arm |
 | prototype/MANUAL.md | Prototype build manual: print, wiring, VEX and Pi 4 setup, lab map and waypoints, calibration, checklists |
+| prototype/PITOP_SETUP.md | pi-top [4] rover brain: how to reach it, what is set up, shutdown, Wi-Fi, Tailscale key expiry, config backup |
 | (code) firmware/v5_drive/include/avoid_core.h | Obstacle governor, auto-roam and command priority for the V5 Brain (host-tested) |
 | (code) pi/ | Pi 4 stack: ROS 2 bridge, Nav2/SLAM config, lab waypoint web UI (sim mode tested) |
 | (code) cad/fusion/tools/print_check.py | Print manifest and bed-fit check for the STLs |

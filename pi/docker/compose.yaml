@@ -1,0 +1,23 @@
+# Run from repo root on the Pi:  docker compose -f pi/docker/compose.yaml up -d
+services:
+  aegis-nav:
+    image: aegis-ros:jazzy
+    build:
+      context: ../..
+      dockerfile: pi/docker/Dockerfile
+    restart: unless-stopped          # comes back after a power cut
+    network_mode: host               # DDS discovery + web UI reach the host/Tailscale
+    privileged: false
+    group_add: ["dialout"]
+    devices:                         # /dev/vex_drive comes from pi/udev/99-vex.rules; the LiDAR is /dev/ttyUSB0 until a udev rule exists
+      - /dev/vex_drive:/dev/vex_drive
+      - /dev/ttyUSB0:/dev/ttyUSB0
+    environment:
+      - ROS_DOMAIN_ID=42
+      - RMW_IMPLEMENTATION=rmw_fastrtps_cpp
+    volumes:
+      - ${HOME}/maps:/maps
+    mem_limit: 2800m                 # leave room for pi-topd and Tailscale
+    logging:
+      driver: json-file
+      options: {max-size: "10m", max-file: "3"}

@@ -19,3 +19,22 @@ pip install aiohttp pillow numpy pyyaml
 python3 pi/webui/server.py --backend sim      # then open http://localhost:8080
 python3 -m pytest pi/tests                     # planner, bridge and simulator tests
 ```
+
+## Deploy from the Mac
+
+`pi/deploy.sh` rsyncs `pi/` and `firmware/` to `~/aegis` on the Pi (no `--delete` unless `--clean`).
+
+```bash
+pi/deploy.sh                 # sync only
+pi/deploy.sh --test          # sync, then pytest pi/tests firmware/pi_link on the Pi
+pi/deploy.sh --restart       # sync, then restart installed aegis-* units
+pi/deploy.sh --clean         # also delete files on the Pi that no longer exist here
+ROVER_HOST=other pi/deploy.sh --test   # host defaults to "rover"
+```
+
+## Web UI at boot on the pi-top (sim backend)
+
+`systemd/aegis-webui-sim.service` runs `server.py --backend sim` as user `pi` on port 8080, restarts always, starts at boot. Install on the Pi (do not enable it together with `aegis-webui.service`, same port):
+
+    sudo cp ~/aegis/pi/systemd/aegis-webui-sim.service /etc/systemd/system/ && sudo systemctl daemon-reload && sudo systemctl enable --now aegis-webui-sim
+    curl http://pi-top-rover:8080/        # from the tailnet

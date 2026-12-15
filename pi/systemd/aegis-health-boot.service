@@ -1,0 +1,12 @@
+[Unit]
+Description=AEGIS rover online notification (once per boot)
+After=network-online.target tailscaled.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/opt/aegis/rover-health-alert.sh boot
+TimeoutStartSec=240
+
+[Install]
+WantedBy=multi-user.target
