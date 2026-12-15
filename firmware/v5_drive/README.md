@@ -18,6 +18,10 @@ Firmware for the big (V5) Brain. See `docs/VEX_HARDWARE_PLAN.md` and `docs/VEX_P
 2. Check the port map in `main.cpp` (1-4 drive, 5 inertial) and flip `reversed` flags until +velocity drives forward.
 3. Run `firmware/pi_link/vexlink.py` against the Brain and the bench tests in the spec §5.
 
+## Toolchain (macOS)
+- `pros-cli` 3.5.6 in a venv needs `setuptools<81` and `sentry-sdk<2` installed beside it.
+- PROS kernel 4.2.3 needs `arm-none-eabi-gcc` 14 or newer (ARM GNU Toolchain 14.2.rel1 works; 13.3 fails on `--std=gnu++26`). It must be on PATH before `make_pros_project.sh`, or the sources are not copied.
+
 ## Open items
 - `[VERIFY]` blocking `getchar()` behaviour, serial throughput and the 50 Hz command rate on the Brain.
 - `[ASSUMED]` limits `VX_MAX`, `WZ_MAX`, wheel radius 0.0508 m and track 0.554 m are taken from the VEX CAD (`cad/fusion/vex/vex_lib.py`); confirm on the built rover with the spin test.
