@@ -19,7 +19,7 @@ Status: `open` unless marked with the run that fixed it.
 1. [run 2] Pad berm looks like a smooth extruded wall. `models.ts` bermRing().
 2. [run 3] Shadows tinted too blue (hero, chase). `post.ts` grade.
 3. [run 4] Mid-distance plain 50-300 m soft and flat (chase). `terrain.ts`.
-4. Hard straight seam where plain meets massif apron (nose, chase). `massifs.ts`.
+4. [run 5] Hard straight seam where plain meets massif apron (nose, chase). `massifs.ts`.
 5. Massifs look like CG noise, uniform blue-grey (wide shots). `massifs.ts`.
 6. Off-screen sun starburst streaks across the sky (free). `post.ts` lens().
 7. Rocks and pebbles one grey-blue, pasted on, no contact darkening (hero, nose). `rocks.ts`.
