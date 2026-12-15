@@ -68,7 +68,7 @@ uniform float uHalf, uSpacing, uN;
 uniform vec3 uCam, uSunDir, uSunColor, uEarthDir, uEarthColor;
 uniform vec3 uFeet[6];
 uniform float uAlbedo, uDetail, uShowLod, uHasHorizon;
-uniform vec3 uBay; uniform float uBayPower;
+uniform vec3 uBay, uBayColor; uniform float uBayPower;
 uniform vec3 uHeadPos, uHeadDir; uniform float uHeadI;
 uniform vec4 uPad; // x, z, radius, brightness
 uniform vec4 uDock;
@@ -315,7 +315,7 @@ void main() {
   float bayR2 = dot(toBay, toBay);
   if (bayR2 < 49.0) {
     float fade = 1.0 - pow(bayR2 / 49.0, 2.0);
-    col += a3 * vec3(0.035,0.67,1.0) * uBayPower * fade * fade *
+    col += a3 * uBayColor * uBayPower * fade * fade *
       max(dot(N, toBay), 0.0) / (3.141593 * pow(max(bayR2, 0.01), 1.5));
   }
   if (uHeadI > 0.0) {
@@ -395,7 +395,7 @@ export class TerrainRenderer {
       uEarthDir: { value: new THREE.Vector3(0, 0.2, -1).normalize() }, uEarthColor: { value: new THREE.Color(0.016, 0.02, 0.028) },
       uFeet: { value: new Float32Array(18) },
       uAlbedo: { value: 0.16 }, uDetail: { value: 1 }, uShowLod: { value: 0 }, uHasHorizon: { value: 0 },
-      uBay: { value: new THREE.Vector3() }, uBayPower: { value: 0 },
+      uBay: { value: new THREE.Vector3() }, uBayPower: { value: 0 }, uBayColor: { value: new THREE.Color(0x34d6ff) },
       uHeadPos: { value: new THREE.Vector3() }, uHeadDir: { value: new THREE.Vector3(1, 0, 0) }, uHeadI: { value: 0 },
       uPad: { value: new THREE.Vector4(0, 0, 0, 0) }, uTrack: { value: null }, uGN: { value: null }, uGN2: { value: null }, uGH: { value: null }, uGH2: { value: null }, uGround: { value: 0 }, uTrackRect: { value: new THREE.Vector4(0, 0, 0, 0) }, uDock: { value: new THREE.Vector4(0, 0, 0, 0) },
     }]);

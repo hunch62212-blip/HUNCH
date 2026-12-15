@@ -990,7 +990,10 @@ export class RoverModel {
     this.carriage.position.y = cy;
     for (const sc of this.screws) sc.rotation.y = (s / SCREW_LEAD) * Math.PI * 2;
     this.headlight.intensity = night ? 215 : 0;
-    this.bay.intensity = night ? 17 : 22;
+    // Under-deck work lamp: a cyan accent at night; in daylight a weak, near-neutral fill so the sunlit
+    // ground doesn't get a saturated cyan pool under the rover.
+    this.bay.intensity = night ? 17 : 5;
+    this.bay.color.setHex(night ? 0x34d6ff : 0xc4dcf0);
     for (let k = 0; k < f[F.nCargo]!; k++) {
       if (f[F.cargo + k * CARGO_STRIDE + 4] === 1) this.bay.intensity = 0;
     }

@@ -463,6 +463,7 @@ export class Scene3D {
     u.uHeadI!.value = night ? 3.2 : 0;
     (u.uBay!.value as THREE.Vector3).copy(this.rover.bay.getWorldPosition(this.tmp));
     u.uBayPower!.value = this.rover.bay.intensity;
+    (u.uBayColor!.value as THREE.Color).copy(this.rover.bay.color);
     u.uShowLod!.value = this.overlays.on.lod ? 1 : 0;
     this.overlays.update(f, linked);
     this.sky.update(this.camera.position, sx, sy, sz, frac);
