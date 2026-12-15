@@ -142,8 +142,10 @@ void main() {
   col += alb * tint * uEarthColor * lunarLambert(N, uEarthDir, V);
   vec2 lh = uSunDir.xz / max(length(uSunDir.xz), 1e-4), nh = N.xz / max(length(N.xz), 1e-4);
   float vf = (0.16 + 0.5 * (1.0 - N.y)) * (0.65 - 0.35 * dot(nh, lh) * min(length(N.xz) * 4.0, 1.0));
-  col += alb * tint * uSunColor * (0.13 * (0.03 + max(uSunDir.y, 0.0)) * vf);
-  col += vec3(0.0032, 0.0031, 0.0029) * (0.5 + 0.5 * N.y); // neutral floor (was blue: the shaded slopes went navy)
+  // the bounce keeps a floor at a grazing sun: sunlit ground still lights the slopes facing away from the sun, so they
+  // read as very dark terrain with form, not holes in the sky
+  col += alb * tint * uSunColor * (0.13 * (0.11 + max(uSunDir.y, 0.0)) * vf);
+  col += vec3(0.0058, 0.0056, 0.0052) * (0.3 + 0.7 * N.y); // neutral floor (was blue: the shaded slopes went navy)
   gl_FragColor = vec4(col, 1.0);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>

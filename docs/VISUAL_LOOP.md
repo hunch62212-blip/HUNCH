@@ -39,7 +39,7 @@ Status: `open` unless marked with the run that fixed it.
 18. [run 18] Top-view crater shadows flat, no bounce-lit rims. `terrain.ts`.
 19. [run 19] Berm casts a sawtooth shadow on the pad; hard toe edge (top). `models.ts`.
 20. [run 20] Ground past about 300 m still smooth. `terrain.ts`.
-21. Slopes beyond the map edge facing away from the sun go fully black. `massifs.ts`.
+21. [run 21] Slopes beyond the map edge facing away from the sun go fully black. `massifs.ts`.
 22. One sector of the skyline is a long flat gap (right side, free cam). `massifs.ts`.
 23. Faint purple smudge on the ground left of the rover (free cam).
 24. Red halo around the tail lights still wide. `post.ts`.
@@ -158,3 +158,8 @@ One entry per run: number, problem, change, files, check.
 - Change: far-plain terrain layer (7 to 30 m craters, soil patches) from about 220 m; near pixels pay nothing.
 - Files: `v2/src/app/render/terrain.ts`.
 - Check: FPS checkpoint min 42.7 idle / 43.3 driving, `npm run test:quick` passes.
+
+### Run 21: black slopes beyond the map edge (backlog 21, fixed)
+- Change: bounce light keeps a floor at grazing sun; neutral fill brighter and follows slope angle.
+- Files: `v2/src/app/render/massifs.ts`.
+- Check: 43.1 fps minimum (free), `npm run test:quick` passes.
