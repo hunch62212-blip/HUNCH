@@ -319,9 +319,16 @@ void main() {
   #ifdef USE_SHADOWMAP
   sh = getShadowMask();
   #endif
+  float shMap = sh; // near shadow map only (rover, rocks), before the map-wide horizon mask
   if (uHasHorizon > 0.5) sh = min(sh, texture2D(uHorizon, (vWorld.xz + uHalf) / (2.0 * uHalf)).r);
   vec3 a3 = tint * alb;
-  vec3 col = a3 * uSunColor * lunarLambert(N, uSunDir, V) * sh * microSh;
+  vec3 sunLit = a3 * uSunColor * lunarLambert(N, uSunDir, V) * microSh;
+  vec3 col = sunLit * sh;
+  // the rover's own cast shadow is only a few metres wide: its floor sees the sunlit regolith around it and the
+  // rover's lit side panels, so it keeps a faint copy of the local sunlit shading (ripples, rocks, wheel ruts stay
+  // readable). Local to the rover, so crater and horizon shadows elsewhere stay near-black. [ASSUMED] 12 % fill, fading out 10-30 m from the rover (low-sun shadows run long)
+  vec2 dR = vWorld.xz - uBay.xz;
+  col += sunLit * (0.12 * (1.0 - shMap) * (1.0 - smoothstep(10.0, 30.0, length(dR))));
   // shadow fill, no omni floor: earthshine from Earth's direction with the same photometry, plus light scattered by
   // the sunlit regolith around the point (radiance ~ albedo x E x sin(elevation)). A face sees more lit ground the
   // more it tilts, and regolith backscatters, so faces turned away from the sun (they see lit ground at low phase)

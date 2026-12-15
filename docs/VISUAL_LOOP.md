@@ -34,7 +34,7 @@ Status: `open` unless marked with the run that fixed it.
 14. [run 14] Wheels read as grey mesh cylinders, no lugs or soil contact (chase, hero). `models.ts`, `cadRover.ts`.
 15. [run 15] Wheel tracks faint with no rut depth (driving). `tracks.ts`.
 16. [run 16] No visible dust while driving. `dust.ts`.
-17. Rover shadow near-black and hides terrain detail. `scene.ts`, `post.ts`.
+17. [run 17] Rover shadow near-black and hides terrain detail. `scene.ts`, `post.ts`.
 18. Top-view crater shadows flat, no bounce-lit rims. `terrain.ts`.
 19. Berm casts a sawtooth shadow on the pad; hard toe edge (top). `models.ts`.
 20. Ground past about 300 m still smooth. `terrain.ts`.
@@ -42,7 +42,8 @@ Status: `open` unless marked with the run that fixed it.
 22. One sector of the skyline is a long flat gap (right side, free cam). `massifs.ts`.
 23. Faint purple smudge on the ground left of the rover (free cam).
 24. Red halo around the tail lights still wide. `post.ts`.
-25. No visible wheel contact in the rover shadow; tyres have no lugs. `cadRover.ts`.
+25. [run 17, lugs still open as 26] No visible wheel contact in the rover shadow; tyres have no lugs. `cadRover.ts`.
+26. Tyres have no lugs. `cadRover.ts`.
 
 ## Run log
 
@@ -134,3 +135,8 @@ One entry per run: number, problem, change, files, check.
 - Change: most grains leave the wheel's trailing quarter on ballistic arcs; larger, brighter when sunlit, emitted more often.
 - Files: `v2/src/app/render/{dust,scene}.ts`.
 - Check: 43.6 fps minimum driving (free), `npm run test:quick` passes.
+
+### Run 17: near-black rover shadow (backlog 17 and 25, fixed)
+- Change: terrain adds back 12 % regolith bounce inside the near shadow map, fading 10 to 30 m out; stronger ground bounce on the rover.
+- Files: `v2/src/app/render/{terrain,scene}.ts`.
+- Check: 43.1 fps minimum (free), `npm run test:quick` passes.

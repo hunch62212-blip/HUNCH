@@ -433,7 +433,8 @@ export class Scene3D {
     (u.uEarthColor!.value as THREE.Color).setRGB(0.065 * ePhase, 0.125 * ePhase, 0.24 * ePhase);
     (this.massifs.uniforms.uEarthColor!.value as THREE.Color).setRGB(0.065 * ePhase, 0.125 * ePhase, 0.24 * ePhase);
     this.earth.intensity = 0.64 * ePhase;
-    this.bounce.intensity = 0.37 + ground * 1.15;
+    // regolith bounce keeps wheels and the underside faintly shaped inside the rover's own shadow
+    this.bounce.intensity = 0.37 + ground * 1.6;
     const mu = this.massifs.uniforms;
     (mu.uSunDir!.value as THREE.Vector3).set(sx, sy, sz);
     this.massifs.updateShadow(this.renderer, mu.uSunDir!.value as THREE.Vector3);
