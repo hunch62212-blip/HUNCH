@@ -14,6 +14,7 @@ Firmware for the big (V5) Brain. See `docs/VEX_HARDWARE_PLAN.md` and `docs/VEX_P
 - Any wheel at or above 55 C stops all four wheels.
 
 ## To run on hardware
+Short way: plug the Brain in by USB and run `./upload.sh` (copies the sources, tests, builds, uploads; `--build` skips the upload). Manual steps:
 1. `pros conduct new-project` in a new folder, copy `include/drive_core.h`, `../vex_common/link.h` and `src/main.cpp` in, `pros make`, `pros upload`.
 2. Check the port map in `main.cpp` (1-4 drive, 5 inertial) and flip `reversed` flags until +velocity drives forward.
 3. Run `firmware/pi_link/vexlink.py` against the Brain and the bench tests in the spec §5.
