@@ -11,33 +11,64 @@ import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import type { Tier } from './quality.ts';
 
 const GRADE_VERT = /* glsl */ `
-varying vec2 vUv;
-void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }
-`;
-
-const GRADE_FRAG = /* glsl */ `
-#include <common>
-#include <tonemapping_pars_fragment>
-uniform sampler2D tDiffuse, tDepth, tAO;
-uniform float uExposure, uTime, uAO, uAspect, uFlare, uGrain, uVignette, uCA, uSharpen;
+uniform sampler2D tDepth;
 uniform vec3 uSun; // xy = sun in uv, z = 1 when in front of the camera
-uniform vec2 uTexel;
+uniform float uAspect;
 varying vec2 vUv;
-
-float hash(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
-vec3 toSRGB(vec3 c) { return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)); }
-
-// how much of the sun disc is unblocked: depth samples around its centre (far plane = sky)
+varying float vSunVis;
+// how much of the sun disc is unblocked: depth samples around its centre (far plane = sky). The same for every pixel,
+// so it runs per vertex (3 vertices) instead of per pixel (2 million).
 float sunVisible() {
   if (uSun.z < 0.5) return 0.0;
+  // a sun well outside the frame throws no ghosts or halo (and the grade skips the lens work for every pixel)
+  vec2 out2 = max(max(-uSun.xy, uSun.xy - 1.0), 0.0);
+  float edge = 1.0 - smoothstep(0.0, 0.08, max(out2.x, out2.y));
+  if (edge <= 0.0) return 0.0;
   float v = 0.0;
   for (int i = 0; i < 12; i++) {
     float a = float(i) * 2.39996, r = 0.004 + 0.0025 * float(i);
     vec2 p = uSun.xy + vec2(cos(a) * r / uAspect, sin(a) * r);
     if (p.x < 0.0 || p.x > 1.0 || p.y < 0.0 || p.y > 1.0) { v += 0.5; continue; }
-    v += step(1.0, texture2D(tDepth, p).x); // only the far plane (sky) counts; massifs at 10 km no longer leak
+    v += step(1.0, textureLod(tDepth, p, 0.0).x); // only the far plane (sky) counts; massifs at 10 km no longer leak
   }
-  return v / 12.0;
+  return v / 12.0 * edge;
+}
+void main() { vUv = uv; vSunVis = sunVisible(); gl_Position = vec4(position.xy, 0.0, 1.0); }
+`;
+
+const GRADE_FRAG = /* glsl */ `
+#include <common>
+#include <tonemapping_pars_fragment>
+uniform sampler2D tDiffuse, tDepth, tAO, tBloom;
+uniform float uExposure, uTime, uAO, uAspect, uFlare, uGrain, uVignette, uCA, uSharpen, uBloom, uNear, uFar;
+uniform vec3 uSun; // xy = sun in uv, z = 1 when in front of the camera
+uniform vec2 uTexel, uAOTexel;
+varying vec2 vUv;
+varying float vSunVis;
+
+float hash(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
+vec3 toSRGB(vec3 c) { return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)); }
+
+float viewZ(float d) { return uNear * uFar / (uFar - d * (uFar - uNear)); }
+
+// AO is computed at half resolution; a joint bilateral upsample (the four nearest AO texels, weighted by how close
+// their depth is to this pixel's) keeps it from bleeding across silhouettes (rover legs against far ground)
+float aoUp(vec2 uv) {
+  if (uAOTexel.x <= 0.0) return texture2D(tAO, uv).r;
+  vec2 st = uv / uAOTexel - 0.5, f = fract(st), b = (floor(st) + 0.5) * uAOTexel;
+  float z = viewZ(texture2D(tDepth, uv).x);
+  float sum = 0.0, wsum = 0.0;
+  for (int i = 0; i < 4; i++) {
+    vec2 o = vec2(float(i & 1), float(i >> 1));
+    vec2 t = b + o * uAOTexel;
+    float w = (o.x > 0.5 ? f.x : 1.0 - f.x) * (o.y > 0.5 ? f.y : 1.0 - f.y) + 1e-3;
+    float dz = abs(viewZ(texture2D(tDepth, t).x) - z) / z;
+    w *= 1.0 / (1e-3 + dz * dz * 400.0 + dz);
+    float a = texture2D(tAO, t).r;
+    if (isnan(a)) a = 1.0;
+    sum += a * w; wsum += w;
+  }
+  return sum / wsum;
 }
 
 vec3 lens(vec2 uv, float vis) {
@@ -87,14 +118,19 @@ void main() {
     if (!(any(isnan(sh)) || any(isinf(sh)))) hdr = clamp(sh, mn, mx);
   }
   if (uAO > 0.0) {
-    float ao = texture2D(tAO, uv).r;
+    float ao = aoUp(uv);
     if (isnan(ao)) ao = 1.0;
     // ambient occlusion darkens the fill, not direct sun: fade it out on brightly lit pixels
     float lit = smoothstep(0.05, 0.5, dot(hdr, vec3(0.2126, 0.7152, 0.0722)));
     hdr *= mix(1.0, ao, uAO * (1.0 - 0.75 * lit));
   }
-  float vis = sunVisible();
-  hdr += lens(uv, vis) * uFlare;
+  // bloom was rendered from the HDR target; adding it here spares a full-screen blend back into the multisampled
+  // target (which would reload and resolve all 4 samples a second time)
+  if (uBloom > 0.0) {
+    vec3 bl = texture2D(tBloom, uv).rgb;
+    if (!(any(isnan(bl)) || any(isinf(bl)))) hdr += bl;
+  }
+  hdr += lens(uv, vSunVis) * uFlare;
   hdr *= uExposure;
   vec3 col = AgXToneMapping(hdr);
   // punchy filmic contrast around mid grey and a little saturation back (AgX is soft)
@@ -118,6 +154,16 @@ void main() {
 }
 `;
 
+const BLUR_X = new THREE.Vector2(1, 0), BLUR_Y = new THREE.Vector2(0, 1);
+
+/** The UnrealBloomPass members renderBloom drives (public in the JS, partly untyped in the .d.ts). */
+interface BloomInternals {
+  highPassUniforms: Record<string, THREE.IUniform>; materialHighPassFilter: THREE.ShaderMaterial; threshold: number;
+  fsQuad: FullScreenQuad; renderTargetBright: THREE.WebGLRenderTarget; nMips: number;
+  separableBlurMaterials: THREE.ShaderMaterial[]; renderTargetsHorizontal: THREE.WebGLRenderTarget[]; renderTargetsVertical: THREE.WebGLRenderTarget[];
+  compositeMaterial: THREE.ShaderMaterial; strength: number; radius: number; bloomTintColors: THREE.Vector3[];
+}
+
 export class Post {
   readonly target: THREE.WebGLRenderTarget;
   private readonly gtao: GTAOPass;
@@ -127,6 +173,7 @@ export class Post {
   readonly grade: THREE.ShaderMaterial;
   private w = 1; private h = 1;
   private aoMode: 0 | 1 | 2 = 0; private bloomOn = false;
+  private readonly clear = new THREE.Color();
   exposure = 1;
   /** sun position in uv and whether it is in front */
   readonly sun = new THREE.Vector3();
@@ -156,7 +203,9 @@ export class Post {
         tDiffuse: { value: this.target.texture }, tDepth: { value: depth }, tAO: { value: this.gtao.gtaoMap },
         uExposure: { value: 1 }, uTime: { value: 0 }, uAO: { value: 0 }, uAspect: { value: 1 }, uFlare: { value: 1 },
         uGrain: { value: 0.009 }, uVignette: { value: 0.23 }, uCA: { value: 0.001 }, uSharpen: { value: 0 },
-        uSun: { value: this.sun }, uTexel: { value: new THREE.Vector2() },
+        uSun: { value: this.sun }, uTexel: { value: new THREE.Vector2() }, uAOTexel: { value: new THREE.Vector2() },
+        tBloom: { value: this.bloom.renderTargetsHorizontal[0]!.texture }, uBloom: { value: 0 },
+        uNear: { value: camera.near }, uFar: { value: camera.far },
       },
       vertexShader: GRADE_VERT, fragmentShader: GRADE_FRAG, depthTest: false, depthWrite: false, toneMapped: false, // own AgX call below
     });
@@ -165,6 +214,7 @@ export class Post {
 
   setTier(t: Tier): void {
     this.aoMode = t.ao; this.bloomOn = t.bloom;
+    this.grade.uniforms.uBloom!.value = t.bloom ? 1 : 0;
     this.grade.uniforms.uAO!.value = t.ao > 0 ? 0.9 : 0;
     this.grade.uniforms.uSharpen!.value = t.name === 'max' || t.name === 'ultra' ? 0.5 : t.name === 'high' ? 0.45 : 0;
     this.setSize(this.w, this.h);
@@ -175,7 +225,9 @@ export class Post {
     this.w = w; this.h = h;
     this.target.setSize(w, h);
     const k = this.aoMode === 2 ? 1 : 0.5;
-    this.gtao.setSize(Math.max(1, Math.round(w * k)), Math.max(1, Math.round(h * k)));
+    const aw = Math.max(1, Math.round(w * k)), ah = Math.max(1, Math.round(h * k));
+    this.gtao.setSize(aw, ah);
+    (this.grade.uniforms.uAOTexel!.value as THREE.Vector2).set(k < 1 ? 1 / aw : 0, k < 1 ? 1 / ah : 0);
     this.bloom.setSize(w, h);
     this.grade.uniforms.uAspect!.value = w / Math.max(1, h);
     (this.grade.uniforms.uTexel!.value as THREE.Vector2).set(1 / w, 1 / h);
@@ -187,11 +239,39 @@ export class Post {
     r.clear();
     r.render(this.scene, this.camera);
     if (this.aoMode > 0) this.gtao.render(r, this.target, this.target, 0, false);
-    if (this.bloomOn) this.bloom.render(r, this.target, this.target, 0, false);
+    if (this.bloomOn) this.renderBloom();
     const u = this.grade.uniforms;
+    u.uNear!.value = this.camera.near; u.uFar!.value = this.camera.far;
     u.uExposure!.value = this.exposure; u.uTime!.value = timeS;
     r.setRenderTarget(null);
     this.quad.render(r);
+  }
+
+  /** UnrealBloomPass without its last step (the additive blend into the input): the grade pass adds the result. */
+  private renderBloom(): void {
+    const r = this.renderer, b = this.bloom as unknown as BloomInternals;
+    const autoClear = r.autoClear; r.autoClear = false;
+    r.getClearColor(this.clear); const clearA = r.getClearAlpha();
+    r.setClearColor(0x000000, 0);
+    b.highPassUniforms.tDiffuse!.value = this.target.texture;
+    b.highPassUniforms.luminosityThreshold!.value = b.threshold;
+    b.fsQuad.material = b.materialHighPassFilter;
+    r.setRenderTarget(b.renderTargetBright); r.clear(); b.fsQuad.render(r);
+    let input = b.renderTargetBright;
+    for (let i = 0; i < b.nMips; i++) {
+      const m = b.separableBlurMaterials[i]!;
+      b.fsQuad.material = m;
+      m.uniforms.colorTexture!.value = input.texture; m.uniforms.direction!.value = BLUR_X;
+      r.setRenderTarget(b.renderTargetsHorizontal[i]!); r.clear(); b.fsQuad.render(r);
+      m.uniforms.colorTexture!.value = b.renderTargetsHorizontal[i]!.texture; m.uniforms.direction!.value = BLUR_Y;
+      r.setRenderTarget(b.renderTargetsVertical[i]!); r.clear(); b.fsQuad.render(r);
+      input = b.renderTargetsVertical[i]!;
+    }
+    const c = b.compositeMaterial.uniforms;
+    c.bloomStrength!.value = b.strength; c.bloomRadius!.value = b.radius; c.bloomTintColors!.value = b.bloomTintColors;
+    b.fsQuad.material = b.compositeMaterial;
+    r.setRenderTarget(b.renderTargetsHorizontal[0]!); r.clear(); b.fsQuad.render(r);
+    r.setClearColor(this.clear, clearA); r.autoClear = autoClear;
   }
 
   dispose(): void {

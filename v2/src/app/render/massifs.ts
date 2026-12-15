@@ -4,12 +4,15 @@
 // shader marches toward the sun through the ring heights (a polar height texture) for long self-shadows on the
 // slopes, which is what gives the far field depth on an airless world.
 import * as THREE from 'three';
+import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { impactRelief, RELIEF } from './relief.ts';
 import type { TerrainData } from '../worker/protocol.ts';
 
 const NA = 1024; // angular samples
 const NR = 160; // radial samples
 const R0 = 1100, R1 = 8200;
+/** baked sun-shadow map over the ring (angular x radial texels) */
+const SA = 2048, SR = 512;
 
 function makeNoise(seed: number): (x: number, y: number) => number {
   const perm = new Uint8Array(512);
@@ -37,16 +40,9 @@ void main() {
 }
 `;
 
-const FRAG = /* glsl */ `
-${RELIEF}
-#include <common>
+const RING = /* glsl */ `
 uniform sampler2D uH;
-uniform vec3 uSunDir, uSunColor, uEarthDir, uEarthColor, uCam;
-uniform float uR0, uR1, uAlbedo;
-varying vec3 vWorld; varying vec3 vN;
-float hash12(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
-float vnoise(vec2 x) { vec2 i = floor(x), f = fract(x); vec2 u = f * f * (3.0 - 2.0 * f);
-  return mix(mix(hash12(i), hash12(i + vec2(1, 0)), u.x), mix(hash12(i + vec2(0, 1)), hash12(i + vec2(1, 1)), u.x), u.y); }
+uniform float uR0, uR1;
 float ringH(vec2 xz) {
   float r = length(xz);
   if (r < uR0 || r > uR1) return -1e5;
@@ -57,6 +53,49 @@ float ringH(vec2 xz) {
   float row = (r - uR0) / (uR1 - uR0) * (size.y - 1.0);
   return texture2D(uH, (vec2(a * size.x, row) + 0.5) / size).r;
 }
+`;
+
+// Sun shadow of the ring on itself, one texel per (angle, radius): the march toward the sun through the ring heights
+// for long, soft-edged self shadows. It depends only on the position and the sun, so it is baked into a texture when
+// the sun moves instead of being marched again for every massif pixel of every frame.
+const BAKE_FRAG = /* glsl */ `
+${RING}
+uniform vec3 uSunDir;
+uniform vec2 uSize;
+void main() {
+  vec2 ij = floor(gl_FragCoord.xy);
+  float a = ((ij.x + 0.5) / uSize.x - 0.5) * 6.2831853, r = uR0 + (uR1 - uR0) * ij.y / (uSize.y - 1.0);
+  vec2 xz = vec2(cos(a), sin(a)) * r;
+  float y = ringH(xz);
+  float sh = 1.0;
+  vec2 d2 = uSunDir.xz; float l2 = length(d2);
+  if (uSunDir.y < 0.6 && l2 > 1e-3) {
+    vec2 dir = d2 / l2; float slope = uSunDir.y / l2;
+    float t = 14.0;
+    for (int i = 0; i < 56; i++) {
+      vec2 p = xz + dir * t;
+      float ry = y + slope * t;
+      float h = ringH(p);
+      sh = min(sh, clamp((ry - h) / (t * 0.018) + 0.5, 0.0, 1.0));
+      if (sh <= 0.0) break;
+      t *= 1.1;
+    }
+  }
+  gl_FragColor = vec4(sh, 0.0, 0.0, 1.0);
+}
+`;
+
+const FRAG = /* glsl */ `
+${RELIEF}
+#include <common>
+uniform sampler2D uShadow;
+uniform vec3 uSunDir, uSunColor, uEarthDir, uEarthColor, uCam;
+uniform float uR0, uR1, uAlbedo;
+uniform vec2 uShadowSize;
+varying vec3 vWorld; varying vec3 vN;
+float hash12(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
+float vnoise(vec2 x) { vec2 i = floor(x), f = fract(x); vec2 u = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hash12(i), hash12(i + vec2(1, 0)), u.x), mix(hash12(i + vec2(0, 1)), hash12(i + vec2(1, 1)), u.x), u.y); }
 float lunarLambert(vec3 N, vec3 L, vec3 V) {
   float cosI = max(dot(N, L), 0.0), cosE = max(dot(N, V), 1e-3);
   float a = degrees(acos(clamp(dot(L, V), -1.0, 1.0)));
@@ -84,21 +123,9 @@ void main() {
   float streak = vnoise(q) * 0.65 + vnoise(q * 2.7 + 4.1) * 0.35;
   alb *= 1.0 + steep * (0.2 + 0.45 * (streak - 0.5) * (1.0 - smoothstep(0.18, 0.45, fw / 26.0)));
   vec3 V = normalize(uCam - vWorld);
-  // march toward the sun through the ring for long, soft-edged self shadows
-  float sh = 1.0;
-  vec2 d2 = uSunDir.xz; float l2 = length(d2);
-  if (uSunDir.y < 0.6 && l2 > 1e-3) {
-    vec2 dir = d2 / l2; float slope = uSunDir.y / l2;
-    float t = 14.0;
-    for (int i = 0; i < 56; i++) {
-      vec2 p = vWorld.xz + dir * t;
-      float ry = vWorld.y + slope * t;
-      float h = ringH(p);
-      sh = min(sh, clamp((ry - h) / (t * 0.018) + 0.5, 0.0, 1.0));
-      if (sh <= 0.0) break;
-      t *= 1.1;
-    }
-  }
+  // long, soft-edged self shadows, baked per (angle, radius) texel when the sun moves
+  float rr = clamp((length(vWorld.xz) - uR0) / (uR1 - uR0), 0.0, 1.0);
+  float sh = texture2D(uShadow, vec2(atan(vWorld.z, vWorld.x) / 6.2831853 + 0.5, (rr * (uShadowSize.y - 1.0) + 0.5) / uShadowSize.y)).r;
   vec3 col = alb * uSunColor * lunarLambert(N, uSunDir, V) * sh;
   // fill as on the near terrain: earthshine from Earth's direction and bounce from the sunlit plains (no omni floor)
   col += alb * uEarthColor * lunarLambert(N, uEarthDir, V);
@@ -115,6 +142,11 @@ void main() {
 export class Massifs {
   readonly mesh: THREE.Mesh;
   readonly uniforms: Record<string, THREE.IUniform>;
+  private readonly shadow = new THREE.WebGLRenderTarget(SA, SR, { format: THREE.RedFormat, type: THREE.UnsignedByteType, depthBuffer: false, stencilBuffer: false });
+  private readonly bake: THREE.ShaderMaterial;
+  private readonly quad: FullScreenQuad;
+  private readonly baked = new THREE.Vector3(0, -2, 0);
+  private bakeAge = 0;
 
   constructor(data: TerrainData) {
     // mean height along the map border so the apron meets the edge of the simulated ground
@@ -172,8 +204,28 @@ export class Massifs {
       uEarthDir: { value: new THREE.Vector3(0, 0.2, -1) }, uEarthColor: { value: new THREE.Color(0.016, 0.02, 0.028) },
       uCam: { value: new THREE.Vector3() },
     };
+    const st = this.shadow.texture;
+    st.wrapS = THREE.RepeatWrapping; st.wrapT = THREE.ClampToEdgeWrapping; st.minFilter = THREE.LinearFilter; st.magFilter = THREE.LinearFilter; st.generateMipmaps = false;
+    this.uniforms.uShadow = { value: st }; this.uniforms.uShadowSize = { value: new THREE.Vector2(SA, SR) };
+    this.bake = new THREE.ShaderMaterial({
+      uniforms: { uH: { value: tex }, uR0: { value: R0 }, uR1: { value: R1 }, uSunDir: { value: new THREE.Vector3(0, 1, 0) }, uSize: { value: new THREE.Vector2(SA, SR) } },
+      vertexShader: 'void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }', fragmentShader: BAKE_FRAG, depthTest: false, depthWrite: false,
+    });
+    this.quad = new FullScreenQuad(this.bake);
     this.mesh = new THREE.Mesh(geo, new THREE.ShaderMaterial({ uniforms: this.uniforms, vertexShader: VERT, fragmentShader: FRAG }));
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 1; // after the terrain, so the map hides the inner apron cheaply
+  }
+
+  /** Re-bakes the ring's sun shadow once the sun has moved ~0.005 deg (at most every 4th frame under time warp). */
+  updateShadow(renderer: THREE.WebGLRenderer, sun: THREE.Vector3): void {
+    this.bakeAge++;
+    if (this.baked.y > -2 && (this.bakeAge < 4 || this.baked.dot(sun) > 0.999999996 * this.baked.length() * sun.length())) return;
+    this.baked.copy(sun); this.bakeAge = 0;
+    (this.bake.uniforms.uSunDir!.value as THREE.Vector3).copy(sun);
+    const prev = renderer.getRenderTarget();
+    renderer.setRenderTarget(this.shadow);
+    this.quad.render(renderer);
+    renderer.setRenderTarget(prev);
   }
 }

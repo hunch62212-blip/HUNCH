@@ -9,11 +9,36 @@ Bench: `cd v2 && node scripts/fps-bench.mjs <shotDir> [--drive]` (dev server on 
 | After run | chase | nose | hero | free | top | Min idle / driving | Note |
 |---|---|---|---|---|---|---|---|
 | 0 (baseline) | 16.9 | 18 | 17.5 | 17.9 | 23 | 16.9 / 17 | Mac mini M4. Below 35, so run 1 is performance. |
+| 1 | 45.5 | 50.2 | 44.4 | 41.7 | 60.3 | 41.7 / 41.5 | Free cam is the thinnest margin. |
 
 ## Backlog (priority order)
 
-(filled by run 1)
+Status: `open` unless marked with the run that fixed it.
+
+1. Pad berm looks like a smooth extruded wall (top, nose, chase). Heightfield generator, `terrain.ts`.
+2. Shadows tinted too blue (hero, chase). `post.ts` grade.
+3. Mid-distance plain 50-300 m soft and flat (chase). `terrain.ts`.
+4. Hard straight seam where plain meets massif apron (nose, chase). `massifs.ts`.
+5. Massifs look like CG noise, uniform blue-grey (wide shots). `massifs.ts`.
+6. Off-screen sun starburst streaks across the sky (free). `post.ts` lens().
+7. Rocks and pebbles one grey-blue, pasted on, no contact darkening (hero, nose). `rocks.ts`.
+8. No Earth in any camera; plain black sky, tiny stars. `sky.ts`.
+9. Exposure low, mid-tones muddy (all). `scene.ts`, `post.ts`.
+10. Lander lamp glow is a blown-out blob (chase, nose). `models.ts`, bloom.
+11. Strong cyan pool from bay light under the rover (chase, hero). `models.ts`, `uBay`.
+12. Small craters visibly repeat (top). `relief.ts`.
+13. Distant cargo and site items are tiny unlit white blobs (chase, nose). `models.ts`.
+14. Wheels read as grey mesh cylinders, no lugs or soil contact (chase, hero). `models.ts`, `cadRover.ts`.
+15. Wheel tracks faint with no rut depth (driving). `tracks.ts`.
+16. No visible dust while driving. `dust.ts`.
+17. Rover shadow near-black and hides terrain detail. `scene.ts`, `post.ts`.
+18. Top-view crater shadows flat, no bounce-lit rims. `terrain.ts`.
 
 ## Run log
 
 One entry per run: number, problem, change, files, check.
+
+### Run 1: performance (max ran ~17 fps)
+- Change: half-res AO with depth-aware upsample; bloom composited in the grade pass; lens flare per-vertex sun visibility and fades off-screen; terrain grid 96 to 64 (matches height data); far pebbles use a low-poly stone; far shadow map every 3rd frame; massif self-shadow baked to a texture.
+- Files: `v2/src/app/render/{post,quality,rocks,scene,massifs}.ts`.
+- Check: 41.5 fps minimum, `npm run test:quick` passes, screenshots show no visible loss. Free cam no longer shows the false ghost blob from the off-screen sun.

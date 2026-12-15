@@ -87,6 +87,7 @@ export class Scene3D {
   private exposure = 0.78; private clock = 0;
   private w = 1; private h = 1;
   private pendingCapture = 0;
+  private farFrame = 0;
 
   constructor(canvas: HTMLCanvasElement, data: TerrainData, sc: StaticScene, startTier: number) {
     const t0 = TIERS[startTier]!;
@@ -407,6 +408,10 @@ export class Scene3D {
     };
     place(this.sun, this.tier.shadowReach, Math.max(1, this.tier.shadow));
     place(this.sunFar, FAR_REACH, Math.max(1, this.tier.farShadow));
+    // the wide map (0.2 m texels over 840 m) is re-rendered every third frame: a rover moving at 2 m/s shifts its
+    // shadow in it by about one texel in that time, under the 2.5 m normal bias, and the near map is current anyway
+    this.sunFar.shadow.autoUpdate = false;
+    if (++this.farFrame % 3 === 0 || !this.sunFar.shadow.map) this.sunFar.shadow.needsUpdate = true;
     // horizon mask: new request once the sun has moved ~0.4 deg
     if (this.horizon && this.lastSun.x * sx + this.lastSun.y * sy + this.lastSun.z * sz < 0.99997 && sy > -0.2) {
       this.lastSun.set(sx, sy, sz);
@@ -431,6 +436,7 @@ export class Scene3D {
     this.bounce.intensity = 0.37 + ground * 1.15;
     const mu = this.massifs.uniforms;
     (mu.uSunDir!.value as THREE.Vector3).set(sx, sy, sz);
+    this.massifs.updateShadow(this.renderer, mu.uSunDir!.value as THREE.Vector3);
     (mu.uSunColor!.value as THREE.Color).setRGB(3.7 * frac, 3.12 * frac, 2.56 * frac);
     (mu.uCam!.value as THREE.Vector3).copy(this.camera.position);
 
