@@ -25,7 +25,7 @@ Status: `open` unless marked with the run that fixed it.
 6. [run 7] Off-screen sun starburst streaks across the sky (free). `post.ts` lens().
 7. [run 8] Rocks and pebbles one grey-blue, pasted on, no contact darkening (hero, nose). `rocks.ts`.
 8. [run 9] No Earth in any camera; plain black sky, tiny stars. `sky.ts`.
-9. Exposure low, mid-tones muddy (all). `scene.ts`, `post.ts`.
+9. [run 10] Exposure low, mid-tones muddy (all). `scene.ts`, `post.ts`.
 10. Lander lamp glow is a blown-out blob (chase, nose). `models.ts`, bloom.
 11. Strong cyan pool from bay light under the rover (chase, hero). `models.ts`, `uBay`.
 12. Small craters visibly repeat (top). `relief.ts`.
@@ -39,6 +39,7 @@ Status: `open` unless marked with the run that fixed it.
 20. Ground past about 300 m still smooth. `terrain.ts`.
 21. Slopes beyond the map edge facing away from the sun go fully black. `massifs.ts`.
 22. One sector of the skyline is a long flat gap (right side, free cam). `massifs.ts`.
+23. Faint purple smudge on the ground left of the rover (free cam).
 
 ## Run log
 
