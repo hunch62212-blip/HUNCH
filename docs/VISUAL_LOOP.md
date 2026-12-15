@@ -20,7 +20,7 @@ Status: `open` unless marked with the run that fixed it.
 2. [run 3] Shadows tinted too blue (hero, chase). `post.ts` grade.
 3. [run 4] Mid-distance plain 50-300 m soft and flat (chase). `terrain.ts`.
 4. [run 5] Hard straight seam where plain meets massif apron (nose, chase). `massifs.ts`.
-5. Massifs look like CG noise, uniform blue-grey (wide shots). `massifs.ts`.
+5. [run 6] Massifs look like CG noise, uniform blue-grey (wide shots). `massifs.ts`.
 6. Off-screen sun starburst streaks across the sky (free). `post.ts` lens().
 7. Rocks and pebbles one grey-blue, pasted on, no contact darkening (hero, nose). `rocks.ts`.
 8. No Earth in any camera; plain black sky, tiny stars. `sky.ts`.
@@ -37,6 +37,7 @@ Status: `open` unless marked with the run that fixed it.
 19. Berm casts a sawtooth shadow on the pad; hard toe edge (top). `models.ts`.
 20. Ground past about 300 m still smooth. `terrain.ts`.
 21. Slopes beyond the map edge facing away from the sun go fully black. `massifs.ts`.
+22. One sector of the skyline is a long flat gap (right side, free cam). `massifs.ts`.
 
 ## Run log
 
@@ -69,3 +70,9 @@ One entry per run: number, problem, change, files, check.
 - Files: `v2/src/app/render/massifs.ts`.
 - Check: see FPS checks row 5; `npm run test:quick` passes.
 - New backlog item 21: slopes beyond the map edge facing away from the sun go fully black.
+
+### Run 6: distant massifs looked like CG noise (backlog 5, fixed)
+- Change: rounded crests, separate massifs with low gaps, warm grey slopes and darker floors, neutral floor light.
+- Files: `v2/src/app/render/massifs.ts`.
+- Check: idle 40.4 free, 43.5 hero, 43.9 chase, 48.2 nose, 54.8 top; `npm run test:quick` passes.
+- New backlog item 22: one sector of the skyline is a long flat gap (right side, free cam).

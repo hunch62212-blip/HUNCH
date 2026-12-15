@@ -110,29 +110,40 @@ void main() {
   float n1 = vnoise(vWorld.xz / 380.0), n2 = vnoise(vWorld.xz / 90.0);
   vec3 g = vec3(vnoise(vWorld.xz / 41.0 + 3.1), 0.0, vnoise(vWorld.xz / 41.0 - 7.7)) - 0.5;
   float k2 = 1.0 - smoothstep(0.18, 0.45, fw / 13.0);
-  vec3 g2 = vec3(vnoise(vWorld.xz / 13.0 + 9.4), 0.0, vnoise(vWorld.xz / 13.0 - 2.2)) - 0.5;
+  vec3 g2 = vec3(0.0); // skipped where it has faded (most far pixels)
+  if (k2 > 0.0) g2 = vec3(vnoise(vWorld.xz / 13.0 + 9.4), 0.0, vnoise(vWorld.xz / 13.0 - 2.2)) - 0.5;
   N = normalize(N + vec3(1.0, 0.0, 1.0) * (g * 0.27 + g2 * 0.18 * k2));
   float alb = uAlbedo * (0.7 + 0.45 * n1 + 0.25 * (n2 - 0.5));
+  // low ground and flat floors between the massifs carry darker, more mature (mare-like) soil; the upper slopes are
+  // bright highland anorthosite. Gives each range a bright crest over a darker footing instead of one even grey.
+  float hi = smoothstep(30.0, 650.0, vWorld.y);
+  alb *= mix(0.72, 1.12, hi) * (1.0 - 0.18 * smoothstep(0.9, 0.99, N0.y) * (1.0 - hi));
+  // regolith colour: warm grey on the highlands, slightly browner on the darker low ground (as the near terrain)
+  vec3 tint = mix(vec3(1.03, 0.97, 0.88), vec3(1.05, 1.0, 0.93), hi) * mix(0.97, 1.03, n1);
   // steep walls stay fresh (downslope creep exposes immature soil): brighter than the gardened domes, in streaks
   // that run down the fall line (noise stretched along the downslope direction), as on the Apollo 17 massifs
   float steep = 1.0 - smoothstep(0.62, 0.93, N0.y);
   impact(N, alb, vWorld.xz / 685.0, mat2(0.8, -0.6, 0.6, 0.8), 0.55 + 0.4 * n1);
   impact(N, alb, vWorld.xz / 2327.0, mat2(1.0), 0.55 * (1.0 - 0.8 * steep));
-  vec2 dn = N0.xz / max(length(N0.xz), 1e-4);
-  vec2 q = vec2(dot(vWorld.xz, vec2(-dn.y, dn.x)) / 26.0, dot(vWorld.xz, dn) / 260.0);
-  float streak = vnoise(q) * 0.65 + vnoise(q * 2.7 + 4.1) * 0.35;
-  alb *= 1.0 + steep * (0.2 + 0.45 * (streak - 0.5) * (1.0 - smoothstep(0.18, 0.45, fw / 26.0)));
+  float ks = steep * (1.0 - smoothstep(0.18, 0.45, fw / 26.0));
+  float streak = 0.5; // only on steep, near-enough walls
+  if (ks > 0.0) {
+    vec2 dn = N0.xz / max(length(N0.xz), 1e-4);
+    vec2 q = vec2(dot(vWorld.xz, vec2(-dn.y, dn.x)) / 26.0, dot(vWorld.xz, dn) / 260.0);
+    streak = vnoise(q) * 0.65 + vnoise(q * 2.7 + 4.1) * 0.35;
+  }
+  alb *= 1.0 + steep * 0.2 + 0.45 * (streak - 0.5) * ks;
   vec3 V = normalize(uCam - vWorld);
   // long, soft-edged self shadows, baked per (angle, radius) texel when the sun moves
   float rr = clamp((length(vWorld.xz) - uR0) / (uR1 - uR0), 0.0, 1.0);
   float sh = texture2D(uShadow, vec2(atan(vWorld.z, vWorld.x) / 6.2831853 + 0.5, (rr * (uShadowSize.y - 1.0) + 0.5) / uShadowSize.y)).r;
-  vec3 col = alb * uSunColor * lunarLambert(N, uSunDir, V) * sh;
+  vec3 col = alb * tint * uSunColor * lunarLambert(N, uSunDir, V) * sh;
   // fill as on the near terrain: earthshine from Earth's direction and bounce from the sunlit plains (no omni floor)
-  col += alb * uEarthColor * lunarLambert(N, uEarthDir, V);
+  col += alb * tint * uEarthColor * lunarLambert(N, uEarthDir, V);
   vec2 lh = uSunDir.xz / max(length(uSunDir.xz), 1e-4), nh = N.xz / max(length(N.xz), 1e-4);
   float vf = (0.16 + 0.5 * (1.0 - N.y)) * (0.65 - 0.35 * dot(nh, lh) * min(length(N.xz) * 4.0, 1.0));
-  col += alb * uSunColor * (0.13 * (0.03 + max(uSunDir.y, 0.0)) * vf);
-  col += vec3(0.002, 0.0045, 0.009) * (0.5 + 0.5 * N.y);
+  col += alb * tint * uSunColor * (0.13 * (0.03 + max(uSunDir.y, 0.0)) * vf);
+  col += vec3(0.0032, 0.0031, 0.0029) * (0.5 + 0.5 * N.y); // neutral floor (was blue: the shaded slopes went navy)
   gl_FragColor = vec4(col, 1.0);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
@@ -172,15 +183,19 @@ export class Massifs {
         // broad domes (fbm), a few ridged crests, and crater-wall arcs
         let f = 0, amp = 1, fr = 1 / 1400;
         for (let o = 0; o < 5; o++) { f += amp * nA(x * fr + 31.7, z * fr - 12.3); amp *= 0.5; fr *= 2.1; }
-        const ridge = 1 - Math.abs(nB(x / 900, z / 900) * 2 - 1);
+        // rounded crests (parabolic, not a sharp |noise| crease): highland massifs are old, soil-mantled domes
+        const rb = nB(x / 900, z / 900) * 2 - 1, ridge = 1 - rb * rb;
         const bands = 0.55 + 0.45 * Math.sin(r / 1150 + nA(3 * Math.cos(a), 3 * Math.sin(a)) * 4);
         // Warp the ridge lines in world space to break up the concentric
         // bands. Both the mesh and the shadow map use these heights.
         const wx = x + 210 * (nB(x / 430, z / 430) - 0.5);
         const wz = z + 210 * (nA(x / 390, z / 390) - 0.5);
-        const spur = 1 - Math.abs(2 * nA(wx / 420, wz / 420) - 1);
+        const sb = 2 * nA(wx / 420, wz / 420) - 1, spur = 1 - sb * sb;
         const crest = 1 - Math.abs(2 * nB(wz / 180, wx / 180) - 1);
-        const height = rise * (160 + 820 * smooth(2000, 7000, r)) * (0.28 * f + 0.39 * ridge * ridge + 0.21 * bands + 0.145 * spur * spur + 0.041 * crest);
+        // massif envelope (~2.6 km): separate mountain blocks with low, flat-floored gaps between them, so the skyline
+        // reads as a few big masses instead of an even wall of small peaks
+        const env = 0.3 + 0.85 * smooth(0.28, 0.72, nB(x / 2600 + 17.3, z / 2600 - 4.1));
+        const height = rise * env * (160 + 820 * smooth(2000, 7000, r)) * (0.24 * f + 0.33 * ridge * ridge + 0.21 * bands + 0.12 * spur * spur + 0.012 * crest);
         // apron: continues the map surface across its square border (no step, so no straight seam), then eases to
         // the mean edge height over ~450 m with low rolling swells. Inside the map it sits a few metres under the
         // terrain (deeper further in, so craters do not let it poke through) and only shows where no terrain is drawn.
