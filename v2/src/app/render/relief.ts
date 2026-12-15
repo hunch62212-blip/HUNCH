@@ -54,14 +54,31 @@ export function impactRelief(): THREE.DataTexture {
 
 export const RELIEF = /* glsl */ `
 uniform sampler2D uImpact;
-void impact(inout vec3 normal, inout float albedo, vec2 uv, mat2 rotation, float strength) {
-  vec4 sampleData = texture2D(uImpact, rotation * uv);
-  vec2 slope = (sampleData.rg - vec2(0.5)) * rotation;
+void impactApply(inout vec3 normal, inout float albedo, vec2 uv, vec2 slope, vec4 sampleData, float strength) {
   // Gradually flatten subpixel relief at grazing angles. Keep broad albedo
   // differences even after the small shadows can no longer be resolved.
   float footprint = max(length(dFdx(uv)), length(dFdy(uv)));
   slope *= 0.6 * (1.0 - smoothstep(0.01, 0.075, footprint));
   normal = normalize(normal + vec3(slope.x, 0.0, slope.y) * strength);
   albedo *= max(0.15, 1.0 + strength * (sampleData.b - 0.5 + 0.8 * (sampleData.a - 1.0)));
+}
+void impact(inout vec3 normal, inout float albedo, vec2 uv, mat2 rotation, float strength, float mask) {
+  // Two decorrelated lookups (second one rotated, rescaled by an irrational-ish
+  // factor and offset) blended by a broad world-space noise mask, so the 512 px
+  // crater tile never repeats on a regular lattice in top and wide views.
+  mat2 rotB = rotation * mat2(0.28, 0.96, -0.96, 0.28);
+  vec4 a = texture2D(uImpact, rotation * uv);
+  vec4 b = texture2D(uImpact, rotB * (uv * 1.37 + vec2(0.31, 0.67)));
+  float w = smoothstep(0.38, 0.62, mask);
+  vec2 slope = mix((a.rg - vec2(0.5)) * rotation, (b.rg - vec2(0.5)) * rotB, w);
+  vec4 sampleData = mix(a, b, w);
+  // Restore the contrast the blend removes where both tiles mix.
+  slope *= 1.0 + 0.6 * w * (1.0 - w);
+  impactApply(normal, albedo, uv, slope, sampleData, strength);
+}
+// Single-lookup version for distant massifs, where the tile is already huge.
+void impact(inout vec3 normal, inout float albedo, vec2 uv, mat2 rotation, float strength) {
+  vec4 sampleData = texture2D(uImpact, rotation * uv);
+  impactApply(normal, albedo, uv, (sampleData.rg - vec2(0.5)) * rotation, sampleData, strength);
 }
 `;

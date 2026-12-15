@@ -195,8 +195,8 @@ void main() {
   // Transition from the close-up scan to progressively larger impact fields.
   // Both lookups use implicit derivatives outside any divergent branch.
   if (uDetail > 0.5) impact(N, alb, vWorld.xz / 36.0, ROT2, 0.43 * smoothstep(14.0, 42.0, dist));
-  impact(N, alb, vWorld.xz / 103.0, ROT2, (0.35 + 0.64 * mid.x) * smoothstep(32.0, 105.0, dist));
-  impact(N, alb, vWorld.xz / 417.0, ROT2 * ROT2, (0.38 + 0.47 * fresh) * smoothstep(115.0, 350.0, dist));
+  impact(N, alb, vWorld.xz / 103.0, ROT2, (0.35 + 0.64 * mid.x) * smoothstep(32.0, 105.0, dist), big.x);
+  impact(N, alb, vWorld.xz / 417.0, ROT2 * ROT2, (0.38 + 0.47 * fresh) * smoothstep(115.0, 350.0, dist), 1.0 - big.x);
   // mid-distance plain (40-350 m): the close-range layers have faded here, so the ground went soft and flat. A field
   // of 1-7 m wide craters (bowl shading + bright rims under the grazing sun) and metre-scale soil mottling keep it textured.
   // Footprint-banded like the other layers; albedo uses the isotropic footprint (it shimmers far less than normals).

@@ -28,7 +28,7 @@ Status: `open` unless marked with the run that fixed it.
 9. [run 10] Exposure low, mid-tones muddy (all). `scene.ts`, `post.ts`.
 10. [run 11] Lander lamp glow is a blown-out blob (chase, nose). `models.ts`, bloom.
 11. [run 12] Strong cyan pool from bay light under the rover (chase, hero). `models.ts`, `uBay`.
-12. Small craters visibly repeat (top). `relief.ts`.
+12. [run 13] Small craters visibly repeat (top). `relief.ts`.
 13. Distant cargo and site items are tiny unlit white blobs (chase, nose). `models.ts`.
 14. Wheels read as grey mesh cylinders, no lugs or soil contact (chase, hero). `models.ts`, `cadRover.ts`.
 15. Wheel tracks faint with no rut depth (driving). `tracks.ts`.
@@ -111,3 +111,8 @@ One entry per run: number, problem, change, files, check.
 - Change: bay lamp dims to a pale neutral fill by day, stays cyan at night; terrain uses the lamp colour.
 - Files: `v2/src/app/render/{models,terrain,scene}.ts`.
 - Check: 41.0 fps minimum (free; 41.3 just before), `npm run test:quick` passes.
+
+### Run 13: small craters repeating on a grid (backlog 12, fixed)
+- Change: the 103 m and 417 m crater layers mix two reads of the tile (second rotated and scaled) by a world-noise mask.
+- Files: `v2/src/app/render/{relief,terrain}.ts`.
+- Check: 38.7 fps minimum (free; 39.1 without the change, machine slower), `npm run test:quick` passes.

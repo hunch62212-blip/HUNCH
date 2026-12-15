@@ -361,3 +361,4 @@ The list of NASA design features and where each one lives is in `docs/NASA_DESIG
 - 2026-12-14 V2 visual loop run 10: exposure up and mid-tone lift.
 - 2026-12-14 V2 visual loop run 11: bloom uses only excess light with tighter mips.
 - 2026-12-14 V2 visual loop run 12: bay lamp is a pale neutral fill in daylight, cyan at night.
+- 2026-12-14 V2 visual loop run 13: crater relief tiles no longer repeat on a grid.
