@@ -352,3 +352,4 @@ The list of NASA design features and where each one lives is in `docs/NASA_DESIG
 - 2026-12-14 V2 visual loop run 1: max tier from about 17 to 41 fps or better at 1080p on a Mac mini M4 (half-res AO, baked massif shadows, cheaper bloom, flare, pebbles and far shadows). Runs are logged in docs/VISUAL_LOOP.md.
 - 2026-12-14 V2 visual loop run 2: pad berm built from uneven bulldozer heaps.
 - 2026-12-14 V2 visual loop run 3: neutral shadow grade and fill light.
+- 2026-12-14 V2 visual loop run 4: mid-distance crater and soil detail in the terrain shader.

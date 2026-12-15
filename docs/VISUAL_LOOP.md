@@ -17,7 +17,7 @@ Status: `open` unless marked with the run that fixed it.
 
 1. [run 2] Pad berm looks like a smooth extruded wall. `models.ts` bermRing().
 2. [run 3] Shadows tinted too blue (hero, chase). `post.ts` grade.
-3. Mid-distance plain 50-300 m soft and flat (chase). `terrain.ts`.
+3. [run 4] Mid-distance plain 50-300 m soft and flat (chase). `terrain.ts`.
 4. Hard straight seam where plain meets massif apron (nose, chase). `massifs.ts`.
 5. Massifs look like CG noise, uniform blue-grey (wide shots). `massifs.ts`.
 6. Off-screen sun starburst streaks across the sky (free). `post.ts` lens().
@@ -34,6 +34,7 @@ Status: `open` unless marked with the run that fixed it.
 17. Rover shadow near-black and hides terrain detail. `scene.ts`, `post.ts`.
 18. Top-view crater shadows flat, no bounce-lit rims. `terrain.ts`.
 19. Berm casts a sawtooth shadow on the pad; hard toe edge (top). `models.ts`.
+20. Ground past about 300 m still smooth. `terrain.ts`.
 
 ## Run log
 
@@ -54,3 +55,9 @@ One entry per run: number, problem, change, files, check.
 - Change: shadow split tone near neutral (0.96, 1.0, 1.06); hemisphere fill now grey sky and warm regolith ground.
 - Files: `v2/src/app/render/{post,scene}.ts`.
 - Check: 41.3 fps minimum, `npm run test:quick` passes.
+
+### Run 4: mid-distance plain soft and flat (backlog 3, fixed)
+- Change: mid-distance layer in the terrain shader (30-450 m): 1-7 m craters with dark floors and bright rims, metre-scale soil mottling.
+- Files: `v2/src/app/render/terrain.ts`.
+- Check: 40.3 to 41.0 fps free cam (margin thin), `npm run test:quick` passes.
+- New backlog item 20: ground past about 300 m still smooth.

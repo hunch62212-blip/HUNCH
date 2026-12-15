@@ -113,6 +113,22 @@ vec3 microCraters(vec2 p, float cell, float rMax) {
   }
   return acc;
 }
+// one-lookup crater for the mid-distance plain: centre jittered so the whole crater (1.6 r) stays in its own cell,
+// so no 3x3 neighbour loop (it covers most of the screen). Same profile as microCraters.
+vec3 midCrater(vec2 p, float cell) {
+  vec2 ci = floor(p / cell), h = mcHash(ci + 41.9);
+  if (h.x < 0.3) return vec3(0.0);
+  float r = cell * (0.05 + 0.17 * pow(fract(h.y * 7.31), 2.0));
+  vec2 d = p - (ci + 0.5 + 0.3 * (mcHash(ci + 9.7) - 0.5)) * cell;
+  float l = length(d);
+  if (l > 1.6 * r) return vec3(0.0);
+  vec2 u = d / max(l, 1e-4);
+  float s = l / r * (1.0 + 0.06 * sin(dot(u, vec2(5.0, 3.0)) + h.y * 6.28));
+  float fresh = step(0.8, fract(h.y * 5.13)), dep = mix(0.35 + 0.5 * fract(h.x * 3.7), 1.0, fresh);
+  float sl = 0.9 * s * (1.0 - smoothstep(0.72, 1.02, s)) - 0.45 * smoothstep(0.98, 1.12, s) * (1.0 - smoothstep(1.12, 1.6, s));
+  return vec3(-u * sl * 0.55 * dep,
+              -0.06 * dep * (1.0 - smoothstep(0.2, 1.0, s)) + fresh * 0.14 * smoothstep(0.85, 1.0, s) * (1.0 - smoothstep(1.0, 1.6, s)));
+}
 // regolith clasts below the pebble meshes' size: at most one per 12 cm cell, a 0.6-2 cm low dome kept inside its
 // cell (one lookup, no neighbours), slightly brighter (anorthosite) or darker (impact glass) than the soil.
 // (dN.x, dN.z, albedo delta)
@@ -181,6 +197,26 @@ void main() {
   if (uDetail > 0.5) impact(N, alb, vWorld.xz / 36.0, ROT2, 0.43 * smoothstep(14.0, 42.0, dist));
   impact(N, alb, vWorld.xz / 103.0, ROT2, (0.35 + 0.64 * mid.x) * smoothstep(32.0, 105.0, dist));
   impact(N, alb, vWorld.xz / 417.0, ROT2 * ROT2, (0.38 + 0.47 * fresh) * smoothstep(115.0, 350.0, dist));
+  // mid-distance plain (40-350 m): the close-range layers have faded here, so the ground went soft and flat. A field
+  // of 1-7 m wide craters (bowl shading + bright rims under the grazing sun) and metre-scale soil mottling keep it textured.
+  // Footprint-banded like the other layers; albedo uses the isotropic footprint (it shimmers far less than normals).
+  float md = smoothstep(30.0, 70.0, dist) * (1.0 - smoothstep(320.0, 450.0, dist));
+  if (md > 0.0) {
+    float fi = sqrt(footprint.x * footprint.y) + 1e-5;
+    float cw = md * band(0.075, fw);
+    if (cw > 0.0) {
+      vec3 mc = midCrater(ROT2 * vWorld.xz + 57.1, 17.0) * cw;
+      N = normalize(N + vec3(mc.x, 0.0, mc.y) * 0.9);
+      alb *= 1.0 + mc.z * 1.6;
+    }
+    float mw = md * band(0.21, fi);
+    alb *= 1.0 + 0.2 * (mid.x - 0.5) * md; // deepen the 23 m patches here (no extra lookup)
+    if (mw > 0.0) {
+      vec3 mo = noised(ROT2 * vWorld.xz * 0.21 + 7.7);
+      N = normalize(N + vec3(-mo.y, 0.0, -mo.z) * 0.14 * md * band(0.21, fw));
+      alb *= 1.0 + 0.2 * (mo.x - 0.5) * mw;
+    }
+  }
   float microSh = 1.0;
   float b1 = band(1.7, fw) * (1.0 - smoothstep(70.0, 110.0, dist)); // footprint, plus a hard cost cap
   if (uDetail < 0.5 && b1 > 0.0) {
