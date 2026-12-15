@@ -22,7 +22,7 @@ Status: `open` unless marked with the run that fixed it.
 4. [run 5] Hard straight seam where plain meets massif apron (nose, chase). `massifs.ts`.
 5. [run 6] Massifs look like CG noise, uniform blue-grey (wide shots). `massifs.ts`.
 6. [run 7] Off-screen sun starburst streaks across the sky (free). `post.ts` lens().
-7. Rocks and pebbles one grey-blue, pasted on, no contact darkening (hero, nose). `rocks.ts`.
+7. [run 8] Rocks and pebbles one grey-blue, pasted on, no contact darkening (hero, nose). `rocks.ts`.
 8. No Earth in any camera; plain black sky, tiny stars. `sky.ts`.
 9. Exposure low, mid-tones muddy (all). `scene.ts`, `post.ts`.
 10. Lander lamp glow is a blown-out blob (chase, nose). `models.ts`, bloom.
@@ -81,3 +81,8 @@ One entry per run: number, problem, change, files, check.
 - Change: starburst fades to zero once the sun's centre leaves the frame.
 - Files: `v2/src/app/render/post.ts`.
 - Check: 40.1 fps minimum (free), `npm run test:quick` passes.
+
+### Run 8: rocks all grey-blue, pasted on (backlog 7, fixed)
+- Change: per-type rock colours, soil blend and darkening at the base, greyer sky light, soft contact patch under near rocks.
+- Files: `v2/src/app/render/rocks.ts`.
+- Check: 40.0 fps minimum (free), `npm run test:quick` passes.

@@ -11,6 +11,7 @@ import { textures, whenReady } from './textures.ts';
 
 const VARIANTS = 12;
 const NEAR = 45; // m: detailed mesh inside this radius
+const UP = new THREE.Vector3(0, 1, 0);
 
 function rng(seed: number): () => number { let s = seed >>> 0 || 1; return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296); }
 
@@ -97,8 +98,19 @@ function lunarRock(m: THREE.MeshStandardMaterial): void {
       'reflectedLight.directDiffuse += directLight.color * rockLunar( geometryNormal, directLight.direction, geometryViewDir ) * BRDF_Lambert( material.diffuseColor );');
     sh.fragmentShader = sh.fragmentShader.replace('void main() {', 'varying float vRockH;\nvoid main() {')
       .replace('#include <lights_physical_pars_fragment>', pars)
-      .replace('#include <map_fragment>', '#include <map_fragment>\n  diffuseColor.rgb *= mix(0.5, 1.0, smoothstep(0.04, 0.38, vRockH));')
-      .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n  material.specularColor = vec3(0.0); material.specularF90 = 0.0;');
+      // dusty base: the lowest part takes the regolith's warm tan and darkens toward the soil line (contact occlusion)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+  { float up = smoothstep(0.02, 0.42, vRockH);
+    diffuseColor.rgb = mix(vec3(0.15, 0.13, 0.105), diffuseColor.rgb, 0.3 + 0.7 * up) * mix(0.42, 1.0, smoothstep(0.0, 0.3, vRockH)); }`)
+      .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n  material.specularColor = vec3(0.0); material.specularF90 = 0.0;')
+      // the shaded faces see mostly sunlit regolith, not black sky: grey-warm the bluish ambient, more on faces turned down
+      .replace('#include <lights_fragment_end>', `#ifdef RE_IndirectDiffuse
+  { vec3 upV = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
+    float dn = clamp(0.5 - 0.5 * dot(normal, upV), 0.0, 1.0);
+    vec3 warm = vec3(dot(irradiance, vec3(0.3333))) * vec3(1.18, 1.0, 0.8);
+    irradiance = mix(irradiance, warm * (1.0 + 0.35 * dn), 0.55 + 0.35 * dn); }
+#endif
+#include <lights_fragment_end>`);
   };
 }
 
@@ -137,6 +149,21 @@ export class Rocks {
   private readonly pebbles: THREE.InstancedMesh; private readonly pebblesLo: THREE.InstancedMesh;
   private pebMax = 0; private px = 1e9; private pz = 1e9;
   private readonly heightAt: (x: number, z: number) => number;
+  /** soft dark disc on the soil under each near rock (ambient occlusion of the regolith by the rock), one draw */
+  private readonly contact: THREE.InstancedMesh; private nC = 0;
+  private readonly nrm = new THREE.Vector3(); private readonly qy = new THREE.Quaternion();
+
+  private addContact(i: number, r: number, sh: number): void {
+    const R = this.R, x = R.x[i]!, z = R.z[i]!, e = Math.max(0.3, r);
+    // tilt to the local slope so the disc lies on the ground instead of cutting into it
+    this.nrm.set(this.heightAt(x - e, z) - this.heightAt(x + e, z), 2 * e, this.heightAt(x, z - e) - this.heightAt(x, z + e)).normalize();
+    this.q.setFromUnitVectors(UP, this.nrm).multiply(this.qy.setFromAxisAngle(UP, R.yaw[i]!));
+    this.p.set(x, R.y[i]!, z).addScaledVector(this.nrm, 0.02);
+    const k = 1.55 + 0.25 * sh;
+    this.s.set(r * (0.9 + 0.35 * sh) * k, 1, r * (1.15 - 0.3 * sh) * k);
+    this.m.compose(this.p, this.q, this.s);
+    this.contact.setMatrixAt(this.nC++, this.m);
+  }
 
   constructor(rocks: NonNullable<TerrainData['rocks']>, heightAt: (x: number, z: number) => number, capacity = 40000) {
     this.R = rocks; this.heightAt = heightAt;
@@ -185,6 +212,17 @@ export class Rocks {
       return im;
     };
     this.pebbles = pebble(1, 24000); this.pebblesLo = pebble(0, 24000);
+    const cg = new THREE.PlaneGeometry(2, 2); cg.rotateX(-Math.PI / 2);
+    const cm = new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4,
+      vertexShader: 'varying vec2 vP;\nvoid main() { vP = position.xz; gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0); }',
+      // falls off from the rock's footprint (|vP| ~ 0.6) to nothing at the disc edge
+      fragmentShader: 'varying vec2 vP;\nvoid main() { float d = length(vP); float a = 1.0 - smoothstep(0.35, 1.0, d); gl_FragColor = vec4(0.0, 0.0, 0.0, 0.62 * a * a); }',
+    });
+    this.contact = new THREE.InstancedMesh(cg, cm, 6000);
+    this.contact.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.contact.frustumCulled = false; this.contact.count = 0; this.contact.renderOrder = -1;
+    this.mesh.add(this.contact);
   }
 
   setTier(radius: number, max: number, pebbles = 0): void {
@@ -215,16 +253,21 @@ export class Rocks {
     im.setMatrixAt(k, this.m);
     // albedo classes: most rocks are breccia close to the soil, some fresh anorthosite (bright), some basalt (dark)
     const cls = ((i * 2246822519) >>> 0) / 4294967296;
-    const b = (0.78 + 0.4 * h) * (cls < 0.12 ? 1.35 : cls > 0.85 ? 0.65 : 1); this.col.setRGB(b, b * (0.98 + 0.03 * sh), b * (0.95 + 0.05 * h));
+    // hue per class: anorthosite near-neutral pale, basalt dark brown-grey, breccia warm tan with a per-rock spread
+    const b = (0.78 + 0.4 * h) * (cls < 0.12 ? 1.35 : cls > 0.85 ? 0.6 : 1), w = ((i * 668265263) >>> 0) / 4294967296;
+    if (cls < 0.12) this.col.setRGB(b, b * 0.99, b * 0.96);
+    else if (cls > 0.85) this.col.setRGB(b, b * 0.92, b * 0.84);
+    else this.col.setRGB(b * (1.02 + 0.06 * w), b * (0.95 + 0.03 * sh), b * (0.86 + 0.08 * (1 - w)));
     im.setColorAt(k, this.col);
     cnt[v] = k + 1; this.total++;
+    if (near && this.nC < this.contact.instanceMatrix.count) this.addContact(i, r, sh);
   }
 
   /** Rebuilds the instance lists when the focus moved more than 6 m. */
   update(x: number, z: number): void {
     this.updatePebbles(x, z);
     if ((x - this.fx) ** 2 + (z - this.fz) ** 2 < 36) return;
-    this.fx = x; this.fz = z; this.cx = x; this.cz = z; this.total = 0; this.nN.fill(0); this.nF.fill(0);
+    this.fx = x; this.fz = z; this.cx = x; this.cz = z; this.total = 0; this.nC = 0; this.nN.fill(0); this.nF.fill(0);
     const R = this.R, rad = 2 * this.radius;
     const c0x = Math.max(0, Math.floor((x - rad + R.half) / R.cell)), c1x = Math.min(R.cells - 1, Math.floor((x + rad + R.half) / R.cell));
     const c0z = Math.max(0, Math.floor((z - rad + R.half) / R.cell)), c1z = Math.min(R.cells - 1, Math.floor((z + rad + R.half) / R.cell));
@@ -247,6 +290,8 @@ export class Rocks {
       im.instanceMatrix.clearUpdateRanges(); im.instanceMatrix.addUpdateRange(0, n * 16); im.instanceMatrix.needsUpdate = true;
       if (im.instanceColor) { im.instanceColor.clearUpdateRanges(); im.instanceColor.addUpdateRange(0, n * 3); im.instanceColor.needsUpdate = true; }
     }
+    const c = this.contact; c.count = this.nC;
+    c.instanceMatrix.clearUpdateRanges(); c.instanceMatrix.addUpdateRange(0, this.nC * 16); c.instanceMatrix.needsUpdate = true;
   }
 
   /** Eye-only pebble field: deterministic per 1 m cell, nearest cells first, ~5 per square metre. */
@@ -268,7 +313,7 @@ export class Rocks {
           this.m.compose(this.p, this.q, this.s);
           const near = (px - x) ** 2 + (pz - z) ** 2 < PEB_NEAR * PEB_NEAR, im = near ? this.pebbles : this.pebblesLo, k = near ? nh++ : nl++;
           im.setMatrixAt(k, this.m);
-          const b = 0.6 + 0.5 * rnd(); this.col.setRGB(b, b * 0.98, b * 0.95); im.setColorAt(k, this.col);
+          const b = 0.6 + 0.5 * rnd(), w = rnd(); this.col.setRGB(b * (1.02 + 0.06 * w), b * 0.95, b * (0.86 + 0.08 * (1 - w))); im.setColorAt(k, this.col);
           n++;
         }
       }
