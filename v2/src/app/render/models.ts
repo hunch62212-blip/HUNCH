@@ -307,25 +307,50 @@ function lumpy<T extends THREE.BufferGeometry>(g: T, amp: number, freq: number):
  * terrain. Small lumps break up the surface. Replaces a ring of identical mounds, which read as scallops.
  */
 function bermRing(cx: number, cz: number, R: number, road: number, gap: number, heightAt: (x: number, z: number) => number): THREE.BufferGeometry {
-  const span = 2 * Math.PI - 2 * gap, N = Math.ceil((span * R) / 1.2), M = 16;
+  const span = 2 * Math.PI - 2 * gap, N = Math.ceil((span * R) / 0.9), M = 22;
   const per = (a: number, seed: number): number => {
     let v = 0;
     for (let k = 2; k < 18; k++) v += Math.sin(k * a + seed * 12.9898 * k) / k;
     return v * 0.55;
   };
-  const lump = (x: number, z: number): number => Math.sin(x * 1.31 + z * 0.77) * Math.sin(z * 1.13 - x * 0.59) * 0.16 + Math.sin(x * 3.7 + z * 2.9) * 0.05;
+  const hash = (n: number): number => { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };
+  // The berm is built from blade passes: each push leaves its own heap (random length, height and reach), and the
+  // heaps overlap, so the crest rises and dips, the footprint bulges and the ring never reads as one extrusion.
+  const PASS = 8.5, arc = span * R, nP = Math.ceil(arc / PASS) + 2;
+  const heaps = Array.from({ length: nP }, (_, k) => ({
+    s: (k - 0.5 + (hash(k) - 0.5) * 0.7) * PASS, h: 0.55 + 0.75 * hash(k + 91), w: PASS * (0.7 + 0.45 * hash(k + 37)),
+    reach: (hash(k + 53) - 0.5) * 3.2, lean: hash(k + 71),
+  }));
+  const pile = (s: number): { h: number; reach: number; lean: number } => {
+    let h = 0, reach = 0, lean = 0, wsum = 1e-6;
+    const k0 = Math.max(0, Math.floor(s / PASS) - 1);
+    for (let k = k0; k <= Math.min(nP - 1, k0 + 3); k++) {
+      const p = heaps[k]!, q = (s - p.s) / p.w, g = Math.exp(-q * q);
+      h = Math.max(h, p.h * g) + 0.25 * p.h * g; reach += p.reach * g; lean += p.lean * g; wsum += g;
+    }
+    return { h: Math.min(1.45, h), reach: reach / wsum, lean: lean / wsum };
+  };
+  // lumpy soil: three octaves of incommensurate ridges (clods, slumps, blade scrapes), plus a ragged footprint
+  const lump = (x: number, z: number): number =>
+    Math.sin(x * 1.31 + z * 0.77) * Math.sin(z * 1.13 - x * 0.59) * 0.22 + Math.sin(x * 3.7 + z * 2.9) * Math.sin(z * 2.3 - x * 4.1) * 0.09 + Math.sin(x * 9.3 - z * 7.7) * 0.03;
   const pos = new Float32Array((N + 1) * M * 3), uv = new Float32Array((N + 1) * M * 2), idx: number[] = [];
   for (let i = 0; i <= N; i++) {
-    const a = road + gap + (i / N) * span, ca = Math.cos(a), sa = Math.sin(a);
-    const e = Math.min(i, N - i) / N * span * R;                           // metres from the nearest road end
+    const a = road + gap + (i / N) * span, ca = Math.cos(a), sa = Math.sin(a), s = (i / N) * arc;
+    const e = Math.min(i, N - i) / N * arc;                                // metres from the nearest road end
     const taper = Math.min(1, e / 14), tp = taper * taper * (3 - 2 * taper);
-    const H = 3.0 * (0.8 + 0.35 * per(a, 1)) * tp, Wd = 11 * (0.85 + 0.2 * per(a, 2)) * (0.6 + 0.4 * tp), off = 1.2 * per(a, 3);
+    const P = pile(s);
+    const H = 3.0 * (0.45 + 0.55 * P.h) * (0.9 + 0.2 * per(a, 1)) * tp;
+    const Wd = 11 * (0.7 + 0.35 * P.h) * (0.9 + 0.15 * per(a, 2)) * (0.6 + 0.4 * tp), off = 1.0 * per(a, 3) + P.reach * 0.6;
+    const kIn = 0.3 + 0.16 * P.lean, kOut = 0.7 - 0.18 * P.lean;           // where the blade stopped: face steepness varies
     for (let j = 0; j < M; j++) {
       const u = (j / (M - 1)) * 2 - 1;                                     // -1 pad side .. +1 outside
-      const f = u < 0 ? Math.pow(1 - Math.min(1, -u * 1.0), 1.2) : Math.pow(Math.cos(u * Math.PI / 2), 1.6);
-      const r = R + off + u * (u < 0 ? 0.38 : 0.62) * Wd;
+      // rounded crest (no ridge line), blade face on the pad side, long spill slope with a soft toe outside
+      const f = u < 0 ? Math.pow(Math.cos(Math.min(1, -u) * Math.PI / 2), 1.1) : Math.pow(Math.cos(u * Math.PI / 2), 1.9);
+      const x0 = cx + ca * R, z0 = cz + sa * R;
+      const rag = (Math.sin(x0 * 0.37 + z0 * 0.23 + u * 1.3) * 0.65 + Math.sin(x0 * 0.91 - z0 * 0.71) * 0.35) * u * u * 0.8;
+      const r = R + off + u * (u < 0 ? kIn : kOut) * Wd + rag;
       const x = cx + ca * r, z = cz + sa * r;
-      const y = heightAt(x, z) - 0.35 + H * Math.max(0, f) + (H > 0.3 ? lump(x, z) * Math.min(1, H) * (1 - Math.abs(u) * 0.5) : 0);
+      const y = heightAt(x, z) - 0.35 + H * Math.max(0, f) + (H > 0.3 ? lump(x, z) * Math.min(1.2, H * 0.5) * (1 - Math.abs(u) * 0.4) : 0);
       const o = (i * M + j) * 3; pos[o] = x; pos[o + 1] = y; pos[o + 2] = z;
       uv[(i * M + j) * 2] = (i / N) * span * R / 6; uv[(i * M + j) * 2 + 1] = u * Wd / 12;
     }

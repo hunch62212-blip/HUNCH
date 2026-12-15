@@ -15,7 +15,7 @@ Bench: `cd v2 && node scripts/fps-bench.mjs <shotDir> [--drive]` (dev server on 
 
 Status: `open` unless marked with the run that fixed it.
 
-1. Pad berm looks like a smooth extruded wall (top, nose, chase). Heightfield generator, `terrain.ts`.
+1. [run 2] Pad berm looks like a smooth extruded wall. `models.ts` bermRing().
 2. Shadows tinted too blue (hero, chase). `post.ts` grade.
 3. Mid-distance plain 50-300 m soft and flat (chase). `terrain.ts`.
 4. Hard straight seam where plain meets massif apron (nose, chase). `massifs.ts`.
@@ -33,6 +33,7 @@ Status: `open` unless marked with the run that fixed it.
 16. No visible dust while driving. `dust.ts`.
 17. Rover shadow near-black and hides terrain detail. `scene.ts`, `post.ts`.
 18. Top-view crater shadows flat, no bounce-lit rims. `terrain.ts`.
+19. Berm casts a sawtooth shadow on the pad; hard toe edge (top). `models.ts`.
 
 ## Run log
 
@@ -42,3 +43,9 @@ One entry per run: number, problem, change, files, check.
 - Change: half-res AO with depth-aware upsample; bloom composited in the grade pass; lens flare per-vertex sun visibility and fades off-screen; terrain grid 96 to 64 (matches height data); far pebbles use a low-poly stone; far shadow map every 3rd frame; massif self-shadow baked to a texture.
 - Files: `v2/src/app/render/{post,quality,rocks,scene,massifs}.ts`.
 - Check: 41.5 fps minimum, `npm run test:quick` passes, screenshots show no visible loss. Free cam no longer shows the false ghost blob from the off-screen sun.
+
+### Run 2: pad berm looked like a smooth extruded wall (backlog 1, fixed)
+- Change: berm built from overlapping bulldozer-push heaps with varying length, height and reach; rounder crest, bumpier soil, rougher footprint, denser mesh.
+- Files: `v2/src/app/render/models.ts`.
+- Check: 40.8 fps minimum (free), `npm run test:quick` passes.
+- New backlog item 19: berm casts a jagged sawtooth shadow on the pad and its toe has a hard edge (top view).
