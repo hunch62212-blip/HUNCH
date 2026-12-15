@@ -184,6 +184,27 @@ function decode(bin: ArrayBuffer, e: Entry): THREE.BufferGeometry {
   return g;
 }
 
+/**
+ * Soil contact under each tyre: a soft dark footprint (occlusion where the hoop presses into the regolith), so the
+ * wheels sit in the soil instead of floating on it. Flat in the wheel's frame (does not spin), shared by all six wheels.
+ */
+function contactPatch(): { geo: THREE.BufferGeometry; mat: THREE.Material } {
+  const geo = new THREE.PlaneGeometry(G.wheelR * 3.0, G.wheelW * 2.3); geo.rotateX(-Math.PI / 2); geo.translate(0, -G.wheelR + 0.05, 0);
+  const n = 128, cv = typeof document !== 'undefined' ? document.createElement('canvas') : null;
+  let map: THREE.CanvasTexture | null = null;
+  if (cv) {
+    cv.width = cv.height = n; const g = cv.getContext('2d')!, img = g.createImageData(n, n);
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+      const u = (x + 0.5) / n * 2 - 1, v = (y + 0.5) / n * 2 - 1, r = Math.hypot(u * 1.05, v);
+      const a = Math.min(0.92, Math.max(0, 1 - r / 0.4) ** 1.2 * 0.75 + Math.max(0, 1 - r) ** 2 * 0.6); // tight contact line + wide soft occlusion
+      const k = (y * n + x) * 4; img.data[k] = img.data[k + 1] = img.data[k + 2] = 0; img.data[k + 3] = a * 255;
+    }
+    g.putImageData(img, 0, 0); map = new THREE.CanvasTexture(cv); map.colorSpace = THREE.SRGBColorSpace;
+  }
+  const mat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4, ...(map ? { map } : { visible: false }) });
+  return { geo, mat };
+}
+
 export class CadRover {
   readonly root = new THREE.Group();
   private readonly part = new Map<string, THREE.Group>();
@@ -223,10 +244,11 @@ export class CadRover {
       }
       this.emphasiseSuspension();
       const tpl = { L: build('wheelL'), R: build('wheelR') };
+      const patch = contactPatch();
       for (let i = 0; i < 6; i++) {
         const side = i % 2 === 0 ? 'L' : 'R';
         const w = new THREE.Group(), s = i < 2 ? tpl[side] : tpl[side].clone();
-        w.add(s); w.position.z = (i % 2 === 0 ? -1 : 1) * G.halfTrack;
+        w.add(s, new THREE.Mesh(patch.geo, patch.mat)); w.position.z = (i % 2 === 0 ? -1 : 1) * G.halfTrack;
         this.wheels.push(w); this.spin.push(s); this.root.add(w);
       }
       this.dress();
