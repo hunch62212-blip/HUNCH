@@ -131,7 +131,7 @@ First floor test: rover in an empty 3 m x 3 m area, slow, E-stop in hand.
 2. Copy this repo's `pi/` and `firmware/pi_link/` to the Pi (`scp -r`).
 3. Run:
 ```bash
-cd pi && sudo bash setup.sh      # adds swap, ROS 2 Jazzy, Nav2, slam_toolbox, YDLIDAR driver, udev rule
+cd ~/aegis/pi && bash setup.sh   # adds swap, ROS 2 Jazzy, Nav2, slam_toolbox, YDLIDAR driver, udev rule
 ```
 `[VERIFY]` Never run on a Pi. It takes a while; use 4 GB+ RAM. Run RViz on the Mac, not the Pi.
 4. Plug the Brain in by USB and run `bash pi/find_vex_port.sh`. The Brain shows two serial ports; the **user** port carries our frames. Put its interface number in `pi/udev/99-vex.rules` (default 03 is a guess), then reload udev and replug. You should get `/dev/vex_drive`.
