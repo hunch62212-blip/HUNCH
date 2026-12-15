@@ -21,7 +21,7 @@ Status: `open` unless marked with the run that fixed it.
 3. [run 4] Mid-distance plain 50-300 m soft and flat (chase). `terrain.ts`.
 4. [run 5] Hard straight seam where plain meets massif apron (nose, chase). `massifs.ts`.
 5. [run 6] Massifs look like CG noise, uniform blue-grey (wide shots). `massifs.ts`.
-6. Off-screen sun starburst streaks across the sky (free). `post.ts` lens().
+6. [run 7] Off-screen sun starburst streaks across the sky (free). `post.ts` lens().
 7. Rocks and pebbles one grey-blue, pasted on, no contact darkening (hero, nose). `rocks.ts`.
 8. No Earth in any camera; plain black sky, tiny stars. `sky.ts`.
 9. Exposure low, mid-tones muddy (all). `scene.ts`, `post.ts`.
@@ -76,3 +76,8 @@ One entry per run: number, problem, change, files, check.
 - Files: `v2/src/app/render/massifs.ts`.
 - Check: idle 40.4 free, 43.5 hero, 43.9 chase, 48.2 nose, 54.8 top; `npm run test:quick` passes.
 - New backlog item 22: one sector of the skyline is a long flat gap (right side, free cam).
+
+### Run 7: off-screen sun starburst streaks (backlog 6, fixed)
+- Change: starburst fades to zero once the sun's centre leaves the frame.
+- Files: `v2/src/app/render/post.ts`.
+- Check: 40.1 fps minimum (free), `npm run test:quick` passes.

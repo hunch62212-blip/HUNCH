@@ -355,3 +355,4 @@ The list of NASA design features and where each one lives is in `docs/NASA_DESIG
 - 2026-12-14 V2 visual loop run 4: mid-distance crater and soil detail in the terrain shader.
 - 2026-12-14 V2 visual loop run 5: massif apron continues the map surface, no straight seam.
 - 2026-12-14 V2 visual loop run 6: rounded, separated massifs with warm grey slopes.
+- 2026-12-14 V2 visual loop run 7: sun starburst fades once the sun leaves the frame.

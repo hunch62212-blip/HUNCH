@@ -78,7 +78,11 @@ vec3 lens(vec2 uv, float vis) {
   // starburst: six-blade aperture diffraction spikes plus fine streaks
   float spikes = pow(abs(cos(a * 3.0)), 220.0) + 0.5 * pow(abs(cos(a * 3.0 + 0.52)), 400.0);
   float fine = pow(abs(sin(a * 37.0 + 1.3)), 60.0) * 0.25;
-  vec3 col = vec3(1.0, 0.95, 0.88) * (spikes + fine) * exp(-r * 5.5) * 1.6;
+  // diffraction spikes come from the sun's own image in the aperture: once the disc leaves the frame there is nothing
+  // to diffract, so the starburst fades to zero at the frame edge (ghosts and halo keep their softer edge fade)
+  vec2 in2 = min(uSun.xy, 1.0 - uSun.xy);
+  float inside = smoothstep(0.0, 0.05, min(in2.x, in2.y));
+  vec3 col = vec3(1.0, 0.95, 0.88) * (spikes + fine) * exp(-r * 5.5) * 1.6 * inside;
   // ghosts along the line through the screen centre
   vec2 axis = vec2(0.5) - uSun.xy;
   for (int i = 0; i < 6; i++) {
