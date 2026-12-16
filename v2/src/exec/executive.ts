@@ -18,7 +18,7 @@ import { inLens } from '../systems/optics.ts';
 import { nightPlan } from '../systems/power.ts';
 import { type Command, type MissionId, type Source, check, describe, missionDef, preOf } from './commands.ts';
 import { Hsm, type StateDef } from './hsm.ts';
-import { haul, nextCargo, program, toDock, type Task } from './missions.ts';
+import { haul, nextCargo, program, toDock, type Task, rechargeAndResume } from './missions.ts';
 import { type ModeId, resolveMode } from './modes.ts';
 import {
   type Box, Frame, type Follow, followLine, followPath, governSpeed, guardAhead, HazardMap, type Line, type LineErr, Mixer, pathBlocked, planPath, siteBoxes, TargetFilter,
@@ -75,7 +75,7 @@ export class Executive {
   guardFree = Infinity;
   t = 0;
   private nextScan = 0; private nextMatch = 0; private nextCheck = 0;
-  private readonly fol: Follow = { kappa: 0, remain: 0, i: 0, cte: 0 };
+  readonly fol: Follow = { kappa: 0, remain: 0, i: 0, cte: 0 };
   private readonly le: LineErr = { s: 0, lat: 0, dyaw: 0, kappa: 0 };
   private readonly tmp = { a: 0, b: 0 };
   private readonly boxes: Box[] = [];
@@ -347,6 +347,7 @@ export class Executive {
       if (!id && this.autoNight && this.mode === 'idle') this.maybeNight();
       return;
     }
+    if (this.hsm.state === 'charge') { if (this.autoNight) this.maybeNight(); return; } // already on the dock
     if (w.soc <= MI.reserveSoc) { this.endMission('abort', `pack at the ${MI.reserveSoc * 100} % reserve: returning to the dock`); this.startMission('RTD', 'exec'); return; }
     if (w.fx.returnRequest) { this.endMission('abort', 'fault response asks for a return to the dock'); this.startMission('RTD', 'exec'); return; }
     if (this.autoNight) this.maybeNight();
@@ -630,6 +631,7 @@ export function missionStates(): S[] {
           case 'strand': r.nightSeen = false; return 'strand';
           case 'act': return 'act';
           case 'wait': r.timer = 0; return 'wait';
+          case 'charge': return 'charge';
         }
       },
     },
@@ -981,7 +983,9 @@ export function missionStates(): S[] {
             const cid = nextCargo(c.groundCargo());
             const more = cid !== undefined && s.power.bat.soc() > BAT.chargeStartSoc && s.ports.free() >= 0;
             c.hsm.why = more ? `carrying on with ${cid}` : cid === undefined ? 'no cargo left: to the dock' : s.ports.free() < 0 ? 'no free port: to the dock' : 'charge due: to the dock';
-            r.prog.push(...(more ? haul(cid) : toDock()));
+            // a charge stop resumes the haul; with nothing left to carry the rover just parks
+            const due = !more && cid !== undefined && s.ports.free() >= 0;
+            r.prog.push(...(more ? haul(cid) : due ? rechargeAndResume() : toDock()));
             break;
           }
           case 'scan-off': c.scanMatch = false; break;
@@ -1002,6 +1006,10 @@ export function missionStates(): S[] {
     {
       id: 'wait', parent: 'mission', text: 'Wait a fixed time.',
       run: (c, dt) => { c.run.timer += dt; return c.run.timer >= (c.task() as Extract<Task, { k: 'wait' }>).s ? 'next' : ''; },
+    },
+    {
+      id: 'charge', parent: 'mission', text: 'On the dock until the pack reaches the charge limit, then the haul resumes.',
+      run: (c) => (c.sys.power.bat.soc() >= BAT.chargeTargetSoc - 0.001 ? 'next' : ''),
     },
     { id: 'done', parent: null, text: 'Program complete.', enter: (c) => c.endMission('done', `${c.mission} complete`) },
     { id: 'failed', parent: null, text: 'Exit-to-safe: latch safe mode with the reason and stop.', enter: (c) => { c.safeReason = c.hsm.reason; c.endMission('abort', c.hsm.reason); } },
