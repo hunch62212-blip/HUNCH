@@ -255,3 +255,48 @@ test('judge on 2 seeds writes a table with both rows', () => {
   assert.match(md, /\| M1 \| scripted \|/);
   assert.match(md, /\| M1 \| learned \|/);
 });
+
+import { MISSION_ACTIONS, MISSION_OBS_DIM, applyDecision, missionObs, scriptedDecision } from '../../src/exec/ai/mission_obs.ts';
+
+test('mission decider: an illegal mission choice is refused by the command preconditions', async () => {
+  const sim = await Sim.create(makeScenario(1, 0).opts);
+  const m1 = MISSION_ACTIONS.indexOf('M1'), m2 = MISSION_ACTIONS.indexOf('M2');
+  assert.equal(applyDecision(sim, m1).accepted, true);
+  sim.step();
+  const r = applyDecision(sim, m2); // a mission is already running
+  assert.equal(r.accepted, false);
+  assert.ok(r.reason.length > 0);
+  assert.equal(sim.exec.mission, 'M1', 'the running mission was not replaced');
+  assert.equal(applyDecision(sim, 999).accepted, false, 'out of range is refused, not thrown');
+  assert.equal(applyDecision(sim, Number.NaN).accepted, false, 'NaN is a hold');
+  assert.equal(applyDecision(sim, 0).accepted, false, 'index 0 is hold: nothing submitted');
+});
+
+test('mission decider: never overrides E-STOP or survival', async () => {
+  const sim = await Sim.create(makeScenario(2, 0).opts);
+  sim.submit({ kind: 'estop' }, 'operator');
+  sim.advance(2);
+  assert.equal(sim.exec.mode, 'estop');
+  const r = applyDecision(sim, MISSION_ACTIONS.indexOf('M1'));
+  assert.equal(r.accepted, false, `a mission start must not clear E-STOP (${r.reason})`);
+  assert.equal(sim.exec.mode, 'estop');
+  const o = missionObs(sim, new Float32Array(MISSION_OBS_DIM));
+  assert.ok(o.every((x) => Number.isFinite(x) && x >= -1 && x <= 1), 'mission obs is finite and in [-1,1]');
+});
+
+test('mission decider: same seed and same decider give the same decisions and hash', async () => {
+  const run = async (): Promise<{ log: string[]; hash: string }> => {
+    const sim = await Sim.create(makeScenario(3, 0).opts);
+    const log: string[] = [];
+    for (let k = 0; k < 6; k++) {
+      const a = scriptedDecision(sim), r = applyDecision(sim, a);
+      log.push(`${sim.t.toFixed(1)}:${a}:${r.accepted}`);
+      sim.runUntil((s) => s.exec.mission === '', 120);
+      sim.advance(1);
+    }
+    return { log, hash: String(sim.hash()) };
+  };
+  const a = await run(), b = await run();
+  assert.deepEqual(a.log, b.log);
+  assert.equal(a.hash, b.hash);
+});
