@@ -5,6 +5,7 @@ Update this at the end of each session. Keep it short (under ~40 lines). Decisio
 Last updated: 2026-12-13
 
 ## Current state
+- 2026-12-15 (`feat/v2-rebuild`): V2 learned driver built end to end, all local. TS: `v2/src/exec/ai/` (obs, expert, reward, scenarios, policy, mission_obs), `Sim.setPolicy`, `Executive.actionOverride` (E-STOP, FDIR, watchdog stay in charge). Python (`v2/ai/`, venv `v2/ai/.venv`): env, BC, DAgger, PPO, export, mission decider (BC). Judge: `node scripts/ai-judge.ts`. Local smoke: BC policy 3/3 on M1, same time as scripted. **Not done: the Colab run** (`v2/ai/colab/train.ipynb` untested on Colab; needs Drive and a `GITHUB_TOKEN` secret or `aegis/v2.zip`). Plan and rulings: `docs/superpowers/plans/2026-12-15-learned-driver.md`.
 - 2026-12-13 V2 cinematic lighting, rear markers, terrain, camera and HUD pass. Sensor envelopes are opt-in through O → Hazard map. Duplicate state IDs fail fast.
 - 2026-12-12 V2 HUNCH review. Judge → Scenarios adds POD and SEAL. M6 results and limitations in v2/docs/HUNCH_REVIEW.md.
 - 2026-12-12 V2 Nose view and directional perception. See v2/README.md for assumed coverage, night operation, proximity returns and limitations.
@@ -41,6 +42,7 @@ Last updated: 2026-12-13
 - 2026-12-03 judge pass: drive/track/scale/pack numbers made consistent, PROS 4 motor API, Nav2 footprint, `docs/DESIGN_RATIONALE.md`.
 
 ## Open issues / next steps
+- Learned driver: run `v2/ai/colab/train.ipynb` on Colab (DAgger, PPO, export), then `node scripts/ai-judge.ts` on seeds 1000..1020 and replace `docs/ai/LEARNED_DRIVER_RESULTS.md`; raise level 0 to 1/2 once level 0 is at 100 %. Mission decider is BC only (PPO deferred).
 - Check the revised V2 camera transitions, distant ridges and Low terrain shading on target hardware. Headless screenshots do not measure sustained frame rate.
 - Dust shed has no thermal / dust effect in the sim (no ambient dust or shed radiative view modelled).
 - Night survival decided (night park on the dock); run the long `fdir` and `power_dock` tests to confirm. Write a V5-battery power budget for the VEX build (PROTOTYPE_POWER_BUDGET is the old 12 V build). Compile `v5_drive` on a Brain.
