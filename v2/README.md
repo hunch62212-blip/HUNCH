@@ -37,6 +37,16 @@ These are simulated observations from scene geometry. The renderer does not run 
 | `protocol` | regenerate the TS, C++ and Python link codecs from `protocol/protocol.yaml` |
 | `golden` | re-record golden replay hashes (justify the change in CHANGES.md) |
 
+## Learned driver (experimental)
+
+A small neural policy (not an LLM) that turns observations into a decision. Phase 1 drives (speed fraction, curvature fraction at 10 Hz); phase 2 picks the next mission. It only emits commands the sim already accepts, so FDIR, E-STOP and the 250 ms watchdog stay in charge. It is judged against the scripted autonomy on the same seeds.
+
+- Code: `src/exec/ai/` (obs, expert, reward, scenarios, policy, mission_obs); switch with `Sim.setPolicy(policy | null)`.
+- Training: `ai/` (Python, venv `ai/.venv`): behaviour cloning, DAgger, PPO, export to JSON. Run on Colab with `ai/colab/train.ipynb` (not yet run there).
+- Judge: `node scripts/ai-judge.ts --weights <json> --seeds 1000..1020`; writes `../docs/ai/LEARNED_DRIVER_RESULTS.md` (now only a local M1 smoke run).
+- Tests: `tests/fast/ai.test.ts`, `ai/.venv/bin/python -m pytest ai/tests -q`.
+- Design and plan: `docs/superpowers/specs/2026-12-15-learned-driver-design.md`.
+
 ## Layers
 
 `params -> core -> physics -> systems -> exec -> app`. A layer imports only layers to its left. Everything left of `app` runs headless in Node and in the sim worker; only `app` touches the DOM and Three.js.
