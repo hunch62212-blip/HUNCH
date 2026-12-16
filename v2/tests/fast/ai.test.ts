@@ -1,7 +1,7 @@
 // Learned driver: observation/action spec, env, policy runtime and the executive seam.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { Sim } from '../../src/exec/sim.ts';
+import { Sim, POLICY_TICKS } from '../../src/exec/sim.ts';
 import { OBS_DIM, OBS_NAMES, actionToCommand, buildObs } from '../../src/exec/ai/obs.ts';
 import { D } from '../../src/params/vehicle.ts';
 
@@ -299,4 +299,31 @@ test('mission decider: same seed and same decider give the same decisions and ha
   const a = await run(), b = await run();
   assert.deepEqual(a.log, b.log);
   assert.equal(a.hash, b.hash);
+});
+
+test('learned policy is not asked during macro-steps (parked asleep)', async () => {
+  const s = await Sim.create({ seed: 1 });
+  s.submit({ kind: 'mission', id: 'RTD' }, 'local');
+  assert.ok(s.runUntil((x) => x.exec.mission === '', 2400));
+  s.submit({ kind: 'mission', id: 'NP' }, 'local');
+  s.runUntil((x) => x.exec.hsm.state === 'sleep' && x.canMacro(), 30);
+  let calls = 0;
+  s.setPolicy({ obsDim: OBS_DIM, act: (_o, out) => { calls++; out[0] = 0; out[1] = 0; } });
+  const m0 = s.macro, k0 = s.tick;
+  s.advance(1200);
+  const fine = (s.tick - k0) - (s.macro - m0) * 60 * 120; // 120 Hz ticks that were not macro-steps
+  assert.ok(s.macro - m0 > 10, 'took macro-steps');
+  assert.ok(calls <= Math.ceil(fine / POLICY_TICKS) + 1, `calls ${calls} must follow fine ticks ${fine}, not macro time`);
+});
+
+test('same seed and same weights give the same state hash twice', async () => {
+  const fx = JSON.parse(readFileSync(new URL('../fixtures/policy_parity.json', import.meta.url), 'utf8'));
+  const run = async (): Promise<string> => {
+    const s = await Sim.create(makeScenario(5, 0).opts);
+    s.setPolicy(loadPolicy(fx.policy));
+    s.submit({ kind: 'mission', id: 'M1' }, 'local');
+    s.advance(30);
+    return String(s.hash());
+  };
+  assert.equal(await run(), await run());
 });

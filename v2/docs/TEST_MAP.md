@@ -19,7 +19,7 @@ Which checks cover each requirement of the rebuild, then every test by file. Fas
 | 11 Judge view, scenarios M1-M10, report export, HUD | missions, slow/missions, golden | browser check: missions from the UI, refusal reasons, report export |
 | 12 Generated ROLLUP.md | params | `docs:check` |
 
-## fast/ai.test.ts (25)
+## fast/ai.test.ts (27)
 
 - obs length equals OBS_DIM and names match
 - obs is finite on a fresh sim and after driving
@@ -46,6 +46,8 @@ Which checks cover each requirement of the rebuild, then every test by file. Fas
 - mission decider: an illegal mission choice is refused by the command preconditions
 - mission decider: never overrides E-STOP or survival
 - mission decider: same seed and same decider give the same decisions and hash
+- learned policy is not asked during macro-steps (parked asleep)
+- same seed and same weights give the same state hash twice
 
 ## fast/app.test.ts (9)
 
