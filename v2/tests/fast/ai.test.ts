@@ -85,3 +85,67 @@ test('done true on goal within 2 m, false at 50 m, failure on fault or timeout',
   const sim = await Sim.create(scn.opts);
   assert.ok(snapOf(sim, scn).dist > 100);
 });
+
+import { spawn } from 'node:child_process';
+import { createInterface } from 'node:readline';
+import { fileURLToPath } from 'node:url';
+import { OBS_DIM as DIM } from '../../src/exec/ai/obs.ts';
+
+/** Spawn the env server and return a request function (one JSON line out, one back). */
+function envServer() {
+  const p = spawn(process.execPath, ['scripts/ai-env.ts'], { cwd: fileURLToPath(new URL('../..', import.meta.url)), stdio: ['pipe', 'pipe', 'inherit'] });
+  const rl = createInterface({ input: p.stdout });
+  const waiting: ((l: string) => void)[] = [];
+  rl.on('line', (l) => waiting.shift()?.(l));
+  const req = (o: object): Promise<any> => new Promise((res) => { waiting.push((l) => res(JSON.parse(l))); p.stdin.write(JSON.stringify(o) + '\n'); });
+  return { req, close: async () => { await req({ op: 'close' }); p.stdin.end(); } };
+}
+
+test('env: reset then step returns obs of OBS_DIM', async () => {
+  const s = envServer();
+  const r = await s.req({ op: 'reset', seed: 1, level: 0 });
+  assert.equal(r.obs.length, DIM);
+  const x = await s.req({ op: 'step', action: [1, 0] });
+  assert.equal(x.obs.length, DIM);
+  assert.equal(x.tick - r.tick, 12);
+  assert.equal(typeof x.reward, 'number');
+  assert.equal(x.done, false);
+  await s.close();
+});
+
+test('env: same seed and actions give the same hash twice', async () => {
+  const run = async () => {
+    const s = envServer();
+    await s.req({ op: 'reset', seed: 2, level: 1 });
+    let x: any;
+    for (let i = 0; i < 30; i++) x = await s.req({ op: 'step', action: [0.8, i % 2 ? 0.2 : -0.2] });
+    await s.close();
+    return x.hash;
+  };
+  assert.equal(await run(), await run());
+});
+
+test('env: NaN action is treated as stop', async () => {
+  const s = envServer();
+  await s.req({ op: 'reset', seed: 1, level: 0 });
+  let x: any;
+  for (let i = 0; i < 40; i++) x = await s.req({ op: 'step', action: [1, 0] });
+  const moving = x.obs[3];
+  assert.ok(moving > 0.1, `rover should be moving, speed obs ${moving}`);
+  for (let i = 0; i < 80; i++) x = await s.req({ op: 'step', action: [null, null] });
+  assert.ok(Math.abs(x.obs[3]) < 0.05, `rover should have stopped, speed obs ${x.obs[3]}`);
+  await s.close();
+});
+
+test('env: estop mid-episode keeps speed at 0 despite drive actions', async () => {
+  const s = envServer();
+  await s.req({ op: 'reset', seed: 1, level: 0 });
+  for (let i = 0; i < 30; i++) await s.req({ op: 'step', action: [1, 0] });
+  await s.req({ op: 'estop' });
+  let x: any;
+  for (let i = 0; i < 100; i++) x = await s.req({ op: 'step', action: [1, 0] });
+  assert.ok(Math.abs(x.obs[3]) < 0.25, `rover should be braked to a rock, speed obs ${x.obs[3]}`);
+  assert.equal(x.done, true);
+  assert.equal(x.success, false);
+  await s.close();
+});

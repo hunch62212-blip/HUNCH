@@ -73,6 +73,8 @@ export class Executive {
   v = 0; w = 0;
   /** the scripted follower's (v, w) from the last followPath call and the exec time it was computed at (read by ai/expert) */
   expertV = 0; expertW = 0; expertT = -1;
+  /** learned-driver action (speed fraction, curvature fraction) that replaces the scripted follower's (v, w) while set; null = scripted */
+  actionOverride: ArrayLike<number> | null = null;
   /** obstacle guard: free distance (m) ahead of the front wheels on the arc being driven (Infinity = clear) */
   guardFree = Infinity;
   t = 0;
@@ -478,14 +480,21 @@ export class Executive {
       task: r.legV, fxLimit: fx.speedLimit, fxFactor: fx.speedFactor, loaded, kappa: f.kappa, tip: this.tipF, remain: f.remain,
       decel: (loaded ? D.accelLonLoaded : D.accelLon) * 0.5, rough: this.hazards.rough, grip: this.grip(),
     });
-    this.v = Math.max(v, f.remain > MI.goalTol ? 0.3 : 0);
     // obstacle guard: never drive into a mapped rock, whatever the plan says; stop guardMargin short of it
-    const dec = (loaded ? D.accelLonLoaded : D.accelLon) * 0.5;
-    this.guardFree = guardAhead(se.x, se.z, course, kappa, G.bodyLength / 2 + G.wheelR, G.halfTrack + G.wheelW / 2 + 0.1,
+    const dec = (loaded ? D.accelLonLoaded : D.accelLon) * 0.5, vmax = loaded ? D.speedLoaded : D.speedEmpty;
+    const guard = (k: number): number => guardAhead(se.x, se.z, course, k, G.bodyLength / 2 + G.wheelR, G.halfTrack + G.wheelW / 2 + 0.1,
       (se.speed * se.speed) / (2 * dec) + MI.guardMargin + 2, this.hazards);
-    if (this.guardFree < Infinity) this.v = Math.min(this.v, Math.sqrt(2 * dec * Math.max(0, this.guardFree - MI.guardMargin)));
-    this.w = this.v * kappa;
-    this.expertV = this.v; this.expertW = this.w; this.expertT = this.t;
+    const stopV = (free: number): number => (free < Infinity ? Math.sqrt(2 * dec * Math.max(0, free - MI.guardMargin)) : Infinity);
+    this.guardFree = guard(kappa);
+    const vS = Math.min(Math.max(v, f.remain > MI.goalTol ? 0.3 : 0), stopV(this.guardFree));
+    this.expertV = vS; this.expertW = vS * kappa; this.expertT = this.t;
+    const ov = this.actionOverride;
+    if (!ov) { this.v = vS; this.w = vS * kappa; return f.remain; }
+    // a learned action sets curvature and a speed ceiling; the fx limit and the obstacle guard still apply. NaN = stop.
+    const kp = Number.isFinite(ov[1]!) ? clamp(ov[1]!, -1, 1) * kMax : 0;
+    this.guardFree = guard(kp);
+    this.v = Math.min(Number.isFinite(ov[0]!) ? clamp(ov[0]!, 0, 1) * vmax : 0, fx.speedLimit, stopV(this.guardFree));
+    this.w = this.v * kp;
     return f.remain;
   }
 

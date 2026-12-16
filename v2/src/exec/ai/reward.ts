@@ -22,7 +22,7 @@ export const GOAL_R = 2;
 export function snapOf(sim: Sim, scn: Scenario): Snap {
   const w = sim.world();
   return {
-    dist: Math.hypot(w.x - scn.goal.x, w.z - scn.goal.z), tip: w.tip, soc: w.soc,
+    dist: Math.hypot(w.x - scn.goal.x, w.z - scn.goal.z), tip: sim.exec.tipF, soc: w.soc,
     fault: w.estop || w.mode === 'safe', pinned: w.pinned >= 0 && w.carrying < 0,
   };
 }
