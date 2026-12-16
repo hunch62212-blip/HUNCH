@@ -171,3 +171,25 @@ test('recorder writes n rows of obsDim+2 floats', () => {
   // the scripted follower drives forward once under way
   assert.ok(Array.from({ length: hdr.n }, (_, i) => f[i * (DIM + 2) + DIM]!).some((v) => v > 0.2));
 });
+
+import { loadPolicy } from '../../src/exec/ai/policy.ts';
+
+test('policy matches python outputs within 1e-5 on fixture', () => {
+  const fx = JSON.parse(readFileSync(fileURLToPath(new URL('../fixtures/policy_parity.json', import.meta.url)), 'utf8'));
+  const p = loadPolicy(fx.policy);
+  const out = new Float32Array(2);
+  for (let i = 0; i < fx.inputs.length; i++) {
+    p.act(Float32Array.from(fx.inputs[i]), out);
+    assert.ok(Math.abs(out[0]! - fx.outputs[i][0]) < 1e-5 && Math.abs(out[1]! - fx.outputs[i][1]) < 1e-5, `row ${i}: ${out} vs ${fx.outputs[i]}`);
+  }
+});
+
+test('act output is clamped to [-1,1] and NaN input gives finite output', () => {
+  const big = { obsDim: 2, hidden: [2], layers: [{ w: [[100, 0], [0, 100]], b: [0, 0] }, { w: [[100, 100], [-100, -100]], b: [0, 0] }] };
+  const p = loadPolicy(big);
+  const out = new Float32Array(2);
+  p.act(Float32Array.from([1, 1]), out);
+  assert.ok(out[0]! <= 1 && out[0]! >= -1 && out[1]! <= 1 && out[1]! >= -1);
+  p.act(Float32Array.from([NaN, Infinity]), out);
+  assert.ok(Number.isFinite(out[0]!) && Number.isFinite(out[1]!));
+});
