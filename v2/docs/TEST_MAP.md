@@ -19,7 +19,7 @@ Which checks cover each requirement of the rebuild, then every test by file. Fas
 | 11 Judge view, scenarios M1-M10, report export, HUD | missions, slow/missions, golden | browser check: missions from the UI, refusal reasons, report export |
 | 12 Generated ROLLUP.md | params | `docs:check` |
 
-## fast/ai.test.ts (21)
+## fast/ai.test.ts (22)
 
 - obs length equals OBS_DIM and names match
 - obs is finite on a fresh sim and after driving
@@ -42,6 +42,7 @@ Which checks cover each requirement of the rebuild, then every test by file. Fas
 - a forward policy drives; clearing it returns to scripted driving
 - estop still stops with a learned policy active
 - a dead heartbeat still trips the watchdog with a learned policy active
+- judge on 2 seeds writes a table with both rows
 
 ## fast/app.test.ts (9)
 

@@ -239,3 +239,19 @@ test('a dead heartbeat still trips the watchdog with a learned policy active', a
   assert.equal(sim.world().mode, 'estop');
   assert.ok(speedOf(sim) < 0.25);
 });
+
+// --- judge harness ---
+import { spawnSync } from 'node:child_process';
+import { writeFileSync as wf } from 'node:fs';
+
+test('judge on 2 seeds writes a table with both rows', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'judge-'));
+  const fx = JSON.parse(readFileSync(fileURLToPath(new URL('../fixtures/policy_parity.json', import.meta.url)), 'utf8'));
+  wf(join(dir, 'p.json'), JSON.stringify(fx.policy));
+  const cwd = fileURLToPath(new URL('../..', import.meta.url));
+  const r = spawnSync('node', ['scripts/ai-judge.ts', '--weights', join(dir, 'p.json'), '--seeds', '0..2', '--missions', 'M1', '--max-s', '60', '--out', join(dir, 'r.md')], { cwd, encoding: 'utf8', timeout: 120000 });
+  assert.equal(r.status, 0, r.stderr);
+  const md = readFileSync(join(dir, 'r.md'), 'utf8');
+  assert.match(md, /\| M1 \| scripted \|/);
+  assert.match(md, /\| M1 \| learned \|/);
+});
