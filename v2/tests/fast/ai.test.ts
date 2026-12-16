@@ -53,3 +53,35 @@ test('scripted driver completes M1 on seed 1 within 300 s (baseline for the lear
   sim.submit({ kind: 'mission', id: 'M1' }, 'local');
   assert.ok(sim.runUntil((s) => s.exec.mission === '', 300));
 });
+
+import { done, snapOf, stepReward, type Snap } from '../../src/exec/ai/reward.ts';
+import { makeScenario } from '../../src/exec/ai/scenarios.ts';
+
+const snap = (o: Partial<Snap> = {}): Snap => ({ dist: 100, tip: 1, soc: 0.8, fault: false, pinned: false, ...o });
+
+test('same seed gives identical scenario, different seeds differ', () => {
+  assert.deepEqual(makeScenario(7, 2), makeScenario(7, 2));
+  assert.notDeepEqual(makeScenario(7, 2).opts.start, makeScenario(8, 2).opts.start);
+  assert.equal(makeScenario(3, 0).opts.rocks, false);
+  assert.equal(makeScenario(3, 1).opts.rocks, true);
+});
+
+test('reward is higher closer to goal', () => {
+  assert.ok(stepReward(snap({ dist: 100 }), snap({ dist: 99 })) > stepReward(snap({ dist: 100 }), snap({ dist: 100 })));
+  assert.ok(stepReward(snap({ dist: 100 }), snap({ dist: 101 })) < 0);
+});
+
+test('tilt below margin gives negative reward', () => {
+  assert.ok(stepReward(snap(), snap({ tip: 0.1 })) < stepReward(snap(), snap({ tip: 0.9 })));
+  assert.ok(stepReward(snap(), snap({ fault: true })) < 0);
+});
+
+test('done true on goal within 2 m, false at 50 m, failure on fault or timeout', async () => {
+  const scn = makeScenario(1, 0);
+  assert.deepEqual(done(snap({ dist: 1.9 }), scn, 10), { done: true, success: true });
+  assert.deepEqual(done(snap({ dist: 50 }), scn, 10), { done: false, success: false });
+  assert.deepEqual(done(snap({ dist: 50, fault: true }), scn, 10), { done: true, success: false });
+  assert.deepEqual(done(snap({ dist: 50 }), scn, scn.maxS + 1), { done: true, success: false });
+  const sim = await Sim.create(scn.opts);
+  assert.ok(snapOf(sim, scn).dist > 100);
+});
