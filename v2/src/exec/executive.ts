@@ -71,6 +71,8 @@ export class Executive {
   run: Run = newRun();
   /** this tick's request from the mission HSM */
   v = 0; w = 0;
+  /** the scripted follower's (v, w) from the last followPath call and the exec time it was computed at (read by ai/expert) */
+  expertV = 0; expertW = 0; expertT = -1;
   /** obstacle guard: free distance (m) ahead of the front wheels on the arc being driven (Infinity = clear) */
   guardFree = Infinity;
   t = 0;
@@ -483,6 +485,7 @@ export class Executive {
       (se.speed * se.speed) / (2 * dec) + MI.guardMargin + 2, this.hazards);
     if (this.guardFree < Infinity) this.v = Math.min(this.v, Math.sqrt(2 * dec * Math.max(0, this.guardFree - MI.guardMargin)));
     this.w = this.v * kappa;
+    this.expertV = this.v; this.expertW = this.w; this.expertT = this.t;
     return f.remain;
   }
 

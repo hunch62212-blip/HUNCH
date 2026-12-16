@@ -32,3 +32,24 @@ test('actionToCommand(NaN) gives v=0,w=0', () => {
   assert.equal(c.v, 0);
   assert.equal(c.w, 0);
 });
+
+import { expertAction } from '../../src/exec/ai/expert.ts';
+
+test('expert action stays in [-1,1] while M1 drives and the rover moves', async () => {
+  const sim = await Sim.create({ seed: 1 });
+  sim.submit({ kind: 'mission', id: 'M1' }, 'local');
+  let moving = 0;
+  for (let i = 0; i < 40; i++) {
+    sim.advance(1);
+    const a = expertAction(sim);
+    assert.ok(a.every((x) => Number.isFinite(x) && Math.abs(x) <= 1.0001), `bad action ${a}`);
+    if (a[0]! > 0.05) moving++;
+  }
+  assert.ok(moving > 5, 'expert never commanded speed');
+});
+
+test('scripted driver completes M1 on seed 1 within 300 s (baseline for the learned driver)', async () => {
+  const sim = await Sim.create({ seed: 1 });
+  sim.submit({ kind: 'mission', id: 'M1' }, 'local');
+  assert.ok(sim.runUntil((s) => s.exec.mission === '', 300));
+});

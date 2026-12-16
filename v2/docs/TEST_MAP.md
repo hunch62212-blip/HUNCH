@@ -19,6 +19,15 @@ Which checks cover each requirement of the rebuild, then every test by file. Fas
 | 11 Judge view, scenarios M1-M10, report export, HUD | missions, slow/missions, golden | browser check: missions from the UI, refusal reasons, report export |
 | 12 Generated ROLLUP.md | params | `docs:check` |
 
+## fast/ai.test.ts (6)
+
+- obs length equals OBS_DIM and names match
+- obs is finite on a fresh sim and after driving
+- actionToCommand clamps 5 to the max speed
+- actionToCommand(NaN) gives v=0,w=0
+- expert action stays in [-1,1] while M1 drives and the rover moves
+- scripted driver completes M1 on seed 1 within 300 s (baseline for the learned driver)
+
 ## fast/app.test.ts (9)
 
 - frame: lerp blends positions, wraps angles, keeps the quaternion unit and on the short arc
@@ -165,7 +174,7 @@ Which checks cover each requirement of the rebuild, then every test by file. Fas
 
 - M6 full logistics cycle: every module berthed, then parked on the dock
 - CY haul: one press moves every module, charging only at the end
-- CY with the pack at the charging level: one module, then the dock charges
+- CY with the pack at the charging level: one module, charge on the dock, then resume
 - M7 dead reckoning over a 2 km loop stays inside the 5 % limit
 - M8 box cargo: pick CC-20B and berth it
 - M11 container haul: deadlift CC-20B, set it down at the drop-off, return to the start
