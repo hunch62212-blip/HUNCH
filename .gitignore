@@ -41,3 +41,4 @@ __pycache__/
 .claude/worktrees/
 .claude/skills-disabled/
 ai-disabled/
+v2/ai/.venv/
