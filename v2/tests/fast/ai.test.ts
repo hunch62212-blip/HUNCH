@@ -149,3 +149,25 @@ test('env: estop mid-episode keeps speed at 0 despite drive actions', async () =
   assert.equal(x.success, false);
   await s.close();
 });
+
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+test('recorder writes n rows of obsDim+2 floats', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'ai-rec-'));
+  const out = join(dir, 'expert.bin');
+  execFileSync(process.execPath, ['scripts/ai-record.ts', '--seeds', '0..2', '--level', '0', '--max-steps', '20', '--out', out],
+    { cwd: fileURLToPath(new URL('../..', import.meta.url)), stdio: 'inherit' });
+  const hdr = JSON.parse(readFileSync(join(dir, 'expert.json'), 'utf8'));
+  const bin = readFileSync(out);
+  assert.equal(hdr.obsDim, DIM);
+  assert.deepEqual(hdr.seeds, [0, 1]);
+  assert.ok(hdr.n > 0 && hdr.n <= 40);
+  assert.equal(bin.byteLength, hdr.n * (DIM + 2) * 4);
+  const f = new Float32Array(bin.buffer, bin.byteOffset, bin.byteLength / 4);
+  assert.ok(f.every(Number.isFinite));
+  // the scripted follower drives forward once under way
+  assert.ok(Array.from({ length: hdr.n }, (_, i) => f[i * (DIM + 2) + DIM]!).some((v) => v > 0.2));
+});

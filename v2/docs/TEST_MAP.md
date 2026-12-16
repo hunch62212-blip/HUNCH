@@ -19,7 +19,7 @@ Which checks cover each requirement of the rebuild, then every test by file. Fas
 | 11 Judge view, scenarios M1-M10, report export, HUD | missions, slow/missions, golden | browser check: missions from the UI, refusal reasons, report export |
 | 12 Generated ROLLUP.md | params | `docs:check` |
 
-## fast/ai.test.ts (14)
+## fast/ai.test.ts (15)
 
 - obs length equals OBS_DIM and names match
 - obs is finite on a fresh sim and after driving
@@ -35,6 +35,7 @@ Which checks cover each requirement of the rebuild, then every test by file. Fas
 - env: same seed and actions give the same hash twice
 - env: NaN action is treated as stop
 - env: estop mid-episode keeps speed at 0 despite drive actions
+- recorder writes n rows of obsDim+2 floats
 
 ## fast/app.test.ts (9)
 
