@@ -193,3 +193,49 @@ test('act output is clamped to [-1,1] and NaN input gives finite output', () => 
   p.act(Float32Array.from([NaN, Infinity]), out);
   assert.ok(Number.isFinite(out[0]!) && Number.isFinite(out[1]!));
 });
+
+// --- executive seam: a learned policy drives the mission follower through Sim.setPolicy ---
+import type { Policy } from '../../src/exec/ai/policy.ts';
+
+const constPolicy = (v: number, k: number): Policy => ({ obsDim: OBS_DIM, act: (_o, out) => { out[0] = v; out[1] = k; } });
+const speedOf = (s: Sim): number => Math.abs(buildObs(s, new Float32Array(OBS_DIM))[3]!);
+
+test('learned mode with a zero policy stops the rover', async () => {
+  const sim = await Sim.create({ seed: 1 });
+  sim.setPolicy(constPolicy(0, 0));
+  sim.submit({ kind: 'mission', id: 'M1' }, 'local');
+  sim.advance(60);
+  assert.ok(speedOf(sim) < 0.02, `speed obs ${speedOf(sim)}`);
+});
+
+test('a forward policy drives; clearing it returns to scripted driving', async () => {
+  const sim = await Sim.create({ seed: 1 });
+  sim.setPolicy(constPolicy(1, 0));
+  sim.submit({ kind: 'mission', id: 'M1' }, 'local');
+  sim.advance(30);
+  assert.ok(speedOf(sim) > 0.05, 'learned policy moves the rover');
+  sim.setPolicy(null);
+  assert.equal(sim.exec.actionOverride, null);
+});
+
+test('estop still stops with a learned policy active', async () => {
+  const sim = await Sim.create({ seed: 1 });
+  sim.setPolicy(constPolicy(1, 0));
+  sim.submit({ kind: 'mission', id: 'M1' }, 'local');
+  sim.advance(20);
+  sim.submit({ kind: 'estop' } as never, 'operator');
+  sim.advance(10);
+  assert.ok(speedOf(sim) < 0.25, `speed obs ${speedOf(sim)}`);
+  assert.equal(sim.world().mode, 'estop');
+});
+
+test('a dead heartbeat still trips the watchdog with a learned policy active', async () => {
+  const sim = await Sim.create({ seed: 1 });
+  sim.setPolicy(constPolicy(1, 0));
+  sim.submit({ kind: 'mission', id: 'M1' }, 'local');
+  sim.advance(10);
+  assert.ok(sim.submit({ kind: 'fault', op: 'inject', id: 'hb', inst: '-' }, 'judge').accepted);
+  sim.advance(10);
+  assert.equal(sim.world().mode, 'estop');
+  assert.ok(speedOf(sim) < 0.25);
+});

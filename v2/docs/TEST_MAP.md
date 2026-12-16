@@ -19,7 +19,7 @@ Which checks cover each requirement of the rebuild, then every test by file. Fas
 | 11 Judge view, scenarios M1-M10, report export, HUD | missions, slow/missions, golden | browser check: missions from the UI, refusal reasons, report export |
 | 12 Generated ROLLUP.md | params | `docs:check` |
 
-## fast/ai.test.ts (17)
+## fast/ai.test.ts (21)
 
 - obs length equals OBS_DIM and names match
 - obs is finite on a fresh sim and after driving
@@ -38,6 +38,10 @@ Which checks cover each requirement of the rebuild, then every test by file. Fas
 - recorder writes n rows of obsDim+2 floats
 - policy matches python outputs within 1e-5 on fixture
 - act output is clamped to [-1,1] and NaN input gives finite output
+- learned mode with a zero policy stops the rover
+- a forward policy drives; clearing it returns to scripted driving
+- estop still stops with a learned policy active
+- a dead heartbeat still trips the watchdog with a learned policy active
 
 ## fast/app.test.ts (9)
 

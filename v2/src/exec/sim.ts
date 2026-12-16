@@ -16,9 +16,14 @@ import { generateTerrain, type Ground, type Site, type Terrain, type XZ } from '
 import { Systems, type SystemsSnapshot } from '../systems/index.ts';
 import type { Command, Source } from './commands.ts';
 import { Executive, type ExecSnapshot, type Result } from './executive.ts';
+import { OBS_DIM, buildObs } from './ai/obs.ts';
+import type { Policy } from './ai/policy.ts';
 import type { World } from './world.ts';
 
 export type SunMode = 'real' | 'demo';
+
+/** Learned-driver decision period in ticks (120 Hz / 12 = 10 Hz); matches the env server's action hold. */
+export const POLICY_TICKS = 12;
 
 export interface SimOptions {
   seed?: number;
@@ -74,6 +79,9 @@ export class Sim {
   readonly ground: Ground; readonly site: Site; readonly terrain: Terrain | null;
   readonly phys: PhysicsWorld; readonly sys: Systems<Command>; readonly exec: Executive;
   readonly opts: SimOptions;
+  private policy: Policy | null = null;
+  private readonly polObs = new Float32Array(OBS_DIM);
+  private readonly polAct = new Float32Array(2);
   tick = 0;
   /** command log for replay */
   readonly log: LoggedCommand[] = [];
@@ -142,6 +150,16 @@ export class Sim {
     return next >= this.tick + MI.macroStep * HZ;
   }
 
+  /**
+   * Learned driver: every POLICY_TICKS (10 Hz) the policy reads the observation and sets the executive's action override
+   * (speed fraction, curvature fraction). It only replaces the follower's (v, w); the obstacle guard, speed limits, E-stop,
+   * safe mode and the heartbeat watchdog still apply. null returns to scripted driving.
+   */
+  setPolicy(p: Policy | null): void {
+    this.policy = p;
+    if (!p) this.exec.actionOverride = null;
+  }
+
   /** One step: a 120 Hz tick, or a macro-step when parked asleep. Returns the seconds advanced. */
   step(): number {
     this.feedReplay();
@@ -155,6 +173,11 @@ export class Sim {
     }
     const t = this.t;
     this.bus.now = t;
+    if (this.policy && this.tick % POLICY_TICKS === 0) {
+      buildObs(this, this.polObs);
+      this.policy.act(this.polObs, this.polAct);
+      this.exec.actionOverride = this.polAct;
+    }
     this.sys.step(t, DT);
     this.exec.step(t, DT);
     this.phys.step(this.exec.drive);
